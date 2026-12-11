@@ -33,9 +33,13 @@ async function readStdin(): Promise<string> {
   return await new Response(Bun.stdin.stream()).text();
 }
 
-/** Hidden TTY prompt; falls back to all of stdin (one trailing newline stripped). */
+/** Hidden TTY prompt; non-TTY input uses the first line only (passwords never span lines). */
 async function readSecretInput(prompt: string): Promise<string> {
-  if (!process.stdin.isTTY) return (await readStdin()).replace(/\r?\n$/, "");
+  if (!process.stdin.isTTY) {
+    const raw = await readStdin();
+    const newline = raw.search(/\r?\n/);
+    return newline === -1 ? raw : raw.slice(0, newline);
+  }
   process.stderr.write(prompt);
   return await new Promise<string>((resolve) => {
     let buf = "";
