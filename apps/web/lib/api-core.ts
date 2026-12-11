@@ -1,10 +1,11 @@
-import { type ErrorCode, isErrorBody } from "@quickie/shared";
+import { type ErrorCode, type ErrorDetail, isErrorBody } from "@quickie/shared";
 
 export class ApiError extends Error {
   readonly status: number;
   readonly code: ErrorCode;
   readonly requestId?: string;
   readonly retryAfterSeconds?: number;
+  readonly details?: ErrorDetail[];
 
   constructor(init: {
     status: number;
@@ -12,6 +13,7 @@ export class ApiError extends Error {
     message: string;
     requestId?: string;
     retryAfterSeconds?: number;
+    details?: ErrorDetail[];
   }) {
     super(init.message);
     this.name = "ApiError";
@@ -19,6 +21,7 @@ export class ApiError extends Error {
     this.code = init.code;
     this.requestId = init.requestId;
     this.retryAfterSeconds = init.retryAfterSeconds;
+    this.details = init.details;
   }
 }
 
@@ -103,6 +106,7 @@ export function createApiFetch(deps: ApiFetchDeps): ApiFetch {
         message: e.message,
         requestId: e.requestId || res.headers.get("x-request-id") || undefined,
         retryAfterSeconds: e.retryAfterSeconds ?? (res.status === 429 ? retryAfterFrom(res) : undefined),
+        details: Array.isArray(e.details) ? e.details : undefined,
       });
     }
     if (res.status === 502 || res.status === 503 || res.status === 504) throw unreachable(`HTTP ${res.status}`);

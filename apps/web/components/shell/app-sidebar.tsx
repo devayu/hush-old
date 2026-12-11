@@ -1,7 +1,7 @@
 "use client";
 
 import type { MeResponse } from "@quickie/shared";
-import { FolderIcon, MenuIcon } from "lucide-react";
+import { FolderIcon, KeyRoundIcon, MenuIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import * as React from "react";
@@ -24,8 +24,12 @@ function useCurrentOrg(me: MeResponse | null): Org | null {
 function useNav(org: Org | null) {
   const pathname = usePathname();
   const href = org ? `/${org.slug}` : "/";
-  // M0 ships only Projects; Tokens and Audit log arrive in M4.
-  return [{ label: "Projects", href, icon: FolderIcon, active: pathname === href }];
+  const tokens = `${org ? `/${org.slug}` : ""}/tokens`;
+  // Audit log arrives with its screen.
+  return [
+    { label: "Projects", href, icon: FolderIcon, active: pathname === href },
+    ...(org ? [{ label: "Tokens", href: tokens, icon: KeyRoundIcon, active: pathname === tokens }] : []),
+  ];
 }
 
 /** Full sidebar body: wordmark, org, nav, pinned footer. Used on desktop and inside the mobile Sheet. */

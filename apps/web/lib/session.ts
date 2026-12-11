@@ -1,5 +1,6 @@
 import "server-only";
 import type { MeResponse } from "@quickie/shared";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { ApiError, apiFetch } from "./api";
 
@@ -23,3 +24,20 @@ export const getMe = cache(async (): Promise<MeResult> => {
     throw e;
   }
 });
+
+type Org = MeResponse["orgs"][number];
+
+/**
+ * Resolves the `[org]` segment for a page: 401 -> /login, API down -> throw
+ * (the segment's error.tsx renders ApiErrorPanel), unknown org -> not-found.tsx.
+ */
+export async function requireOrg(slug: string): Promise<{ me: MeResponse; org: Org }> {
+  const result = await getMe();
+  if (!result.ok) {
+    if (result.reason === "unauthenticated") redirect("/login");
+    throw new Error("api_unreachable");
+  }
+  const org = result.me.orgs.find((o) => o.slug === slug);
+  if (!org) notFound();
+  return { me: result.me, org };
+}

@@ -1,35 +1,25 @@
+import type { ProjectsListResponse } from "@quickie/shared";
+import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { EmptyState } from "@/components/q/empty-state";
-import { PageHeader } from "@/components/q/page-header";
-import { getMe } from "@/lib/session";
+import { ProjectsView } from "@/components/projects/projects-view";
+import { ApiError, apiFetch } from "@/lib/api";
+import { requireOrg } from "@/lib/session";
+
+export const metadata: Metadata = { title: "Projects · quickie" };
 
 export default async function ProjectsPage({ params }: { params: Promise<{ org: string }> }) {
   const { org: slug } = await params;
-  const result = await getMe();
-  if (!result.ok) {
-    if (result.reason === "unauthenticated") redirect("/login");
-    // Rendered by error.tsx inside the shell.
-    throw new Error("api_unreachable");
-  }
-  const org = result.me.orgs.find((o) => o.slug === slug);
-  if (!org) notFound();
+  const { org } = await requireOrg(slug);
 
-  return (
-    <>
-      <PageHeader title="Projects" />
-      <p className="mb-4 type-caption text-foreground-3">
-        Signed in as <span className="type-mono-sm text-foreground-2">{result.me.user.email}</span> · {org.name}{" "}
-        <span className="type-mono-sm text-foreground-2">{org.slug}</span>
-      </p>
-      <EmptyState
-        title="No projects yet"
-        body="A project holds the secrets for one app, split into dev, staging and prod."
-        caption={
-          <>
-            Then run <code className="type-mono-sm text-foreground-2">quickie init</code> in the repo.
-          </>
-        }
-      />
-    </>
-  );
+  let data: ProjectsListResponse;
+  try {
+    data = await apiFetch<ProjectsListResponse>(`/v1/orgs/${encodeURIComponent(org.slug)}/projects`);
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) redirect("/login");
+    if (e instanceof ApiError && e.status === 404) notFound();
+    // api_unreachable, 5xx, kek_unavailable: error.tsx renders ApiErrorPanel inside the shell.
+    throw e;
+  }
+
+  return <ProjectsView org={{ slug: org.slug, name: org.name }} projects={data.projects} />;
 }
