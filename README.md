@@ -41,13 +41,13 @@ bun run cli run -p demo -e dev -- printenv HELLO
 
 ## Scripts
 
-| command               | what                                                                         |
-| --------------------- | ---------------------------------------------------------------------------- |
-| `bun run dev:api`     | API with hot reload on :8787                                                 |
-| `bun run dev:web`     | dashboard on :3000                                                           |
-| `bun run db:migrate`  | apply Drizzle migrations                                                     |
-| `bun run db:generate` | generate a migration from `apps/api/src/db/schema.ts`                        |
-| `bun run admin`       | `gen-key` / `create-user` / `disable-user` / `set-password` / `create-project` / `set-secret` / `create-token` |
+| command               | what                                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `bun run dev:api`     | API with hot reload on :8787                                                                                             |
+| `bun run dev:web`     | dashboard on :3000                                                                                                       |
+| `bun run db:migrate`  | apply Drizzle migrations                                                                                                 |
+| `bun run db:generate` | generate a migration from `apps/api/src/db/schema.ts`                                                                    |
+| `bun run admin`       | `gen-key` / `create-user` / `disable-user` / `set-password` / `create-project` / `set-secret` / `create-token`           |
 | `bun run cli`         | `login` `logout` `whoami` `init` `run` `pull` `ls` `get` `set` `rm` `import` `token` `cache clear`; `bun run cli --help` |
-| `bun test`            | all tests                                                                    |
-| `bun run check`       | biome + `tsc -b`                                                             |
+| `bun test`            | all tests                                                                                                                |
+| `bun run check`       | biome + `tsc -b`                                                                                                         |
