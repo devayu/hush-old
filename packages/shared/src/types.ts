@@ -70,6 +70,49 @@ export const AUDIT_ACTIONS = {
 export type AuditAction = keyof typeof AUDIT_ACTIONS;
 export type AuditGroup = (typeof AUDIT_ACTIONS)[AuditAction];
 
+export const AUDIT_GROUPS = ["writes", "reveals", "auth", "tokens"] as const satisfies readonly AuditGroup[];
+
+export type AuditActorType = "user" | "token" | "system" | "anonymous";
+
+export const AUDIT_EVENT_KEYS = [
+  "id",
+  "at",
+  "actorType",
+  "actorName",
+  "actorTokenPrefix",
+  "action",
+  "group",
+  "projectSlug",
+  "environmentSlug",
+  "secretKey",
+  "ip",
+  "userAgent",
+  "requestId",
+  "metadata",
+] as const;
+
+export type AuditEvent = {
+  id: string;
+  at: string;
+  actorType: AuditActorType;
+  actorName: string | null;
+  actorTokenPrefix: string | null;
+  action: AuditAction;
+  group: AuditGroup;
+  projectSlug: string | null;
+  environmentSlug: string | null;
+  secretKey: string | null;
+  ip: string | null;
+  userAgent: string | null;
+  requestId: string | null;
+  metadata: Record<string, unknown> | null;
+};
+
+export type AuditListResponse = {
+  events: AuditEvent[];
+  nextCursor: string | null;
+};
+
 export type HealthResponse = {
   ok: boolean;
   db: boolean;

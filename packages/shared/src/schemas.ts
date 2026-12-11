@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { LIMITS, RESERVED_KEY_PREFIX, SECRET_KEY_RE, SLUG_RE } from "./names";
+import { AUDIT_GROUPS } from "./types";
 
 export const slugSchema = z.string().regex(SLUG_RE, "Use lowercase letters, digits and dashes.");
 
@@ -70,4 +71,43 @@ export const copySecretsSchema = z.object({
   fromProject: slugSchema,
   fromEnv: slugSchema,
   overwrite: z.boolean().optional().default(false),
+});
+
+export const tokenScopeSchema = z.enum(["read", "write"]);
+
+export const createTokenSchema = z
+  .object({
+    name: displayNameSchema,
+    scope: tokenScopeSchema,
+    project: slugSchema.nullish(),
+    env: slugSchema.nullish(),
+    expiresInDays: z
+      .number()
+      .int("Expiry must be a whole number of days.")
+      .min(1, "Expiry must be at least 1 day.")
+      .max(3650, "Expiry must be at most 3650 days.")
+      .nullish(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.env && !data.project) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["env"],
+        message: "Environment restriction requires a project.",
+      });
+    }
+  });
+
+export const auditGroupSchema = z.enum(AUDIT_GROUPS);
+
+export const auditQuerySchema = z.object({
+  group: auditGroupSchema.optional(),
+  project: slugSchema.optional(),
+  cursor: z.string().min(1).max(128).optional(),
+  limit: z
+    .string()
+    .regex(/^\d+$/, "Limit must be an integer between 1 and 100.")
+    .transform((s) => Number.parseInt(s, 10))
+    .pipe(z.number().int().min(1, "Limit must be between 1 and 100.").max(100, "Limit must be between 1 and 100."))
+    .optional(),
 });

@@ -22,10 +22,10 @@ export function generateToken(): string {
   return TOKEN_PREFIX + Buffer.from(bytes).toString("base64url");
 }
 
-export type CreatedToken = { token: string; id: string; displayPrefix: string };
+export type CreatedToken = { token: string; id: string; displayPrefix: string; createdAt: Date };
 
 export function createApiToken(
-  db: Db,
+  db: Pick<Db, "insert">,
   opts: {
     orgId: string;
     userId: string;
@@ -39,6 +39,7 @@ export function createApiToken(
   const token = generateToken();
   const id = newId();
   const displayPrefix = token.slice(TOKEN_PREFIX.length, TOKEN_PREFIX.length + 6);
+  const createdAt = new Date();
   db.insert(apiTokens)
     .values({
       id,
@@ -51,10 +52,10 @@ export function createApiToken(
       projectId: opts.projectId ?? null,
       environmentId: opts.environmentId ?? null,
       expiresAt: opts.expiresAt ?? null,
-      createdAt: new Date(),
+      createdAt,
     })
     .run();
-  return { token, id, displayPrefix };
+  return { token, id, displayPrefix, createdAt };
 }
 
 const unauthenticated = () => new HttpError(401, "unauthenticated", "Invalid or expired token.");

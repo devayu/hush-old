@@ -45,3 +45,17 @@ export function parseValue<T>(value: unknown, schema: z.ZodType<T>, fieldName: s
   }
   return parsed.data;
 }
+
+/** Parse and validate query parameters against a Zod schema. Empty strings are treated as omitted. */
+export function parseQuery<T>(c: Context, schema: z.ZodType<T>): T {
+  const raw: Record<string, string | undefined> = {};
+  for (const [k, v] of Object.entries(c.req.query())) {
+    raw[k] = v === "" ? undefined : v;
+  }
+  const parsed = schema.safeParse(raw);
+  if (!parsed.success) {
+    const details = zodIssuesToDetails(parsed.error.issues);
+    throw new HttpError(400, "validation_failed", details[0]?.message ?? "Validation failed.", details);
+  }
+  return parsed.data;
+}

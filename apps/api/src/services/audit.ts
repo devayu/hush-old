@@ -1,12 +1,19 @@
-import { AUDIT_ACTIONS, type AuditAction } from "@quickie/shared";
-import { asc, eq } from "drizzle-orm";
+import {
+  AUDIT_ACTIONS,
+  type AuditAction,
+  type AuditActorType,
+  type AuditEvent,
+  type AuditGroup,
+  type AuditListResponse,
+} from "@quickie/shared";
+import { and, asc, desc, eq, lt } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../context";
 import type { Db } from "../db/client";
 import { apiTokens, auditLog, orgMembers, users } from "../db/schema";
 import { newId } from "../ids";
 
-export type AuditActorType = "user" | "token" | "system" | "anonymous";
+export type { AuditActorType };
 
 export type AuditRowInput = {
   orgId: string;
@@ -115,4 +122,69 @@ export function audit(db: DbOrTx, c: Context<AppEnv>, action: AuditAction, f: Au
     requestId: c.get("requestId"),
     metadata: f.metadata,
   });
+}
+
+function parseMetadata(raw: string | null): Record<string, unknown> | null {
+  if (!raw) return null;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      return parsed as Record<string, unknown>;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export type AuditListQuery = {
+  orgId: string;
+  group?: AuditGroup;
+  project?: string;
+  cursor?: string;
+  limit?: number;
+};
+
+/**
+ * Lists org audit events ordered by `id DESC` with optional `group`, `project`
+ * and `cursor` (`id < cursor`) filters (PLAN E). Uses `(org_id, action_group, id DESC)`.
+ */
+export function listAuditEvents(db: Db, q: AuditListQuery): AuditListResponse {
+  const limit = q.limit ?? 50;
+  const conditions = [eq(auditLog.orgId, q.orgId)];
+  if (q.group) conditions.push(eq(auditLog.actionGroup, q.group));
+  if (q.project) conditions.push(eq(auditLog.projectSlug, q.project));
+  if (q.cursor) conditions.push(lt(auditLog.id, q.cursor));
+
+  const rows = db
+    .select()
+    .from(auditLog)
+    .where(and(...conditions))
+    .orderBy(desc(auditLog.id))
+    .limit(limit + 1)
+    .all();
+
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const events: AuditEvent[] = page.map((r) => ({
+    id: r.id,
+    at: r.createdAt.toISOString(),
+    actorType: r.actorType,
+    actorName: r.actorName ?? null,
+    actorTokenPrefix: r.actorTokenPrefix ?? null,
+    action: r.action as AuditAction,
+    group: r.actionGroup as AuditGroup,
+    projectSlug: r.projectSlug ?? null,
+    environmentSlug: r.environmentSlug ?? null,
+    secretKey: r.secretKey ?? null,
+    ip: r.ip ?? null,
+    userAgent: r.userAgent ?? null,
+    requestId: r.requestId ?? null,
+    metadata: parseMetadata(r.metadata),
+  }));
+
+  return {
+    events,
+    nextCursor: hasMore ? (page[page.length - 1]?.id ?? null) : null,
+  };
 }

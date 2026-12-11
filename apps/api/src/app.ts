@@ -15,6 +15,7 @@ import { proxyGate } from "./middleware/proxyGate";
 import { principalRateLimit, TokenBucketLimiter } from "./middleware/rateLimit";
 import { requestId } from "./middleware/requestId";
 import { resolveEnv, resolveOrg, resolveProject } from "./middleware/resolve";
+import { auditRoutes } from "./routes/audit";
 import { envRoutes } from "./routes/envs";
 import { exportRoutes } from "./routes/export";
 import { healthRoutes } from "./routes/health";
@@ -22,6 +23,7 @@ import { matrixRoutes } from "./routes/matrix";
 import { meRoutes } from "./routes/me";
 import { projectRoutes } from "./routes/projects";
 import { secretRoutes } from "./routes/secrets";
+import { tokenRoutes } from "./routes/tokens";
 import type { OpenSecretFn } from "./services/secrets";
 
 export type AppDeps = {
@@ -143,6 +145,8 @@ export function createApp({ db, auth, config, log = silentLogger, openSecret, ra
   v1.route("/orgs/:org/projects/:project/envs", envRoutes(db));
   v1.route("/orgs/:org/projects/:project/envs/:env", secretRoutes(db, config.masterKeys, openSecret));
   v1.route("/orgs/:org/projects/:project/envs/:env", exportRoutes(db, config.masterKeys, openSecret));
+  v1.route("/orgs/:org/tokens", tokenRoutes(db));
+  v1.route("/orgs/:org/audit", auditRoutes(db));
   app.route("/v1", v1);
 
   app.notFound((c) => errorResponse(c, 404, "not_found", "Not found."));
