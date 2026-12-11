@@ -94,3 +94,138 @@ export type MeResponse = {
 
 /** `GET E/export` body: flat KEY -> value map, keys sorted. */
 export type ExportResponse = Record<string, string>;
+
+export type ActorSnapshot = {
+  type: "user" | "token" | "system";
+  id: string | null;
+  name: string;
+};
+
+export type ProjectEnvStat = {
+  slug: string;
+  name: string;
+  position: number;
+  secretCount: number;
+  missingCount: number;
+};
+
+export type ProjectListItem = {
+  id: string;
+  slug: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  envCount: number;
+  secretCount: number;
+  missingCount: number;
+  envs: ProjectEnvStat[];
+};
+
+export type ProjectsListResponse = {
+  projects: ProjectListItem[];
+};
+
+export type ProjectRecord = {
+  id: string;
+  slug: string;
+  name: string;
+  createdAt: string;
+  updatedAt: string;
+  secretsUpdatedAt: string;
+};
+
+export type EnvironmentRecord = {
+  id: string;
+  slug: string;
+  name: string;
+  position: number;
+  revision: number;
+};
+
+export type ProjectDetailResponse = {
+  project: ProjectRecord;
+  environments: EnvironmentRecord[];
+};
+
+export type ProjectPatchResponse = {
+  project: ProjectRecord;
+};
+
+export type EnvironmentCreateResponse = {
+  environment: EnvironmentRecord;
+};
+
+export type MatrixEnvSummary = {
+  slug: string;
+  name: string;
+  position: number;
+  revision: number;
+};
+
+export type MatrixCell = {
+  version: number;
+  updatedAt: string;
+  updatedBy: ActorSnapshot;
+};
+
+export type MatrixKeyRow = {
+  key: string;
+  cells: Record<string, MatrixCell | null>;
+  missingIn: string[];
+};
+
+export type MatrixResponse = {
+  environments: MatrixEnvSummary[];
+  keys: MatrixKeyRow[];
+  missingByEnv: Record<string, string[]>;
+};
+
+export type SecretMetaItem = {
+  key: string;
+  version: number;
+  updatedAt: string;
+  updatedBy: ActorSnapshot;
+};
+
+export type SecretsListResponse = {
+  revision: number;
+  secrets: SecretMetaItem[];
+  missing: string[];
+};
+
+export type SecretRevealResponse = {
+  key: string;
+  value: string;
+  version: number;
+  updatedAt: string;
+  updatedBy: ActorSnapshot;
+};
+
+export type SecretWriteResponse = {
+  key: string;
+  version: number;
+};
+
+export type SecretVersionItem = {
+  version: number;
+  deleted: boolean;
+  createdAt: string;
+  createdBy: ActorSnapshot;
+};
+
+export type SecretVersionsResponse = {
+  versions: SecretVersionItem[];
+};
+
+export type SecretBatchResponse = {
+  created: string[];
+  updated: string[];
+  deleted: string[];
+  revision: number;
+};
+
+export type SecretCopyResponse = {
+  copied: string[];
+  skipped: string[];
+  revision: number;
+};

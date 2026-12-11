@@ -1,0 +1,241 @@
+import {
+  batchSecretsSchema,
+  copySecretsSchema,
+  putSecretSchema,
+  restoreSecretSchema,
+  secretKeySchema,
+} from "@quickie/shared";
+import { and, eq, isNull } from "drizzle-orm";
+import { Hono } from "hono";
+import { authorize } from "../auth/policy";
+import type { AppEnv } from "../context";
+import type { Keyring } from "../crypto/keyring";
+import type { Db } from "../db/client";
+import { environments, projects } from "../db/schema";
+import { HttpError, notFound } from "../errors";
+import { audit } from "../services/audit";
+import {
+  batchSecrets,
+  copySecrets,
+  deleteSecret,
+  listSecretVersions,
+  type OpenSecretFn,
+  putSecret,
+  resolveActor,
+  restoreSecret,
+  revealSecret,
+} from "../services/secrets";
+import { listEnvironmentSecrets } from "../services/stats";
+import { parseJson, parseValue } from "./validate";
+
+/** Mounted at `/v1/orgs/:org/projects/:project/envs/:env`. */
+export function secretRoutes(db: Db, keyring: Keyring, openSecretFn?: OpenSecretFn) {
+  const app = new Hono<AppEnv>();
+
+  app.get("/secrets", (c) => {
+    const org = c.get("org");
+    const project = c.get("project");
+    const env = c.get("environment");
+    authorize(
+      c.get("principal"),
+      "secret.list",
+      { orgId: org.id, projectId: project.id, environmentId: env.id },
+      org.role,
+    );
+    return c.json(listEnvironmentSecrets(db, org.id, project.id, env.id, env.revision));
+  });
+
+  app.post("/secrets/batch", async (c) => {
+    const org = c.get("org");
+    const project = c.get("project");
+    const env = c.get("environment");
+    const principal = c.get("principal");
+    authorize(principal, "secret.write", { orgId: org.id, projectId: project.id, environmentId: env.id }, org.role);
+    const input = await parseJson(c, batchSecretsSchema);
+    const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
+    const actor = resolveActor(db, principal);
+    const result = batchSecrets(db, keyring, ref, input, actor, (tx, out) => {
+      audit(tx, c, "secrets.batch", {
+        ...ref,
+        projectSlug: project.slug,
+        environmentSlug: env.slug,
+        metadata: { created: out.created, updated: out.updated, deleted: out.deleted },
+      });
+    });
+    return c.json(result);
+  });
+
+  app.post("/secrets/copy", async (c) => {
+    const org = c.get("org");
+    const project = c.get("project");
+    const env = c.get("environment");
+    const principal = c.get("principal");
+    authorize(principal, "secret.write", { orgId: org.id, projectId: project.id, environmentId: env.id }, org.role);
+
+    const input = await parseJson(c, copySecretsSchema);
+    const srcProject = db
+      .select()
+      .from(projects)
+      .where(and(eq(projects.orgId, org.id), eq(projects.slug, input.fromProject), isNull(projects.deletedAt)))
+      .get();
+    if (!srcProject) throw notFound();
+
+    const srcEnv = db
+      .select()
+      .from(environments)
+      .where(
+        and(
+          eq(environments.orgId, org.id),
+          eq(environments.projectId, srcProject.id),
+          eq(environments.slug, input.fromEnv),
+        ),
+      )
+      .get();
+    if (!srcEnv) throw notFound();
+
+    authorize(
+      principal,
+      "secret.read",
+      { orgId: org.id, projectId: srcProject.id, environmentId: srcEnv.id },
+      org.role,
+    );
+
+    if (srcEnv.id === env.id) {
+      throw new HttpError(400, "validation_failed", "Source and target environments must be different.");
+    }
+
+    const srcRef = { orgId: org.id, projectId: srcProject.id, environmentId: srcEnv.id };
+    const dstRef = { orgId: org.id, projectId: project.id, environmentId: env.id };
+    const actor = resolveActor(db, principal);
+
+    const result = copySecrets(db, keyring, srcRef, dstRef, input.overwrite, actor, {
+      openSecretFn,
+      onTx: (tx, out) => {
+        audit(tx, c, "secrets.copy", {
+          ...dstRef,
+          projectSlug: project.slug,
+          environmentSlug: env.slug,
+          metadata: {
+            fromProject: srcProject.slug,
+            fromEnv: srcEnv.slug,
+            copied: out.copied,
+            skipped: out.skipped,
+          },
+        });
+      },
+    });
+    return c.json(result);
+  });
+
+  app.get("/secrets/:key", (c) => {
+    const org = c.get("org");
+    const project = c.get("project");
+    const env = c.get("environment");
+    authorize(
+      c.get("principal"),
+      "secret.read",
+      { orgId: org.id, projectId: project.id, environmentId: env.id },
+      org.role,
+    );
+    const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
+    const body = revealSecret(db, keyring, ref, c.req.param("key"), openSecretFn);
+    audit(db, c, "secret.reveal", {
+      ...ref,
+      projectSlug: project.slug,
+      environmentSlug: env.slug,
+      secretKey: body.key,
+    });
+    c.header("Cache-Control", "private, no-store");
+    return c.json(body);
+  });
+
+  app.put("/secrets/:key", async (c) => {
+    const org = c.get("org");
+    const project = c.get("project");
+    const env = c.get("environment");
+    const principal = c.get("principal");
+    authorize(principal, "secret.write", { orgId: org.id, projectId: project.id, environmentId: env.id }, org.role);
+    const key = parseValue(c.req.param("key"), secretKeySchema, "key");
+    const input = await parseJson(c, putSecretSchema);
+    const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
+    const actor = resolveActor(db, principal);
+    const ifMatch = c.req.header("if-match");
+
+    const res = putSecret(db, keyring, ref, key, input.value, actor, {
+      ifMatch,
+      onTx: (tx, out) => {
+        audit(tx, c, out.created ? "secret.create" : "secret.update", {
+          ...ref,
+          projectSlug: project.slug,
+          environmentSlug: env.slug,
+          secretKey: out.key,
+          metadata: { version: out.version },
+        });
+      },
+    });
+    return c.json({ key: res.key, version: res.version }, res.created ? 201 : 200);
+  });
+
+  app.delete("/secrets/:key", (c) => {
+    const org = c.get("org");
+    const project = c.get("project");
+    const env = c.get("environment");
+    authorize(
+      c.get("principal"),
+      "secret.write",
+      { orgId: org.id, projectId: project.id, environmentId: env.id },
+      org.role,
+    );
+    const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
+    deleteSecret(db, ref, c.req.param("key"), (tx, info) => {
+      audit(tx, c, "secret.delete", {
+        ...ref,
+        projectSlug: project.slug,
+        environmentSlug: env.slug,
+        secretKey: info.key,
+        metadata: { version: info.version },
+      });
+    });
+    return c.body(null, 204);
+  });
+
+  app.get("/secrets/:key/versions", (c) => {
+    const org = c.get("org");
+    const project = c.get("project");
+    const env = c.get("environment");
+    authorize(
+      c.get("principal"),
+      "secret.list",
+      { orgId: org.id, projectId: project.id, environmentId: env.id },
+      org.role,
+    );
+    const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
+    return c.json(listSecretVersions(db, ref, c.req.param("key")));
+  });
+
+  app.post("/secrets/:key/restore", async (c) => {
+    const org = c.get("org");
+    const project = c.get("project");
+    const env = c.get("environment");
+    const principal = c.get("principal");
+    authorize(principal, "secret.write", { orgId: org.id, projectId: project.id, environmentId: env.id }, org.role);
+    const input = await parseJson(c, restoreSecretSchema);
+    const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
+    const actor = resolveActor(db, principal);
+    const result = restoreSecret(db, keyring, ref, c.req.param("key"), input.version, actor, {
+      openSecretFn,
+      onTx: (tx, info) => {
+        audit(tx, c, "secret.restore", {
+          ...ref,
+          projectSlug: project.slug,
+          environmentSlug: env.slug,
+          secretKey: info.key,
+          metadata: { fromVersion: info.fromVersion, version: info.version },
+        });
+      },
+    });
+    return c.json(result);
+  });
+
+  return app;
+}

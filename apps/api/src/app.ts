@@ -14,16 +14,22 @@ import { clientIp } from "./middleware/clientIp";
 import { proxyGate } from "./middleware/proxyGate";
 import { principalRateLimit, TokenBucketLimiter } from "./middleware/rateLimit";
 import { requestId } from "./middleware/requestId";
-import { resolveOrg, resolveProjectEnv } from "./middleware/resolve";
+import { resolveEnv, resolveOrg, resolveProject } from "./middleware/resolve";
+import { envRoutes } from "./routes/envs";
 import { exportRoutes } from "./routes/export";
 import { healthRoutes } from "./routes/health";
+import { matrixRoutes } from "./routes/matrix";
 import { meRoutes } from "./routes/me";
+import { projectRoutes } from "./routes/projects";
+import { secretRoutes } from "./routes/secrets";
+import type { OpenSecretFn } from "./services/secrets";
 
 export type AppDeps = {
   db: Db;
   auth: Auth;
   config: Config;
   log?: Logger;
+  openSecret?: OpenSecretFn;
   rateLimits?: {
     failedToken?: TokenBucketLimiter;
     principal?: TokenBucketLimiter;
@@ -71,7 +77,7 @@ export async function normalizeAuthResponse(res: Response, requestId: string): P
   return res;
 }
 
-export function createApp({ db, auth, config, log = silentLogger, rateLimits }: AppDeps): Hono<AppEnv> {
+export function createApp({ db, auth, config, log = silentLogger, openSecret, rateLimits }: AppDeps): Hono<AppEnv> {
   const failedTokenLimiter = rateLimits?.failedToken ?? new TokenBucketLimiter(30, 60);
   const principalLimiter = rateLimits?.principal ?? new TokenBucketLimiter(600, 60);
   let locked = false;
@@ -130,8 +136,13 @@ export function createApp({ db, auth, config, log = silentLogger, rateLimits }: 
   v1.use(principalRateLimit(principalLimiter));
   v1.route("/", meRoutes(db));
   v1.use("/orgs/:org/*", resolveOrg(db));
-  v1.use("/orgs/:org/projects/:project/envs/:env/*", resolveProjectEnv(db));
-  v1.route("/orgs/:org/projects/:project/envs/:env", exportRoutes(db, config.masterKeys));
+  v1.use("/orgs/:org/projects/:project/*", resolveProject(db));
+  v1.use("/orgs/:org/projects/:project/envs/:env/*", resolveEnv(db));
+  v1.route("/orgs/:org/projects", projectRoutes(db));
+  v1.route("/orgs/:org/projects/:project/matrix", matrixRoutes(db));
+  v1.route("/orgs/:org/projects/:project/envs", envRoutes(db));
+  v1.route("/orgs/:org/projects/:project/envs/:env", secretRoutes(db, config.masterKeys, openSecret));
+  v1.route("/orgs/:org/projects/:project/envs/:env", exportRoutes(db, config.masterKeys, openSecret));
   app.route("/v1", v1);
 
   app.notFound((c) => errorResponse(c, 404, "not_found", "Not found."));

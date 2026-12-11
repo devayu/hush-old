@@ -5,13 +5,21 @@ import type { AppEnv } from "../context";
 import type { Keyring } from "../crypto/keyring";
 import type { Db } from "../db/client";
 import { audit } from "../services/audit";
-import { exportEnvironment } from "../services/secrets";
+import { exportEnvironment, type OpenSecretFn } from "../services/secrets";
+
+function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
+  if (!header) return false;
+  return header
+    .split(",")
+    .map((t) => t.trim())
+    .some((t) => t === etag);
+}
 
 /**
  * GET E/export. 304 when `If-None-Match` matches `W/"<envId>:<revision>"`,
  * checked after authorization and before any decryption.
  */
-export function exportRoutes(db: Db, keyring: Keyring) {
+export function exportRoutes(db: Db, keyring: Keyring, openSecretFn?: OpenSecretFn) {
   const app = new Hono<AppEnv>();
   app.get("/export", (c) => {
     const org = c.get("org");
@@ -27,10 +35,10 @@ export function exportRoutes(db: Db, keyring: Keyring) {
     const etag = `W/"${env.id}:${env.revision}"`;
     c.header("ETag", etag);
     c.header("Cache-Control", "private, no-store");
-    if (c.req.header("if-none-match") === etag) return c.body(null, 304);
+    if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) return c.body(null, 304);
 
     const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
-    const body: ExportResponse = exportEnvironment(db, keyring, ref);
+    const body: ExportResponse = exportEnvironment(db, keyring, ref, openSecretFn);
     audit(db, c, "secrets.export", {
       ...ref,
       projectSlug: project.slug,

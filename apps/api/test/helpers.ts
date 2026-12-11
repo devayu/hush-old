@@ -33,13 +33,19 @@ export function testConfig(over: Partial<Config> = {}): Config {
 }
 
 export function makeTestApp(
-  opts: { db?: Db; config?: Partial<Config>; log?: Logger; rateLimits?: AppDeps["rateLimits"] } = {},
+  opts: {
+    db?: Db;
+    config?: Partial<Config>;
+    log?: Logger;
+    openSecret?: AppDeps["openSecret"];
+    rateLimits?: AppDeps["rateLimits"];
+  } = {},
 ) {
   const config = testConfig(opts.config);
   const db = opts.db ?? createDb(":memory:");
   runMigrations(db);
   const auth = createAuth(db, config);
-  const app = createApp({ db, auth, config, log: opts.log, rateLimits: opts.rateLimits });
+  const app = createApp({ db, auth, config, log: opts.log, openSecret: opts.openSecret, rateLimits: opts.rateLimits });
   return { app, db, auth, config };
 }
 
