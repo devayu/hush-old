@@ -1,6 +1,6 @@
-# quickie architecture
+# hush architecture
 
-Reference for how quickie is built at HEAD on `feat/m0-skeleton`. The spec is [PLAN.md](PLAN.md); this document describes what the code does, and marks spec items that are not built yet. To use quickie from your own apps, see [INTEGRATION.md](INTEGRATION.md).
+Reference for how hush is built at HEAD on `feat/m0-skeleton`. The spec is [PLAN.md](PLAN.md); this document describes what the code does, and marks spec items that are not built yet. To use hush from your own apps, see [INTEGRATION.md](INTEGRATION.md).
 
 ## 1. Components
 
@@ -14,9 +14,9 @@ Reference for how quickie is built at HEAD on `feat/m0-skeleton`. The spec is [P
 ```
  browser ──https──> Vercel origin (apps/web)
                      ├─ /api/auth/*        lib/auth-proxy.ts forwardAuth ─┐
-                     ├─ server components   lib/api.ts apiFetch ──────────┤  + X-Quickie-Proxy-Secret
-                     └─ /api/health        GET /healthz ──────────────────┤  + X-Quickie-Client-IP
-                                                                         │  + quickie.* cookies only
+                     ├─ server components   lib/api.ts apiFetch ──────────┤  + X-Hush-Proxy-Secret
+                     └─ /api/health        GET /healthz ──────────────────┤  + X-Hush-Client-IP
+                                                                         │  + hush.* cookies only
  CLI (apps/cli) ──https, Authorization: Bearer hush_…──────────────────────┤
                                                                          ▼
                                      [TLS reverse proxy: planned, not shipped]
@@ -32,14 +32,14 @@ Reference for how quickie is built at HEAD on `feat/m0-skeleton`. The spec is [P
 
 Middleware order on every API request (`apps/api/src/app.ts`): `requestId` (reuses `X-Request-Id` if it is a UUID, echoes it) -> `clientIp` -> access log -> `/healthz` -> locked-mode gate (503 `kek_unavailable` for everything after this point) -> route.
 
-Client IP (`middleware/clientIp.ts`): if `X-Quickie-Proxy-Secret` matches (constant-time), the request is "proxy-trusted" and `X-Quickie-Client-IP` is used. Else, if the socket peer is loopback, the rightmost `X-Forwarded-For` entry. Else the socket address. Every IP-keyed rate limit uses this value.
+Client IP (`middleware/clientIp.ts`): if `X-Hush-Proxy-Secret` matches (constant-time), the request is "proxy-trusted" and `X-Hush-Client-IP` is used. Else, if the socket peer is loopback, the rightmost `X-Forwarded-For` entry. Else the socket address. Every IP-keyed rate limit uses this value.
 
 Browser to dashboard data:
-1. Browser hits the Vercel origin. `apps/web/proxy.ts` only checks that a `quickie` session cookie exists and redirects to `/login` if not. Real checks happen on the API.
-2. Server code calls `apiFetch` (`lib/api.ts` over `lib/api-core.ts`): `${HUSH_API_URL}/v1/...`, `cache: "no-store"`, 5 s timeout, forwarding only cookies named `quickie.*` / `__Secure-quickie.*`, the proxy secret, the first `X-Forwarded-For` entry as client IP, and a request id.
+1. Browser hits the Vercel origin. `apps/web/proxy.ts` only checks that a `hush` session cookie exists and redirects to `/login` if not. Real checks happen on the API.
+2. Server code calls `apiFetch` (`lib/api.ts` over `lib/api-core.ts`): `${HUSH_API_URL}/v1/...`, `cache: "no-store"`, 5 s timeout, forwarding only cookies named `hush.*` / `__Secure-hush.*`, the proxy secret, the first `X-Forwarded-For` entry as client IP, and a request id.
 3. Network error, timeout, or a 502/503/504 without the API's JSON error body becomes `ApiError { status: 503, code: "api_unreachable" }`. The shell polls `/api/health` and shows a banner.
 
-Sign-in (auth proxy, `lib/auth-proxy.ts`): forwards method, body, query and `cookie`, `origin`, `content-type`, `user-agent`, `accept`. Drops incoming `x-quickie-*`, adds the proxy secret and client IP. `redirect: "manual"`, 10 s timeout. Copies every `Set-Cookie`, `location`, `retry-after`, `x-retry-after` back with `Cache-Control: no-store`. On the API, `proxyGate` returns 404 for `/api/auth/*` without a valid proxy secret, so sign-in directly against the VPS is impossible.
+Sign-in (auth proxy, `lib/auth-proxy.ts`): forwards method, body, query and `cookie`, `origin`, `content-type`, `user-agent`, `accept`. Drops incoming `x-hush-*`, adds the proxy secret and client IP. `redirect: "manual"`, 10 s timeout. Copies every `Set-Cookie`, `location`, `retry-after`, `x-retry-after` back with `Cache-Control: no-store`. On the API, `proxyGate` returns 404 for `/api/auth/*` without a valid proxy secret, so sign-in directly against the VPS is impossible.
 
 Session auth on `/v1/*` (`auth/web-session.ts`): considered only when the request is proxy-trusted. Calls Better Auth `getSession`, rejects users with `disabled_at`, repairs a missing personal org.
 
@@ -110,7 +110,7 @@ Rotation: `rewrapDek` exists in `envelope.ts`, but there is no caller. **`admin 
 
 Better Auth (`auth/better-auth.ts`), mounted in the API process:
 - `baseURL` and `trustedOrigins` = `HUSH_UI_ORIGIN`; `basePath` `/api/auth`. The Origin check on POST is the CSRF defence, which is why the proxy forwards `origin`.
-- Email and password only, `minPasswordLength: 12`. Cookie prefix `quickie`; session cookie `__Secure-quickie.session_token` on https, `quickie.session_token` on http. HttpOnly, SameSite=Lax, host-only on the UI origin.
+- Email and password only, `minPasswordLength: 12`. Cookie prefix `hush`; session cookie `__Secure-hush.session_token` on https, `hush.session_token` on http. HttpOnly, SameSite=Lax, host-only on the UI origin.
 - Sessions: 14 days, refreshed after 1 day, `cookieCache` off so deleting a row revokes on the next request.
 - Signup: `HUSH_SIGNUP=first-user` (default) allows only the first user; `open` allows anyone. `admin create-user` always works.
 - `session.create.before` rejects disabled users after password verification (403 `user_disabled`). A wrong password still gets the generic 401.
@@ -223,17 +223,17 @@ Entry `apps/cli/src/index.ts` (`node:util` `parseArgs`, `strict: true`). Every t
 | project | `-p/--project` > `HUSH_PROJECT` > `.hush.json project` > exit 2 |
 | env | `-e/--env` > `HUSH_ENV` > `.hush.json environment` > exit 2 |
 
-`.hush.json` is found by walking up from cwd, stopping at a directory that contains `.git`. Credentials: `${HUSH_CONFIG_DIR:-${XDG_CONFIG_HOME:-~/.config}/quickie}/credentials.json`, mode 0600 in a 0700 dir, refused (exit 2) if group- or world-readable. One entry per API URL: `{token, tokenId, orgSlug}`.
+`.hush.json` is found by walking up from cwd, stopping at a directory that contains `.git`. Credentials: `${HUSH_CONFIG_DIR:-${XDG_CONFIG_HOME:-~/.config}/hush}/credentials.json`, mode 0600 in a 0700 dir, refused (exit 2) if group- or world-readable. One entry per API URL: `{token, tokenId, orgSlug}`.
 
 ### 7.2 `run` and the cache
 
-Child env = `process.env` minus `HUSH_TOKEN`, then secrets applied on top. quickie wins; overridden names (never values) go to stderr. `--preserve-env` keeps every existing var; `--preserve-env=A,B` keeps only those. Keys in `.hush.json required` that are missing: exit 1. No shell unless `--command`. SIGTERM, SIGHUP, SIGUSR1, SIGUSR2 are forwarded; SIGINT and SIGQUIT are left to the terminal on a TTY and forwarded otherwise. Exit = child's code, `128 + signal`, or 127 if not found.
+Child env = `process.env` minus `HUSH_TOKEN`, then secrets applied on top. hush wins; overridden names (never values) go to stderr. `--preserve-env` keeps every existing var; `--preserve-env=A,B` keeps only those. Keys in `.hush.json required` that are missing: exit 1. No shell unless `--command`. SIGTERM, SIGHUP, SIGUSR1, SIGUSR2 are forwarded; SIGINT and SIGQUIT are left to the terminal on a TTY and forwarded otherwise. Exit = child's code, `128 + signal`, or 127 if not found.
 
 Cache (`cache.ts`, `keychain.ts`), used only by `run`:
 - Entry per (apiUrl, token, org, project, env) at `<configDir>/cache/<tokenFp>/<entryId>.qkc`. `tokenFp = sha256("hush-cache|"+token)[:32]`. Dirs 0700, files 0600, tmp-file + rename, `.lock` with 30 s staleness.
 - File: `"HSC1" || nonce(24) || XChaCha20-Poly1305(cacheKey, nonce, AAD).encrypt(JSON)`, AAD `hush-cache/v1|<apiUrl>|<tokenFp>|<org>|<project>|<env>`. Any bad file is deleted and treated as a miss.
 - Cache key: 32 random bytes in the OS keychain, service `hush-cache`, account `cache-key:<sha256(configDir)[:16]>`. macOS `/usr/bin/security` (written via `security -i` on stdin with `-T /usr/bin/security`), Linux `secret-tool` (needs `DBUS_SESSION_BUS_ADDRESS`). 2 s timeout per call.
-- No keychain: cache off for that run, `quickie: no OS keychain available; cache and offline use disabled`, and `<configDir>/cache/.nokeychain` suppresses re-probing for 1 hour. There is never a plaintext fallback.
+- No keychain: cache off for that run, `hush: no OS keychain available; cache and offline use disabled`, and `<configDir>/cache/.nokeychain` suppresses re-probing for 1 hour. There is never a plaintext fallback.
 - Freshness: `HUSH_CACHE_TTL` (default 60 s, max 3600) and `HUSH_CACHE_MAX_STALE` (default 259200 = 72 h, max 604800), both from `validatedAt`. Within TTL: zero requests. After it: `If-None-Match`; 304 refreshes `validatedAt`.
 - Prod rule: slug `prod`, `production` or `prod-*` forces TTL and max-stale to 0. Every prod run revalidates; any network error or 5xx is exit 5. No override exists.
 - Non-prod outage: entry younger than max-stale and no `--refresh`/`--no-stale`/`HUSH_NO_STALE=1` -> served with a `WARNING API unreachable` line. Otherwise exit 4.
@@ -254,7 +254,7 @@ Cache (`cache.ts`, `keychain.ts`), used only by `run`:
 
 ## 8. Deployment, secrets, backups
 
-Planned topology (PLAN F1-F3): Vercel for `apps/web`; one small VPS running the API under systemd with Caddy terminating TLS in front of `127.0.0.1:8787`; SQLite at `/var/lib/quickie/hush.db`; Litestream to Cloudflare R2. **Not built: there is no `deploy/` directory** (no Caddyfile, systemd unit, `litestream.yml`, `deploy.sh` or `install.sh`), no `build:cli` script, no release binaries. The API applies migrations at boot (`index.ts`); the `db:migrate` script does the same for dev.
+Planned topology (PLAN F1-F3): Vercel for `apps/web`; one small VPS running the API under systemd with Caddy terminating TLS in front of `127.0.0.1:8787`; SQLite at `/var/lib/hush/hush.db`; Litestream to Cloudflare R2. **Not built: there is no `deploy/` directory** (no Caddyfile, systemd unit, `litestream.yml`, `deploy.sh` or `install.sh`), no `build:cli` script, no release binaries. The API applies migrations at boot (`index.ts`); the `db:migrate` script does the same for dev.
 
 API config (`apps/api/src/config.ts`). Secrets are read from `$CREDENTIALS_DIRECTORY/<cred>`, then the file named by `<NAME>_FILE`, then `<NAME>`; missing = exit 1 at boot.
 
@@ -292,7 +292,7 @@ The clock-skew and disk-full rows are derived from the code paths, not from test
 ## 10. Not built (spec items with no code at HEAD)
 
 - `admin rotate-kek`, `admin purge-user`, `admin purge-project`; `apps/api/test/rotation.test.ts`.
-- `deploy/*`: Caddyfile, `quickie-api.service`, `litestream.yml`, `litestream.service`, `deploy.sh`, `install.sh`.
+- `deploy/*`: Caddyfile, `hush-api.service`, `litestream.yml`, `litestream.service`, `deploy.sh`, `install.sh`.
 - `build:cli` script, `apps/cli/scripts/build.ts`, release binaries. The CLI runs only via Bun from a repo checkout. The Windows keychain backend exists in code, but no Windows binary does.
 - Dashboard audit page `/[org]/audit`.
 - Short-lived CI identity (OIDC). CI uses long-lived API tokens.

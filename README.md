@@ -1,10 +1,10 @@
-# quickie
+# hush
 
-Personal-first developer secrets manager. Create a project, add secrets per environment, then run `quickie run -- npm run dev` and the secrets are injected into the child process — never written to disk.
+Personal-first developer secrets manager. Create a project, add secrets per environment, then run `hush run -- npm run dev` and the secrets are injected into the child process — never written to disk.
 
 Bun workspaces monorepo: `apps/api` (Hono + SQLite + Better Auth), `apps/web` (Next.js dashboard), `apps/cli`, `packages/shared`.
 
-Docs: [architecture reference](docs/ARCHITECTURE.md), [using quickie from your apps](docs/INTEGRATION.md), [v1 spec](docs/PLAN.md).
+Docs: [architecture reference](docs/ARCHITECTURE.md), [using hush from your apps](docs/INTEGRATION.md), [v1 spec](docs/PLAN.md).
 
 ## New dev setup
 
@@ -35,7 +35,7 @@ bun run admin create-token --email me@x.dev --name laptop | bun run cli login --
 bun run cli run -p demo -e dev -- printenv HELLO
 ```
 
-`bun run cli` loads the repo's `.env.local` into the CLI, so a `run` child sees the master keys too. That is fine for this demo. Outside it, use `bun --no-env-file apps/cli/src/index.ts` (see [INTEGRATION.md](docs/INTEGRATION.md#getting-the-quickie-command)).
+`bun run cli` loads the repo's `.env.local` into the CLI, so a `run` child sees the master keys too. That is fine for this demo. Outside it, use `bun --no-env-file apps/cli/src/index.ts` (see [INTEGRATION.md](docs/INTEGRATION.md#getting-the-hush-command)).
 
 `.env.local` (repo root) needs: `HUSH_MASTER_KEYS`, `HUSH_PROXY_SECRET`, `BETTER_AUTH_SECRET` (32 random bytes base64), `HUSH_UI_ORIGIN=http://localhost:3000`, `HUSH_DB_PATH=./data/hush.db`, `HUSH_SIGNUP=first-user`. `apps/web/.env.local` needs `HUSH_API_URL=http://localhost:8787` and the same `HUSH_PROXY_SECRET`. Both files are gitignored; see the two `.env.example` files.
 

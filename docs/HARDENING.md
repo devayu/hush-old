@@ -1,4 +1,4 @@
-# quickie hardening plan: first release other people can use
+# hush hardening plan: first release other people can use
 
 Frame: the single VPS (systemd) + Vercel topology from PLAN F1-F3, one operator and a few friends.
 This is the work that stands between the current build and handing it real side-project credentials.
@@ -27,7 +27,7 @@ This is the work that stands between the current build and handing it real side-
    redirect writes 0644 under the default umask and the gitignore check never runs.
 6. **Tokens never expire by default.** Web `create-token-panel.tsx:52` defaults to "never"; CLI
    `token.ts:39-46` has no default.
-7. **`quickie run` leaks the server's own secrets into the child.** Bun auto-loads `.env.local` from the
+7. **`hush run` leaks the server's own secrets into the child.** Bun auto-loads `.env.local` from the
    working directory, so running the CLI from the repo root hands the child `HUSH_MASTER_KEYS`,
    `HUSH_PROXY_SECRET` and `BETTER_AUTH_SECRET`. Confirmed with `bun -e`. Any app launched this way
    inherits the master key.
@@ -86,7 +86,7 @@ Never serve or write under a key or DB that does not match the data.
 
 ### H2 Backups that are proven (~5h)
 
-- `deploy/quickie-api.service` per F2 with `Environment=NODE_ENV=production`.
+- `deploy/hush-api.service` per F2 with `Environment=NODE_ENV=production`.
 - `deploy/litestream.yml` and `deploy/litestream.service` per F3.
 - `admin backup --out FILE`: `VACUUM INTO`, mode 0600.
 - `admin verify-backup FILE`: read-only copy, `PRAGMA integrity_check`, migration-journal match, canary
@@ -139,13 +139,13 @@ The master-key answer is documentation, a checklist and a check. There is no esc
   `--no-expiry` opts out. API keeps accepting null (additive).
 - `/v1/me` `token` gains `expiresAt` (`routes/me.ts:31-46`, `MeResponse`).
 - CLI warns on stderr at <= 7 days remaining, at most once a day (stamp in the config dir).
-- `quickie token rotate`: unrestricted write tokens only; mint same scope/expiry, save credentials,
+- `hush token rotate`: unrestricted write tokens only; mint same scope/expiry, save credentials,
   self-revoke old, wipe its cache dir. Restricted tokens exit 2 with a pointer to the dashboard.
 - Tokens page: "unused 30d+" and "expires in N d" badges.
 - Tests: `apps/api/test/tokens.test.ts`, `apps/cli/test/token.test.ts`.
 - Not protected: a leaked token used before it expires. Last-used email alerts are out (no email provider).
 
-### H6 `quickie doctor` (~3h)
+### H6 `hush doctor` (~3h)
 
 - Checks: credentials mode; https API; `/healthz` reachable with `kek:true`; version drift against
   `/healthz` `version` (WARN on major.minor mismatch); token expiry/scope/restriction from `/v1/me`;
@@ -170,7 +170,7 @@ The master-key answer is documentation, a checklist and a check. There is no esc
   transaction, `kek.rotate` audit row, then decrypt-verify every row.
 - `apps/api/test/rotation.test.ts` per the PLAN appendix.
 - `docs/CI.md`: read-only, env-restricted token with `--expires-days 30`, stored as a CI secret,
-  consumed with `quickie run`.
+  consumed with `hush run`.
 - Optional: `run --mask-github` emits `::add-mask::` per value when `GITHUB_ACTIONS=true`.
 - Not protected: rotate-kek fixes neither key loss nor a DB+key that was already copied; it limits
   forward exposure only.

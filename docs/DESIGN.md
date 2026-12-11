@@ -1,4 +1,4 @@
-# quickie dashboard - design brief
+# hush dashboard - design brief
 Companion to docs/PLAN.md. PLAN.md wins on routes, data and behaviour; this file wins on visual and interaction design.
 Dark is the default theme; light is a real, verified v1 theme.
 2026-12-11
@@ -9,7 +9,7 @@ I used these skills: impeccable (operate mode and craft floor), better-interface
 
 **Route note.** PLAN.md G2 wins over the routes in your request. Use `/login`, `/` (redirects to the org), `/[org]` (projects), `/[org]/[project]`, `/[org]/[project]/[env]`, `/[org]/tokens` and `/[org]/audit`.
 
-# quickie dashboard: design brief (pixel / dither / grid, dark-first)
+# hush dashboard: design brief (pixel / dither / grid, dark-first)
 
 ## 0. Mode and direction
 - **Mode:** operate. The user is one developer who comes back to answer "what does this project need, and is it set everywhere?" in one look, then changes a value and leaves. Success means finding a missing key in under 5 seconds and revealing or copying a value in 2 keystrokes.
@@ -172,7 +172,7 @@ Dither rules:
 
 ## 6. Shell
 - **Desktop (≥1024px):** 240px sticky sidebar on `--sidebar` with a 1px `--line` right edge, holding these sections:
-  1. The wordmark "quickie" in pixel-22, followed by the 6×6 accent square (`ml-1 inline-block size-1.5 align-baseline`).
+  1. The wordmark "hush" in pixel-22, followed by the 6×6 accent square (`ml-1 inline-block size-1.5 align-baseline`).
   2. The org, no borders, padding 8px 16px: name in body-strong (for example "Personal"), slug in mono-sm foreground-3.
   3. Nav: Projects, Tokens, Audit log (ScrollText). Items are `type-body` 400 at 32px; inactive `--foreground-2`; the active item is `bg-hover text-foreground` with `aria-current="page"`. Lucide icons at 16px, stroke 1.5.
   4. "Projects": up to 8 projects as links in mono.
@@ -224,7 +224,7 @@ pixel-33 title left, actions right, 24px, then content. No rule. The title row i
 - **Environment strip:** one 12×12 cell per environment, followed by a mono-sm summary. Solid `--foreground-2` = complete. `.dither-50` = behind, with "staging −2" text. Hollow 1px frame = no secrets.
 - **Filter:** an input with the `/` shortcut, shown only when there are more than 8 projects.
 - **New project:** "New project" opens an inline create row at the top of the table: Name, then Slug (mono, auto-derived, editable, validated against `SLUG_RE`), then "Create project".
-- **Empty state:** panel with the dither-ramp band, pixel-22 "No projects yet", the body line, primary "Create project", and a caption with mono `quickie init`.
+- **Empty state:** panel with the dither-ramp band, pixel-22 "No projects yet", the body line, primary "Create project", and a caption with mono `hush init`.
 - **Loading:** 5 skeleton rows: `.dither-25` blocks of 160, 72, 40 and 64px.
 - **1000 projects:** the filter plus server pagination (gap).
 - **Below 768px:** row line 1 is name + strip, line 2 is keys · updated.
@@ -371,14 +371,14 @@ CSS keyframes on Radix `data-state` / `data-side`, all in `app/motion.css` (impo
   - Error: "Email or password is incorrect."
   - Rate limited: "Too many sign-in attempts. Try again in 42 seconds."
   - Disabled user: "This account is disabled. Ask the server administrator to re-enable it."
-  - API down: "Sign-in is unavailable because the quickie API is not responding. Try again in a minute."
-- **Projects empty:** "No projects yet" / "A project holds the secrets for one app, split into dev, staging and prod." / "Create project" / "Then run `quickie init` in the repo."
+  - API down: "Sign-in is unavailable because the hush API is not responding. Try again in a minute."
+- **Projects empty:** "No projects yet" / "A project holds the secrets for one app, split into dev, staging and prod." / "Create project" / "Then run `hush init` in the repo."
 - **Behind nudge:** "staging is missing 2 keys that other environments have: SENTRY_DSN, RESEND_API_KEY." Button: "Fill missing".
-- **Delete secret:** title "Delete STRIPE_KEY from prod?" / body "Apps reading prod lose this value on their next `quickie run`. The last version is kept and can be restored." / buttons "Delete from prod", "Cancel" / toast "Deleted STRIPE_KEY from prod. Undo". Undo restores the last version through the restore endpoint, using the version number from the list.
+- **Delete secret:** title "Delete STRIPE_KEY from prod?" / body "Apps reading prod lose this value on their next `hush run`. The last version is kept and can be restored." / buttons "Delete from prod", "Cancel" / toast "Deleted STRIPE_KEY from prod. Undo". Undo restores the last version through the restore endpoint, using the version number from the list.
 - **Version conflict:** "STRIPE_KEY changed since you opened it (now v4). Reload to see the latest version."
 - **Token once:** "Copy this token now. You won't see it again." Close-without-copy dialog: title "Close without copying the token?" / body "It can't be shown again. You can revoke it and create a new one." / buttons "Close without copying", "Go back".
 - **Revoke token:** title "Revoke ci-deploy?" / body "Anything using hush_ab12cd… stops working on its next request. This can't be undone." / buttons "Revoke token", "Cancel".
-- **API down banner:** "The quickie API is not responding. Secrets can't be loaded or changed until it's back. Checking again in 30 s." Button: "Retry now".
+- **API down banner:** "The hush API is not responding. Secrets can't be loaded or changed until it's back. Checking again in 30 s." Button: "Retry now".
 - **Key check failed:** "The API is running but can't decrypt secrets. Reads and writes are blocked until the key check passes."
 - **Empty and error panels:** `border-line`. `ApiErrorPanel` has no band; a hollow destructive 8px square sits before its pixel-22 title.
 - **Empty states:**

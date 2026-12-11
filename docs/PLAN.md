@@ -1,6 +1,6 @@
-# quickie - v1 plan (single source of truth)
+# hush - v1 plan (single source of truth)
 
-quickie is a personal-first developer secrets manager. You create a project in the dashboard, add secrets per environment, then run `quickie run -- npm run dev` in any Node or Next.js repo, and the secrets are injected into the child process without being written to disk. This document is the complete v1 spec. Where this document and any other note disagree, this document wins. Visual design of the dashboard is governed by a separate designer brief; this plan fixes routes, data, behaviour and security.
+hush is a personal-first developer secrets manager. You create a project in the dashboard, add secrets per environment, then run `hush run -- npm run dev` in any Node or Next.js repo, and the secrets are injected into the child process without being written to disk. This document is the complete v1 spec. Where this document and any other note disagree, this document wins. Visual design of the dashboard is governed by a separate designer brief; this plan fixes routes, data, behaviour and security.
 
 ## Decisions made
 
@@ -17,7 +17,7 @@ quickie is a personal-first developer secrets manager. You create a project in t
 | 9 | Secret encryption | Envelope: XChaCha20-Poly1305 via `@noble/ciphers`, one DEK per secret version, DEK wrapped by master key | Audited pure JS, 192-bit random nonces, cheap key rotation, no cloud KMS |
 | 10 | Master key custody | Keyring file on VPS, injected via systemd `LoadCredential=` | Not in env or `/proc/*/environ`; losing it means all secrets are lost |
 | 11 | CLI runtime | TypeScript compiled with `bun build --compile` to 4 static binaries | Fast startup, no Node version coupling, one-line install |
-| 12 | Env precedence in `run` | quickie values override existing process env, names of overridden keys printed to stderr | Same command, same env on every machine; stale shell exports are the classic bug |
+| 12 | Env precedence in `run` | hush values override existing process env, names of overridden keys printed to stderr | Same command, same env on every machine; stale shell exports are the classic bug |
 | 13 | CLI cache | Encrypted per-entry cache for `run`, key in the OS keychain, 60 s TTL with ETag revalidation, 72 h bounded offline use; disabled (never plaintext) without a keychain; prod environments always revalidate and never use stale entries | Zero-request repeat runs and survivable API outages without putting plaintext secrets on disk; prod is exempt so a revoked token or outage never runs prod on unverified secrets |
 | 14 | Backups | Litestream continuous replication to Cloudflare R2; master key never in the bucket | Free tier, point-in-time restore, separates ciphertext from key |
 | 15 | Tests / lint | `bun test`, Biome | Built in; one dependency for lint and format |
@@ -104,7 +104,7 @@ Generate the reference shape with `bunx @better-auth/cli generate` and reconcile
 `audit_log`: id text pk (UUIDv7); org_id text not null (`"-"` when no org is known); actor_type text check in (`user`,`token`,`system`,`anonymous`); actor_id text null; actor_name text null (email, token name, `admin`); actor_token_prefix text null (`hush_` + display_prefix); action text not null; action_group text not null; project_id, environment_id text null; project_slug, environment_slug, secret_key text null (snapshots); target text null (token id or email for auth/token events); ip, user_agent, request_id text null; metadata text null (JSON); created_at ts. Indexes `(org_id, id DESC)` and `(org_id, action_group, id DESC)`.
 Action vocabulary (closed enum `AuditAction` in `packages/shared/src/types.ts`), with its `action_group`:
 - `writes`: `project.create project.update project.delete env.create env.delete secret.create secret.update secret.delete secret.restore secrets.batch secrets.copy kek.rotate`
-- `reveals`: `secret.reveal` (one value shown in the dashboard or `quickie get`) and `secrets.export` (bulk fetch by CLI/dashboard). Listing keys is not audited.
+- `reveals`: `secret.reveal` (one value shown in the dashboard or `hush get`) and `secrets.export` (bulk fetch by CLI/dashboard). Listing keys is not audited.
 - `auth`: `auth.login auth.login_failed auth.login_disabled auth.logout auth.password_change user.disable user.password_set`
 - `tokens`: `token.create token.revoke token.auth_failed`
 `secrets.batch` metadata `{created:[keys], updated:[keys], deleted:[keys]}`; `secrets.copy` metadata `{fromProject, fromEnv, copied, skipped}`. **Never stored in audit rows, logs or metadata: secret values (not even hashed or their length), tokens, passwords, cookies, ciphertext.**
@@ -170,11 +170,11 @@ The browser only ever talks to the Vercel origin. Two server-side paths reach th
 
 1. Auth proxy `apps/web/app/api/auth/[...all]/route.ts` (GET and POST) forwards to `${HUSH_API_URL}/api/auth/<rest>`:
    - Forwards method, body, query and headers `cookie`, `origin`, `content-type`, `user-agent`, `accept`.
-   - Drops any incoming `x-quickie-*` header, then adds `X-Quickie-Proxy-Secret: <HUSH_PROXY_SECRET>` and `X-Quickie-Client-IP: <first entry of x-forwarded-for>`.
+   - Drops any incoming `x-hush-*` header, then adds `X-Hush-Proxy-Secret: <HUSH_PROXY_SECRET>` and `X-Hush-Client-IP: <first entry of x-forwarded-for>`.
    - Uses `redirect: "manual"`; copies status, body, `content-type`, `location`, `retry-after`, `x-retry-after` and every value of `res.headers.getSetCookie()` onto the response, with `Cache-Control: no-store`.
    - Logic lives in `apps/web/lib/auth-proxy.ts` `forwardAuth(req: Request, deps: { apiUrl: string; proxySecret: string; fetch: typeof fetch }): Promise<Response>` using only Web `Request`/`Response`, so it is unit-testable; `route.ts` only wires env vars.
-   - Result: the cookie `__Secure-quickie.session_token` (plain `quickie.session_token` on http in dev) is host-only on the UI origin, HttpOnly, Secure, SameSite=Lax, HMAC-signed with `BETTER_AUTH_SECRET`.
-2. Dashboard data `apps/web/lib/api.ts` (`import "server-only"`): server components and server actions call `${HUSH_API_URL}/v1/...` with headers `Cookie` (only cookies whose name starts with `quickie.` or `__Secure-quickie.`), `X-Quickie-Proxy-Secret`, `X-Quickie-Client-IP`, `X-Request-Id` (new UUID). Server-to-server calls are not subject to browser cookie rules.
+   - Result: the cookie `__Secure-hush.session_token` (plain `hush.session_token` on http in dev) is host-only on the UI origin, HttpOnly, Secure, SameSite=Lax, HMAC-signed with `BETTER_AUTH_SECRET`.
+2. Dashboard data `apps/web/lib/api.ts` (`import "server-only"`): server components and server actions call `${HUSH_API_URL}/v1/...` with headers `Cookie` (only cookies whose name starts with `hush.` or `__Secure-hush.`), `X-Hush-Proxy-Secret`, `X-Hush-Client-IP`, `X-Request-Id` (new UUID). Server-to-server calls are not subject to browser cookie rules.
    - Signature: `apiFetch<T>(path: string, init?: { method?: string; body?: unknown }): Promise<T>`; always `cache: "no-store"` and `AbortSignal.timeout(5000)`; throws `ApiError { status: number; code: string; message: string; requestId?: string; retryAfterSeconds?: number }`. `retryAfterSeconds` comes from the body, else the `Retry-After` header. On 401 the caller does `redirect("/login")`.
    - **Network error, DNS failure, the 5 s timeout, or a 502/503/504 without our JSON error body: `apiFetch` synthesises `ApiError { status: 503, code: "api_unreachable" }`**; the shell renders the degraded banner instead of an error page. The pure core is `apps/web/lib/api-core.ts` `createApiFetch(deps: { apiUrl; proxySecret; fetch; timeoutMs })`; `api.ts` adds `server-only`, cookies and client IP.
 3. Health `apps/web/app/api/health/route.ts` (public, `dynamic = "force-dynamic"`): server-side `fetch(${HUSH_API_URL}/healthz, { cache: "no-store", signal: AbortSignal.timeout(3000) })`, returns `{ status: "ok" | "degraded" | "down", latencyMs: number, version: string | null }` with `Cache-Control: no-store` (`ok` = 200 and `ok:true`; `degraded` = 503 body; `down` = network error or timeout). The dashboard shell polls it every 30 s while `document.visibilityState === "visible"`, immediately after any `api_unreachable`, and shows the banner while `status !== "ok"`.
@@ -183,7 +183,7 @@ Better Auth configuration (`apps/api/src/auth/better-auth.ts`, `createAuth(db, c
 - `baseURL: config.uiOrigin` (the origin the browser sees); `basePath: "/api/auth"`; `trustedOrigins: [config.uiOrigin]`; `secret: config.betterAuthSecret`. Better Auth's Origin check on POST is the CSRF defence, so the proxy must forward `origin`.
 - `database: drizzleAdapter(db, { provider: "sqlite", schema: { users, session, account, verification } })`; `user: { modelName: "users", additionalFields: { disabledAt: { type: "date", required: false, input: false } } }`.
 - `emailAndPassword: { enabled: true }` with default scrypt hashing.
-- `advanced: { cookiePrefix: "quickie", database: { generateId: () => newId() }, ipAddress: { ipAddressHeaders: ["x-quickie-client-ip"] } }`.
+- `advanced: { cookiePrefix: "hush", database: { generateId: () => newId() }, ipAddress: { ipAddressHeaders: ["x-hush-client-ip"] } }`.
 - `session: { expiresIn: 60*60*24*14, updateAge: 60*60*24 }`; `cookieCache` off so revocation is immediate.
 - `rateLimit: { enabled: true, storage: "memory", window: 60, max: 100, customRules: { "/sign-in/email": { window: 60, max: 5 }, "/sign-up/email": { window: 3600, max: 3 } } }`. `enabled: true` is explicit so tests exercise it.
 - `databaseHooks.user.create.before` and `.after`: see C3. `databaseHooks.session.create.before`: load the user; if `disabledAt` is set, `throw new APIError("FORBIDDEN", { code: "user_disabled", message: "This account is disabled." })`. It runs after password verification, so a wrong password still gets the generic invalid-credentials 401 and disabled status never leaks to someone without the password.
@@ -192,7 +192,7 @@ Better Auth configuration (`apps/api/src/auth/better-auth.ts`, `createAuth(db, c
 - Plugins not used: `bearer`, `apiKey`, `organization`, `admin`. Our own tables cover these.
 - Mounted in `apps/api/src/app.ts`: `app.on(["GET","POST"], "/api/auth/*", proxyGate, (c) => normalizeAuthResponse(auth.handler(c.get("authRequest"))))`. `normalizeAuthResponse` rewrites a Better Auth 429 into our error shape with `code: "rate_limited"` and `retryAfterSeconds` (from `X-Retry-After`) and sets both `Retry-After` and `X-Retry-After`; it rewrites the `user_disabled` 403 into `{error:{code:"user_disabled",...}}`; other responses pass through untouched.
 
-`proxyGate` (`apps/api/src/middleware/proxyGate.ts`): if `X-Quickie-Proxy-Secret` is missing or not equal (constant-time compare) to `config.proxySecret`, respond 404 `not_found`. Otherwise build a new `Request` from `c.req.raw` with `x-quickie-client-ip` kept and the proxy-secret header removed, store it as `authRequest`. Direct sign-in attempts against the VPS therefore get 404.
+`proxyGate` (`apps/api/src/middleware/proxyGate.ts`): if `X-Hush-Proxy-Secret` is missing or not equal (constant-time compare) to `config.proxySecret`, respond 404 `not_found`. Otherwise build a new `Request` from `c.req.raw` with `x-hush-client-ip` kept and the proxy-secret header removed, store it as `authRequest`. Direct sign-in attempts against the VPS therefore get 404.
 
 Custom domain: not required. UI on `https://<proj>.vercel.app` and API on `https://<ip-with-dashes>.sslip.io` work, because the cookie is first-party on the vercel.app host (on the Public Suffix List, so other vercel.app sites cannot read it). Direct browser-to-VPS calls are rejected by design: they would need `SameSite=None; Secure` third-party cookies between unrelated sites, which Safari ITP blocks and Chrome may block. Later cost of no domain: passkeys and OAuth callbacks bind to the vercel.app host; moving domain means re-registering passkeys and updating callbacks, and everyone signs in again.
 
@@ -204,7 +204,7 @@ Custom domain: not required. UI on `https://<proj>.vercel.app` and API on `https
 - Removal: Better Auth `deleteUser` stays disabled. `admin disable-user --email` sets `users.disabled_at`, deletes the user's `session` rows, sets `revoked_at` on their `api_tokens`, writes `user.disable`. Both auth paths reject a disabled user; sign-in returns 403 `user_disabled` (C2) and sets no cookie. Recovery for a forgotten password: `admin set-password --email` (hidden prompt) hashes with Better Auth's hasher (`auth.$context` password hash), updates the `credential` account row, deletes the user's sessions, writes `user.password_set`. `admin purge-user --email` hard-deletes only if every org the user owns has another owner or is soft-deleted; audit rows keep `actor_id` as a dangling string by design.
 
 ### C4. Two auth paths, separate code
-- `apps/api/src/auth/web-session.ts`: imports only `./better-auth`. `verifyWebSession(c): Promise<Principal | null>`. Considered only when `X-Quickie-Proxy-Secret` is valid. Calls `auth.api.getSession({ headers })`; rejects if `user.disabledAt` is set.
+- `apps/api/src/auth/web-session.ts`: imports only `./better-auth`. `verifyWebSession(c): Promise<Principal | null>`. Considered only when `X-Hush-Proxy-Secret` is valid. Calls `auth.api.getSession({ headers })`; rejects if `user.disabledAt` is set.
 - `apps/api/src/auth/api-token.ts`: must not import `better-auth`. `verifyApiToken(c, bearer: string): Promise<Principal>`. Token format `hush_` + base64url(32 random bytes) (43 chars). Looks up `sha256(token)` hex in `api_tokens.token_hash`; rejects revoked, expired, or owner disabled; updates `last_used_at` and `last_used_ip` only if the stored value is older than 60 s. sha256 is enough because the token has 256 bits of entropy (brute force infeasible) and the hot path needs a fast hash; a DB leak still yields no usable token.
 - `apps/api/src/auth/principal.ts`: `authenticate` middleware. If `Authorization` is present, use the token path only (non-`hush_` or invalid = 401; never fall back to session). Otherwise use the session path. Neither = 401 `unauthenticated`. Failed token auth writes `token.auth_failed` (no org; stored with org_id `"-"`) at most once per IP per minute.
 - `Principal = { kind: "session"; userId: string; sessionId: string } | { kind: "token"; userId: string; tokenId: string; orgId: string; scope: "read" | "write"; projectId: string | null; environmentId: string | null }`.
@@ -224,7 +224,7 @@ Actions: `org.read project.read project.write env.write secret.list secret.read 
 
 ### C6. Per-request order on `/v1/*`
 1. `requestId` (reads `X-Request-Id` if it is a UUID, else new; echoed in response).
-2. `clientIp`: `x-quickie-client-ip` if proxy secret valid; else rightmost `X-Forwarded-For` entry if the socket peer is 127.0.0.1 or ::1 (Caddy); else socket address.
+2. `clientIp`: `x-hush-client-ip` if proxy secret valid; else rightmost `X-Forwarded-For` entry if the socket peer is 127.0.0.1 or ::1 (Caddy); else socket address.
 3. `bodyLimit` 1 MiB.
 4. `authenticate` -> `Principal`.
 5. `rateLimit` per principal: 600 req/min.
@@ -235,7 +235,7 @@ Actions: `org.read project.read project.write env.write secret.list secret.read 
 
 Resources from another org always return 404, never 403, so IDs and slugs cannot be enumerated.
 
-Dashboard route protection: `apps/web/proxy.ts` (the Next.js 16 name for middleware) only checks that the session cookie exists via `getSessionCookie(request, { cookiePrefix: "quickie" })` from `better-auth/cookies` and redirects to `/login` if absent. Its matcher excludes `/login`, `/api/auth/*`, `/api/health` and static assets. The VPS does all real checks.
+Dashboard route protection: `apps/web/proxy.ts` (the Next.js 16 name for middleware) only checks that the session cookie exists via `getSessionCookie(request, { cookiePrefix: "hush" })` from `better-auth/cookies` and redirects to `/login` if absent. Its matcher excludes `/login`, `/api/auth/*`, `/api/health` and static assets. The VPS does all real checks.
 No redirect loops: `/login` never redirects based on cookie presence; it always renders the form. A sign-in that returns `user_disabled` renders "This account is disabled" on `/login` and stays there; neither `proxy.ts` nor `apiFetch` redirects on `user_disabled` (only on 401, and a disabled user's sessions are already deleted, so their next request is a plain 401 to `/login`).
 
 ### C7. Rate limits
@@ -249,7 +249,7 @@ No redirect loops: `/login` never redirects based on cookie presence; it always 
 ### D1. Files
 - `.hush.json` (committed; no secrets), found by walking up from cwd until a `.git` directory or the filesystem root:
   `{ "api": "https://api.example.com", "org": "personal-ab12", "project": "my-app", "environment": "dev", "required": ["DATABASE_URL"] }` - `required` is optional.
-- Credentials: `${HUSH_CONFIG_DIR ?? (XDG_CONFIG_HOME ?? ~/.config) + "/quickie"}/credentials.json`, file mode 0600, directory 0700, refused if the file is group- or world-readable:
+- Credentials: `${HUSH_CONFIG_DIR ?? (XDG_CONFIG_HOME ?? ~/.config) + "/hush"}/credentials.json`, file mode 0600, directory 0700, refused if the file is group- or world-readable:
   `{ "version": 1, "hosts": { "<apiUrl>": { "token": "hush_...", "tokenId": "...", "orgSlug": "..." } } }`.
 
 ### D2. Resolution precedence (first match wins)
@@ -277,24 +277,24 @@ No redirect loops: `/login` never redirects based on cookie presence; it always 
 | `token ls [--json]`, `token revoke ID` | `revoke` also deletes any local cache directory whose `token-id` is `ID` (D6). |
 | `cache clear` | Deletes `<configDir>/cache/` and the keychain item (D6). |
 
-Global: `-h/--help`, `-v/--version`. Diagnostics go to stderr, data to stdout. HTTP: `fetch` with `AbortSignal.timeout(10000)`, one retry on network error for GET only, `User-Agent: quickie-cli/<version>`.
+Global: `-h/--help`, `-v/--version`. Diagnostics go to stderr, data to stdout. HTTP: `fetch` with `AbortSignal.timeout(10000)`, one retry on network error for GET only, `User-Agent: hush-cli/<version>`.
 Exit codes: 0 ok; 1 general error; 2 usage or config error; 3 auth error (401/403); 4 network or 5xx with no usable cache entry (non-prod); 5 API unreachable or 5xx for a prod environment (stale cache never used, D6); 127 command not found in `run`; otherwise the child's code. A non-prod `run` served from stale cache returns the child's code and is identified by the stderr `WARNING API unreachable` line.
 
 ### D4. `run`
 - Gets the flat map through the D6 cache algorithm: a fresh cache entry means zero HTTP requests; otherwise one conditional `GET E/export`. API unreachable: non-prod with no usable entry = exit 4; prod = exit 5 always.
-- Child env = `process.env` minus `HUSH_TOKEN`, then secrets applied over it (quickie wins). Overridden keys are listed on stderr by name only: `quickie: overriding DATABASE_URL, PORT from shell`. `--preserve-env` keeps all existing vars; `--preserve-env=PORT,FOO` keeps only those.
+- Child env = `process.env` minus `HUSH_TOKEN`, then secrets applied over it (hush wins). Overridden keys are listed on stderr by name only: `hush: overriding DATABASE_URL, PORT from shell`. `--preserve-env` keeps all existing vars; `--preserve-env=PORT,FOO` keeps only those.
 - If `.hush.json required` lists keys missing from the export: print names, exit 1. Empty environment: warning, continue.
 - Spawn: `spawn(argv[0], argv.slice(1), { stdio: "inherit", env, cwd: process.cwd() })`, no shell. `--command "<string>"` runs `sh -c <string>` instead. Missing `--` and no `--command` = exit 2.
 - Signals: SIGINT and SIGQUIT are ignored by the parent (the terminal already delivers them to the child's process group); SIGTERM, SIGHUP, SIGUSR1, SIGUSR2 are forwarded with `child.kill(sig)`. The parent waits for the child to exit.
 - Exit code: child's exit code, or `128 + os.constants.signals[signal]` if it was killed by a signal. ENOENT on spawn = 127.
-- Child output is not masked (piping would break TTY behaviour). Masking `mask(v)` applies only to quickie's own output: length >= 12 shows the first 4 chars + `...(len)`; shorter shows `****(len)`.
+- Child output is not masked (piping would break TTY behaviour). Masking `mask(v)` applies only to hush's own output: length >= 12 shows the first 4 chars + `...(len)`; shorter shows `****(len)`.
 
 ### D5. `pull`
 - No `-o`: writes to stdout, but refuses (exit 2) when stdout is a TTY: `refusing to print secrets to a terminal; use -o FILE or pipe`.
-- `-o FILE`: if inside a git repo and `git check-ignore -q FILE` fails, exit 1 unless `--add-gitignore` (appends the path to the repo root `.gitignore`). An existing file is replaced only if its first line is the quickie header, or with `--force`. Write path: temp file in the same directory opened with mode 0600, then `rename`.
-- Header line (dotenv and shell): `# generated by quickie pull <org>/<project>/<env> - do not commit`.
+- `-o FILE`: if inside a git repo and `git check-ignore -q FILE` fails, exit 1 unless `--add-gitignore` (appends the path to the repo root `.gitignore`). An existing file is replaced only if its first line is the hush header, or with `--force`. Write path: temp file in the same directory opened with mode 0600, then `rename`.
+- Header line (dotenv and shell): `# generated by hush pull <org>/<project>/<env> - do not commit`.
 - Formats (keys sorted):
-  - `dotenv`: `KEY="value"` with newline as `\n` and `$` as `\$`. Values containing `"` or `\` are refused with exit 1 naming the key and suggesting `quickie run` or `--format json`.
+  - `dotenv`: `KEY="value"` with newline as `\n` and `$` as `\$`. Values containing `"` or `\` are refused with exit 1 naming the key and suggesting `hush run` or `--format json`.
   - `shell`: `export KEY='value'` with `'` written as `'\''`.
   - `json`: `JSON.stringify(map, null, 2)`.
 - Contract test: dotenv output for fixtures containing `$`, newline, `#`, `'`, `=`, spaces and unicode loads through `@next/env` `loadEnvConfig` to exactly the original values.
@@ -303,22 +303,22 @@ Exit codes: 0 ok; 1 general error; 2 usage or config error; 3 auth error (401/40
 ### D6. Local cache (`apps/cli/src/cache.ts`, `apps/cli/src/keychain.ts`)
 **Encrypted cache used only by `run`, on by default where an OS keychain exists, off otherwise.** Reason: repeat runs cost zero requests and API outages are survivable, without ever writing plaintext secrets to disk.
 - What: one entry per (apiUrl, token, org, project, env) holding the export flat map plus `{ v: 1, apiUrl, org, project, env, etag, fetchedAt, validatedAt }`. Two tokens never share an entry.
-- Layout: `<configDir>/cache/<tokenFp>/<entryId>.qkc`, `configDir` from D1 (macOS and Linux: `~/.config/quickie` unless overridden; Windows when a binary ships: `%LOCALAPPDATA%\quickie\`). `tokenFp = sha256hex("hush-cache|" + token).slice(0, 32)`; `entryId = sha256hex([apiUrl, org, project, env].join("|")).slice(0, 32)`. `<tokenFp>/token-id` holds the token id in plaintext (written when known from credentials) so `token revoke ID` can find it. Directories 0700, files 0600; anything looser is deleted and recreated.
+- Layout: `<configDir>/cache/<tokenFp>/<entryId>.qkc`, `configDir` from D1 (macOS and Linux: `~/.config/hush` unless overridden; Windows when a binary ships: `%LOCALAPPDATA%\hush\`). `tokenFp = sha256hex("hush-cache|" + token).slice(0, 32)`; `entryId = sha256hex([apiUrl, org, project, env].join("|")).slice(0, 32)`. `<tokenFp>/token-id` holds the token id in plaintext (written when known from credentials) so `token revoke ID` can find it. Directories 0700, files 0600; anything looser is deleted and recreated.
 - Cache key: 32 random bytes (base64), generated on first use, stored as keychain service `hush-cache`, account `cache-key:<sha256hex(configDir).slice(0, 16)>`. After storing, the CLI reads the key back and uses the stored value, so two racing first runs converge on one key (files sealed by the loser fail AEAD and are handled as corrupt).
   - macOS, `/usr/bin/security`: read `security find-generic-password -s hush-cache -a <acct> -w`; write by piping `add-generic-password -U -s hush-cache -a <acct> -w <b64>` to `security -i` on stdin (the key never appears in argv); delete `security delete-generic-password -s hush-cache -a <acct>`.
-  - Linux, `secret-tool` (libsecret; needs a Secret Service such as gnome-keyring or KWallet on the session D-Bus): read `secret-tool lookup service hush-cache account <acct>`; write `secret-tool store --label "quickie cache key" service hush-cache account <acct>` with the key on stdin; delete `secret-tool clear service hush-cache account <acct>`.
-  - Windows (no v1 binary): `%LOCALAPPDATA%\quickie\cache.key` sealed with DPAPI CurrentUser via `powershell -NoProfile -NonInteractive` (`[Security.Cryptography.ProtectedData]::Protect/Unprotect`), bytes over stdin/stdout.
-  - Each keychain call times out after 2 s. Tool missing, `DBUS_SESSION_BUS_ADDRESS` unset on Linux, locked keychain, timeout or non-zero exit: **the cache is disabled for this run; there is no plaintext or file-key fallback.** The failure touches `<configDir>/cache/.nokeychain`; while it is younger than 1 h the keychain is not probed again (no 2 s stall per run). On each new failed probe the CLI prints `quickie: no OS keychain available; cache and offline use disabled`.
+  - Linux, `secret-tool` (libsecret; needs a Secret Service such as gnome-keyring or KWallet on the session D-Bus): read `secret-tool lookup service hush-cache account <acct>`; write `secret-tool store --label "hush cache key" service hush-cache account <acct>` with the key on stdin; delete `secret-tool clear service hush-cache account <acct>`.
+  - Windows (no v1 binary): `%LOCALAPPDATA%\hush\cache.key` sealed with DPAPI CurrentUser via `powershell -NoProfile -NonInteractive` (`[Security.Cryptography.ProtectedData]::Protect/Unprotect`), bytes over stdin/stdout.
+  - Each keychain call times out after 2 s. Tool missing, `DBUS_SESSION_BUS_ADDRESS` unset on Linux, locked keychain, timeout or non-zero exit: **the cache is disabled for this run; there is no plaintext or file-key fallback.** The failure touches `<configDir>/cache/.nokeychain`; while it is younger than 1 h the keychain is not probed again (no 2 s stall per run). On each new failed probe the CLI prints `hush: no OS keychain available; cache and offline use disabled`.
   - Tests: `HUSH_TEST_KEYCHAIN_FILE` is honoured only when `NODE_ENV === "test"` and `HUSH_RELEASE` is not defined; `build.ts` passes `--define HUSH_RELEASE=true`, which removes that branch from release binaries. Under `NODE_ENV=test` without that variable the cache is disabled, so tests never touch the real keychain.
 - File format: `"HSC1"` (4 bytes) || nonce (24 random bytes, new on every write) || `xchacha20poly1305(cacheKey, nonce, aad).encrypt(utf8(JSON))` from `@noble/ciphers`. `aad = utf8("hush-cache/v1|" + [apiUrl, tokenFp, org, project, env].join("|"))`. A file copied into another entry or token directory fails to decrypt.
 - Freshness: `ttl` = `HUSH_CACHE_TTL` seconds (default 60, range 0-3600). `maxStale` = `HUSH_CACHE_MAX_STALE` seconds (default 259200 = 72 h, range 0-604800). Both are measured from `validatedAt`, the last time the server confirmed the entry.
-- **Prod rule: an environment is prod when its slug is `prod`, `production` or starts with `prod-`; for prod, `ttl` and `maxStale` are forced to 0 regardless of env vars.** Reason: a client-side slug rule works offline and needs no schema change. Every prod `run` makes one conditional request (304 still saves the payload and decryption), and any network error, timeout or 5xx exits 5 with `quickie: API unreachable (<reason>); refusing to run <org>/<project>/<env> without a live check (prod never uses cached secrets)`. Prod already behaves as if `--no-stale` were set: passing `--no-stale` or `HUSH_NO_STALE=1` on prod changes nothing and is not an error. **v1 has no flag or env var to allow stale prod; do not add one.**
+- **Prod rule: an environment is prod when its slug is `prod`, `production` or starts with `prod-`; for prod, `ttl` and `maxStale` are forced to 0 regardless of env vars.** Reason: a client-side slug rule works offline and needs no schema change. Every prod `run` makes one conditional request (304 still saves the payload and decryption), and any network error, timeout or 5xx exits 5 with `hush: API unreachable (<reason>); refusing to run <org>/<project>/<env> without a live check (prod never uses cached secrets)`. Prod already behaves as if `--no-stale` were set: passing `--no-stale` or `HUSH_NO_STALE=1` on prod changes nothing and is not an error. **v1 has no flag or env var to allow stale prod; do not add one.**
 - `run` algorithm:
   1. Cache disabled (`--no-cache`, `HUSH_NO_CACHE=1`, or no keychain): plain `GET E/export` without `If-None-Match`; nothing read or written.
   2. Entry exists, `now - validatedAt < ttl`, no `--refresh`: use it; zero HTTP requests.
   3. Otherwise `GET E/export` with `If-None-Match: <etag>` if an entry exists (timeout 3 s when a usable entry exists, else 10 s). 304: set `validatedAt = now`, rewrite, use the entry. 200: write a new entry (`etag` from the `ETag` header, `fetchedAt = validatedAt = now`) and use the body.
   4. 401 or 403: delete `<tokenFp>/` entirely, exit 3. 404 (org, project or env gone): delete this entry, exit 1.
-  5. Network error, timeout or 5xx: prod -> exit 5 (prod rule above). Non-prod: if an entry exists, `now - validatedAt < maxStale`, and neither `--refresh` nor `--no-stale` (`HUSH_NO_STALE=1`) is set, use it and print to stderr `quickie: WARNING API unreachable (<reason>); using cached secrets for <org>/<project>/<env> last verified <3h12m> ago (limit 72h). Pass --no-stale to fail instead.` Otherwise exit 4. Offline use is never silent.
+  5. Network error, timeout or 5xx: prod -> exit 5 (prod rule above). Non-prod: if an entry exists, `now - validatedAt < maxStale`, and neither `--refresh` nor `--no-stale` (`HUSH_NO_STALE=1`) is set, use it and print to stderr `hush: WARNING API unreachable (<reason>); using cached secrets for <org>/<project>/<env> last verified <3h12m> ago (limit 72h). Pass --no-stale to fail instead.` Otherwise exit 4. Offline use is never silent.
 - Invalidation: `logout` deletes `<tokenFp>/` for the current token; `token revoke ID` deletes every `<tokenFp>/` whose `token-id` is `ID`; a successful `set`, `rm` or `import` deletes the matching entry for the same token, org, project and env; `cache clear` deletes everything. Changes made elsewhere (dashboard, other machines, other tokens) are seen at the next revalidation, at most `ttl` late; `--refresh` forces it.
 - Integrity: write to `<entryId>.qkc.<pid>.<rand>.tmp` (mode 0600, `fsync`), then `rename`. Writers take `<entryId>.lock` with `open(path, "wx")`; if it is held and younger than 30 s, skip the write (the holder is writing equivalent data); older locks are removed. Readers never lock (rename is atomic). Bad magic, short file, AEAD failure, JSON error, `v !== 1`, or identity fields not matching the request: delete the file, treat it as a miss, continue. Never crash on cache state.
 - `get`, `ls --reveal` and `pull` never use the cache.
@@ -380,23 +380,23 @@ Hot path `GET E/export`:
 ### F1. Topology
 - Dashboard: Next.js on Vercel (Hobby), `https://<proj>.vercel.app` (custom domain optional).
 - API: Hetzner CAX11 (ARM, ~EUR 4/month), Ubuntu 24.04. Caddy terminates TLS for `api.<domain>` (fallback `<ip-with-dashes>.sslip.io`) and proxies to `127.0.0.1:8787`. Only the API runs on the VPS.
-- Serve-everything variant: Next.js `output: "standalone"` on `127.0.0.1:3000` on the same VPS; Caddy sends `/v1/*` and `/healthz` to 8787 and everything else (including `/api/auth/*`, handled by the Next auth proxy route) to 3000; `HUSH_UI_ORIGIN=https://quickie.<domain>`, `HUSH_API_URL=http://127.0.0.1:8787`. Same code, no other change.
+- Serve-everything variant: Next.js `output: "standalone"` on `127.0.0.1:3000` on the same VPS; Caddy sends `/v1/*` and `/healthz` to 8787 and everything else (including `/api/auth/*`, handled by the Next auth proxy route) to 3000; `HUSH_UI_ORIGIN=https://hush.<domain>`, `HUSH_API_URL=http://127.0.0.1:8787`. Same code, no other change.
 
 ### F2. VPS layout and service
-- Users: `quickie` system user, no login shell. App code `/opt/quickie` (root-owned, read-only to quickie). Data `/var/lib/quickie/hush.db` (quickie-owned, 0700 dir).
-- Credentials `/etc/quickie/` (root, 0700): `master_keys` (keyring), `proxy_secret` (32 random bytes base64), `better_auth_secret` (32 random bytes base64), each 0400.
-- `deploy/quickie-api.service`: `User=quickie`, `WorkingDirectory=/opt/quickie`, `ExecStart=/usr/local/bin/bun apps/api/src/index.ts`, `LoadCredential=master_keys:/etc/quickie/master_keys`, `LoadCredential=proxy_secret:/etc/quickie/proxy_secret`, `LoadCredential=better_auth_secret:/etc/quickie/better_auth_secret`, `Environment=PORT=8787 HUSH_DB_PATH=/var/lib/quickie/hush.db HUSH_UI_ORIGIN=https://<proj>.vercel.app HUSH_SIGNUP=first-user`, `ProtectSystem=strict`, `ReadWritePaths=/var/lib/quickie`, `ProtectHome=true`, `PrivateTmp=true`, `NoNewPrivileges=true`, `Restart=on-failure`.
+- Users: `hush` system user, no login shell. App code `/opt/hush` (root-owned, read-only to hush). Data `/var/lib/hush/hush.db` (hush-owned, 0700 dir).
+- Credentials `/etc/hush/` (root, 0700): `master_keys` (keyring), `proxy_secret` (32 random bytes base64), `better_auth_secret` (32 random bytes base64), each 0400.
+- `deploy/hush-api.service`: `User=hush`, `WorkingDirectory=/opt/hush`, `ExecStart=/usr/local/bin/bun apps/api/src/index.ts`, `LoadCredential=master_keys:/etc/hush/master_keys`, `LoadCredential=proxy_secret:/etc/hush/proxy_secret`, `LoadCredential=better_auth_secret:/etc/hush/better_auth_secret`, `Environment=PORT=8787 HUSH_DB_PATH=/var/lib/hush/hush.db HUSH_UI_ORIGIN=https://<proj>.vercel.app HUSH_SIGNUP=first-user`, `ProtectSystem=strict`, `ReadWritePaths=/var/lib/hush`, `ProtectHome=true`, `PrivateTmp=true`, `NoNewPrivileges=true`, `Restart=on-failure`.
 - `apps/api/src/config.ts` `readSecret(envName, credName)`: `$CREDENTIALS_DIRECTORY/<credName>` > file at `${envName}_FILE` > `${envName}` env (dev only). Missing = exit 1 at boot. Names: `HUSH_MASTER_KEYS`/`master_keys`, `HUSH_PROXY_SECRET`/`proxy_secret`, `BETTER_AUTH_SECRET`/`better_auth_secret`.
 - `Config = { port; dbPath; uiOrigin; signupMode: "first-user" | "open"; masterKeys: Keyring; proxySecret; betterAuthSecret; logLevel: "debug"|"info"|"warn"|"error"; version }`; `loadConfig(env = process.env): Config`.
 - Migrations: the API applies pending Drizzle migrations at boot before listening (single process, so code never runs against an old schema). `bun run db:migrate` does the same for dev and tests.
 - `deploy/Caddyfile`: site `api.<domain>` with `request_body { max_size 1MB }`, `encode zstd gzip`, `reverse_proxy 127.0.0.1:8787`, `header -Server`.
-- `deploy/deploy.sh <ssh-host>`: rsync the repo (excluding `node_modules`, `.git`, `apps/web`, `.env*`) to `/opt/quickie`; on the host: `sqlite3 /var/lib/quickie/hush.db ".backup /var/lib/quickie/pre-deploy.db"`, `bun install --frozen-lockfile --production`, `systemctl restart quickie-api`, `curl -fsS http://127.0.0.1:8787/healthz`. Rollback: rsync the previous git tag and, if a migration broke data, restore `pre-deploy.db`.
+- `deploy/deploy.sh <ssh-host>`: rsync the repo (excluding `node_modules`, `.git`, `apps/web`, `.env*`) to `/opt/hush`; on the host: `sqlite3 /var/lib/hush/hush.db ".backup /var/lib/hush/pre-deploy.db"`, `bun install --frozen-lockfile --production`, `systemctl restart hush-api`, `curl -fsS http://127.0.0.1:8787/healthz`. Rollback: rsync the previous git tag and, if a migration broke data, restore `pre-deploy.db`.
 - Host hardening: SSH keys only, `ufw allow 22,80,443`, `unattended-upgrades` on.
 
 ### F3. Backups and restore
-- Litestream (`deploy/litestream.yml`, systemd `litestream.service`): replicate `/var/lib/quickie/hush.db` to Cloudflare R2 bucket `quickie-backup`, `retention: 720h`, snapshot every 24h. R2 keys in `/etc/litestream.env` (0600, root) as `LITESTREAM_ACCESS_KEY_ID` and `LITESTREAM_SECRET_ACCESS_KEY`.
+- Litestream (`deploy/litestream.yml`, systemd `litestream.service`): replicate `/var/lib/hush/hush.db` to Cloudflare R2 bucket `hush-backup`, `retention: 720h`, snapshot every 24h. R2 keys in `/etc/litestream.env` (0600, root) as `LITESTREAM_ACCESS_KEY_ID` and `LITESTREAM_SECRET_ACCESS_KEY`.
 - The bucket holds ciphertext plus metadata (emails, key names, hashes). The master keyring is never stored there.
-- Restore runbook: (1) provision VPS per F2; (2) `litestream restore -o /var/lib/quickie/hush.db s3://quickie-backup/hush.db`; (3) copy `master_keys`, `proxy_secret`, `better_auth_secret` from the password manager to `/etc/quickie/`; (4) `systemctl start quickie-api`; (5) `curl -fsS https://api.<domain>/healthz` shows `"kek":true`; (6) `quickie run -- printenv <KNOWN_KEY>` prints the expected value.
+- Restore runbook: (1) provision VPS per F2; (2) `litestream restore -o /var/lib/hush/hush.db s3://hush-backup/hush.db`; (3) copy `master_keys`, `proxy_secret`, `better_auth_secret` from the password manager to `/etc/hush/`; (4) `systemctl start hush-api`; (5) `curl -fsS https://api.<domain>/healthz` shows `"kek":true`; (6) `hush run -- printenv <KNOWN_KEY>` prints the expected value.
 
 ### F4. SQLite now, Postgres later
 - SQLite pragmas set in `db/client.ts`: `journal_mode=WAL`, `busy_timeout=5000`, `foreign_keys=ON`, `synchronous=NORMAL`. Exactly one API process.
@@ -409,14 +409,14 @@ Hot path `GET E/export`:
 - CORS: the API sends no CORS headers. No browser can call it cross-origin; the CLI and the Next server are not browsers.
 
 ### F6. Observability
-- `apps/api/src/log.ts`: JSON lines to stdout (journald): `{ts, level, msg, reqId, ...fields}`. Redacted field names at any depth: `value, values, secrets, token, password, authorization, cookie, set-cookie, x-quickie-proxy-secret`. Request bodies are never logged.
+- `apps/api/src/log.ts`: JSON lines to stdout (journald): `{ts, level, msg, reqId, ...fields}`. Redacted field names at any depth: `value, values, secrets, token, password, authorization, cookie, set-cookie, x-hush-proxy-secret`. Request bodies are never logged.
 - One access line per request: method, route pattern, status, duration ms, principal kind, userId or tokenId, clientIp, reqId.
 - `/healthz`: `select 1` plus a live decrypt of the primary canary; returns `uptimeSeconds` and `version`; 503 if either check fails (including locked mode, B5).
 - Down detection: UptimeRobot free monitor on `https://api.<domain>/healthz`, 5-minute interval, email alert.
 
-### F7. quickie's own secrets
+### F7. hush's own secrets
 - VPS: `master_keys`, `proxy_secret`, `better_auth_secret` via systemd credentials; R2 keys in `/etc/litestream.env`. Vercel: two sensitive env vars.
-- All of these live in a password manager, not in quickie itself (quickie cannot hold the secrets it needs to start).
+- All of these live in a password manager, not in hush itself (hush cannot hold the secrets it needs to start).
 - Rotating `proxy_secret`: update the VPS file and the Vercel env var, restart the API, redeploy Vercel (brief login outage). Rotating `better_auth_secret`: logs everyone out.
 - Dev: repo-root `.env.local` (API, admin) and `apps/web/.env.local` (web), both gitignored; `.env.example` files are committed with placeholder values.
 
@@ -455,7 +455,7 @@ apps/web/app/           login/page.tsx  api/auth/[...all]/route.ts  api/health/r
 apps/web/app/(app)/[org]/  page.tsx  tokens/page.tsx  audit/page.tsx  [project]/page.tsx  [project]/[env]/page.tsx
 apps/cli/src/           index.ts config.ts http.ts mask.ts spawn.ts cache.ts keychain.ts commands/{login,logout,whoami,init,run,pull,ls,get,set,rm,import,token,cache}.ts
 apps/cli/scripts/       build.ts      apps/cli/test/*.test.ts
-deploy/                 Caddyfile quickie-api.service litestream.yml litestream.service deploy.sh install.sh
+deploy/                 Caddyfile hush-api.service litestream.yml litestream.service deploy.sh install.sh
 ```
 Root scripts: `dev:api` = `bun --watch apps/api/src/index.ts`; `dev:web` = `bun run --cwd apps/web dev` (port 3000); `db:generate` = `drizzle-kit generate --config apps/api/drizzle.config.ts`; `db:migrate` = `bun apps/api/src/db/migrate.ts`; `admin` = `bun apps/api/src/admin.ts`; `cli` = `bun apps/cli/src/index.ts`; `test` = `bun test`; `check` = `biome check . && tsc -b`; `build:cli` = `bun apps/cli/scripts/build.ts`.
 Factories (for tests): `createDb(path: string)`, `createAuth(db, config)`, `createApp({ db, auth, config }): Hono`. `apps/api/test/helpers.ts` exports `makeTestApp()` (in-memory DB, generated keyring and secrets, migrations applied) and `seedUser(email)` returning `{ userId, orgSlug, cookie, token }`.
@@ -482,7 +482,7 @@ M3 - Full CLI
 - Build: `logout whoami init pull ls get set rm import cache clear`, precedence D2, `--preserve-env`, `required`, signal handling, exit codes, shared `dotenv.ts` (`parseDotenv`, `serializeDotenv`, `serializeShell`), the D6 cache (`cache.ts`, `keychain.ts`, `--no-cache`, `--refresh`, `--no-stale`, invalidation on `logout`, `set`, `rm`, `import`, 401/403/404).
 - Verify: `bun test apps/cli packages/shared` -> `0 fail`.
 - Cache verify: `bun test apps/cli/test/cache.test.ts apps/cli/test/cache-run.test.ts` -> `0 fail`. `cache-run` uses `HUSH_TEST_KEYCHAIN_FILE` and a `Bun.serve({ port: 0 })` API whose `fetch` wrapper counts requests to `/envs/:env/export` and records their status. Assertions: two consecutive `run`s -> counter `1`; with `HUSH_CACHE_TTL=0` the second run -> counter `2`, last status `304`, stdout `world`; after `server.stop(true)` with `HUSH_CACHE_TTL=0` -> stderr matches `/WARNING API unreachable/`, stdout `world`, exit 0; same with `HUSH_CACHE_MAX_STALE=0` -> exit 4; with a fresh `prod` entry and the server stopped -> exit 5, no child started, and `--no-stale` on prod also gives exit 5 (not a usage error).
-- Cache manual check (macOS): run `bun run cli run -p demo -e dev -- printenv HELLO` twice -> `world` both times; `security find-generic-password -s hush-cache` -> item found; `ls -l ~/.config/quickie/cache/*/` -> files `-rw-------`; `grep -rl world ~/.config/quickie/cache; echo $?` -> `1` (no plaintext). Manual: `mkdir -p /tmp/qk && cd /tmp/qk && git init -q && bun <repo>/apps/cli/src/index.ts pull -p demo -e dev -o .env.local; echo $?` -> stderr says the file is not gitignored, prints `1`; rerun with `--add-gitignore` -> exit 0, `stat -f %Lp .env.local` -> `600`.
+- Cache manual check (macOS): run `bun run cli run -p demo -e dev -- printenv HELLO` twice -> `world` both times; `security find-generic-password -s hush-cache` -> item found; `ls -l ~/.config/hush/cache/*/` -> files `-rw-------`; `grep -rl world ~/.config/hush/cache; echo $?` -> `1` (no plaintext). Manual: `mkdir -p /tmp/qk && cd /tmp/qk && git init -q && bun <repo>/apps/cli/src/index.ts pull -p demo -e dev -o .env.local; echo $?` -> stderr says the file is not gitignored, prints `1`; rerun with `--add-gitignore` -> exit 0, `stat -f %Lp .env.local` -> `600`.
 
 M4 - Tokens and audit
 - Build: token routes (list includes `lastUsedAt`, `lastUsedIp`), audit route with the exact `AuditEvent` shape and `group`/`project`/cursor filters, `/[org]/tokens` and `/[org]/audit` pages, CLI `token create|ls|revoke`, self-revoke on `logout`, `last_used_at`/`last_used_ip` 60 s throttle.
@@ -493,12 +493,12 @@ M5 - Key rotation and admin ops
 - Verify: `bun test apps/api/test/rotation.test.ts` -> `0 fail` (seed with k1, add k2 as primary, rotate, assert zero rows with `kek_id='k1'`, every secret decrypts, then a keyring with only k2 boots with `kek:true`, and a keyring with only a wrong key boots in locked mode).
 
 M6 - Release artifacts (agent-completable, no server needed)
-- Build: `deploy/*` files per F2-F3; `apps/cli/scripts/build.ts` (passes `--define HUSH_RELEASE=true`, D6) producing `dist/quickie-darwin-arm64`, `dist/quickie-darwin-x64`, `dist/quickie-linux-x64`, `dist/quickie-linux-arm64` via `bun build --compile --target=bun-<os>-<arch>`; `deploy/install.sh` downloads `https://github.com/$REPO/releases/latest/download/quickie-<os>-<arch>` to `~/.local/bin/quickie` (`REPO` written into the script by `build.ts` from `git remote get-url origin`).
-- Verify: `bun run build:cli && ls dist` -> the 4 files; `./dist/quickie-darwin-arm64 --version` -> version string; `bash -n deploy/deploy.sh deploy/install.sh` -> no output, exit 0; `caddy validate --config deploy/Caddyfile --adapter caddyfile` (if caddy installed) -> `Valid configuration`.
+- Build: `deploy/*` files per F2-F3; `apps/cli/scripts/build.ts` (passes `--define HUSH_RELEASE=true`, D6) producing `dist/hush-darwin-arm64`, `dist/hush-darwin-x64`, `dist/hush-linux-x64`, `dist/hush-linux-arm64` via `bun build --compile --target=bun-<os>-<arch>`; `deploy/install.sh` downloads `https://github.com/$REPO/releases/latest/download/hush-<os>-<arch>` to `~/.local/bin/hush` (`REPO` written into the script by `build.ts` from `git remote get-url origin`).
+- Verify: `bun run build:cli && ls dist` -> the 4 files; `./dist/hush-darwin-arm64 --version` -> version string; `bash -n deploy/deploy.sh deploy/install.sh` -> no output, exit 0; `caddy validate --config deploy/Caddyfile --adapter caddyfile` (if caddy installed) -> `Valid configuration`.
 
 M7 - Go live (operator-run, needs the VPS, DNS and Vercel account)
-- Steps: provision VPS (F2); create `/etc/quickie/*` from `gen-key` and `openssl rand -base64 32`; install Bun, Caddy, Litestream; `deploy/deploy.sh <host>`; on host `bun run admin create-user`; set Vercel env vars and deploy `apps/web`; add UptimeRobot monitor; upload CLI binaries with `gh release create v0.1.0 dist/*`.
-- Verify: `curl -fsS https://api.<domain>/healthz` -> `{"ok":true,"db":true,"kek":true,...}`; dashboard sign-in works on the vercel.app URL; on a second machine `curl -fsSL <install.sh url> | sh && quickie login && quickie run -p demo -e dev -- printenv HELLO` -> `world`; restore drill F3 on a throwaway VPS ends with `kek:true` and the same `printenv` result.
+- Steps: provision VPS (F2); create `/etc/hush/*` from `gen-key` and `openssl rand -base64 32`; install Bun, Caddy, Litestream; `deploy/deploy.sh <host>`; on host `bun run admin create-user`; set Vercel env vars and deploy `apps/web`; add UptimeRobot monitor; upload CLI binaries with `gh release create v0.1.0 dist/*`.
+- Verify: `curl -fsS https://api.<domain>/healthz` -> `{"ok":true,"db":true,"kek":true,...}`; dashboard sign-in works on the vercel.app URL; on a second machine `curl -fsSL <install.sh url> | sh && hush login && hush run -p demo -e dev -- printenv HELLO` -> `world`; restore drill F3 on a throwaway VPS ends with `kek:true` and the same `printenv` result.
 
 ## H. Risks and open questions
 
@@ -513,7 +513,7 @@ M7 - Go live (operator-run, needs the VPS, DNS and Vercel account)
 
 ### H2. Open questions (defaults are already applied in this plan; answer only to override)
 1. API domain: default is `<ip-with-dashes>.sslip.io` until you point `api.<your-domain>` at the VPS.
-2. GitHub repo path and binary name for releases: default binary `quickie`, repo read from `git remote get-url origin`.
+2. GitHub repo path and binary name for releases: default binary `hush`, repo read from `git remote get-url origin`.
 3. Secrets shared across projects: default is copy (`E/secrets/copy`); live linking is post-v1.
 4. GitHub sign-in in v1: default no; adding it later is one Better Auth `socialProviders.github` block plus a callback URL on the Vercel origin.
 
@@ -524,12 +524,12 @@ M7 - Go live (operator-run, needs the VPS, DNS and Vercel account)
 | `apps/api/test/crypto.test.ts` | seal/open round trip; changing each AAD field (org, project, env, secretId, key, version) fails; swapped `wrapped_dek` between rows fails; wrong KEK fails; tampered ciphertext byte fails; canary mismatch puts the app in locked mode; `parseKeyring` rejects bad input | M0 |
 | `apps/api/test/health.test.ts` | `/healthz` needs no auth and returns `{ok,db,kek,version,uptimeSeconds}`; with a wrong master key -> 503, `kek:false`, and `/v1/me` and `/api/auth/*` -> 503 `kek_unavailable`; body has no key ids or counts and is byte-identical in shape for 1 vs 2 keyring keys | M0 |
 | `apps/web/test/api-core.test.ts` | `createApiFetch` synthesises `api_unreachable` (status 503) on connection refused, on timeout (`timeoutMs: 50` against a server that never answers), and on a bare 502; passes through `{code, requestId}`; maps 429 to `retryAfterSeconds` from the body, else from `Retry-After`; always sends `cache: "no-store"` | M0 |
-| `apps/api/test/proxy-gate.test.ts` | `/api/auth/sign-in/email` without or with wrong proxy secret -> 404; with it -> reaches Better Auth; spoofed `x-quickie-client-ip` without secret is ignored | M0 |
+| `apps/api/test/proxy-gate.test.ts` | `/api/auth/sign-in/email` without or with wrong proxy secret -> 404; with it -> reaches Better Auth; spoofed `x-hush-client-ip` without secret is ignored | M0 |
 | `apps/api/test/signup.test.ts` | first-user mode: first sign-up succeeds and creates personal org + owner membership; second sign-up -> rejected `signup_closed`; open mode allows it; `ensurePersonalOrg` idempotent | M0 |
 | `apps/api/test/e2e-run.test.ts` | CLI `run` against a live in-process API injects `HELLO=world` (M0 verify) | M0 |
 | `apps/api/test/auth-paths.test.ts` | invalid bearer + valid session cookie -> 401 (no fallback); valid session without proxy secret -> 401; disabled user rejected on session path and token path; revoked and expired tokens -> 401; `last_used_at` updated at most once per 60 s | M1 |
 | `apps/api/test/disabled-signin.test.ts` | disabled user with correct password -> 403 `{error:{code:"user_disabled"}}`, no `Set-Cookie`, no `session` row, `auth.login_disabled` audit row; wrong password for a disabled user -> generic 401 (no leak); `admin set-password` lets an enabled user sign in with the new password and deletes old sessions | M1 |
-| `apps/web/test/auth-proxy.test.ts` | `forwardAuth` against a stub upstream: `Retry-After`, `X-Retry-After`, every `Set-Cookie` and `location` survive; incoming `x-quickie-*` headers are dropped and the proxy secret added; response has `Cache-Control: no-store` | M1 |
+| `apps/web/test/auth-proxy.test.ts` | `forwardAuth` against a stub upstream: `Retry-After`, `X-Retry-After`, every `Set-Cookie` and `location` survive; incoming `x-hush-*` headers are dropped and the proxy secret added; response has `Cache-Control: no-store` | M1 |
 | `apps/api/test/policy.test.ts` | role x scope x action table from C5, including restriction 404s and no privilege escalation on token creation | M1 |
 | `apps/api/test/authz-matrix.test.ts` | iterates `app.routes`; every route except `/healthz` and `/api/auth/*` returns 401 with no auth, and 404 for an org-A principal on org-B resources; new routes are covered automatically | M1 (extends through M4) |
 | `apps/api/test/rate-limit.test.ts` | 6th sign-in in 60 s from one IP -> 429 with `Retry-After`, `X-Retry-After` and body `code:"rate_limited"` + `retryAfterSeconds`; 31st failed token auth in 60 s -> 429; limits keyed by trusted client IP | M1 |
@@ -540,7 +540,7 @@ M7 - Go live (operator-run, needs the VPS, DNS and Vercel account)
 | `packages/shared/test/names.test.ts` | key regex accepts/rejects table; `HUSH_` prefix rejected; slug regex | M2 |
 | `packages/shared/test/dotenv.test.ts` | parse/serialize round trip; `@next/env` `loadEnvConfig` contract for `$`, newline, `#`, `'`, `=`, spaces, unicode; values with `"` or `\` refused | M3 |
 | `apps/cli/test/precedence.test.ts` | flag > env var > `.hush.json` > token org for api, org, project, env; missing project -> exit 2 | M3 |
-| `apps/cli/test/run.test.ts` | quickie value overrides shell value and stderr lists the key name only; `--preserve-env` and `--preserve-env=K`; `HUSH_TOKEN` absent in child; `required` missing -> exit 1; child `exit 42` -> 42; SIGTERM to quickie reaches child and exit is 143; unknown command -> 127; API down with `--no-cache` -> 4 | M3 |
+| `apps/cli/test/run.test.ts` | hush value overrides shell value and stderr lists the key name only; `--preserve-env` and `--preserve-env=K`; `HUSH_TOKEN` absent in child; `required` missing -> exit 1; child `exit 42` -> 42; SIGTERM to hush reaches child and exit is 143; unknown command -> 127; API down with `--no-cache` -> 4 | M3 |
 | `apps/cli/test/cache.test.ts` | seal/open round trip; file moved to another entry or token directory -> AEAD failure, treated as miss and deleted; truncated, bad-magic, garbage and `v: 2` files -> deleted, miss, no throw; looser file mode -> deleted; lock held -> write skipped, stale lock (> 30 s) removed; keychain failure -> cache disabled, no file written, notice printed, `.nokeychain` back-off honoured | M3 |
 | `apps/cli/test/cache-run.test.ts` | second `run` within TTL makes zero export requests (server counter); TTL expiry sends `If-None-Match` and a 304 refreshes `validatedAt`; offline inside `maxStale` prints the warning and injects secrets; offline beyond `maxStale`, or with `--no-stale` or `--refresh` -> exit 4; server stopped with a fresh, valid cache entry: `-e prod` -> exit 5 and no child process, `-e dev` -> exit 0 with secrets injected; `-e prod --no-stale` -> exit 5, not 2; prod within TTL still makes one request (counter); 401 deletes the token's cache directory and exits 3; 404 deletes the entry; `--no-cache` sends no `If-None-Match` and leaves the cache directory untouched; `set`/`rm`/`import` and `logout` invalidate | M3 |
 | `apps/cli/test/pull.test.ts` | non-ignored target refused (exit 1); `--add-gitignore` appends; file mode 0600; foreign file not overwritten without `--force`; shell and json formats | M3 |
