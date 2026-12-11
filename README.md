@@ -4,7 +4,9 @@ Personal-first developer secrets manager. Create a project, add secrets per envi
 
 Bun workspaces monorepo: `apps/api` (Hono + SQLite + Better Auth), `apps/web` (Next.js dashboard), `apps/cli`, `packages/shared`.
 
-## New dev, six commands
+Docs: [architecture reference](docs/ARCHITECTURE.md), [using quickie from your apps](docs/INTEGRATION.md), [v1 spec](docs/PLAN.md).
+
+## New dev setup
 
 ```sh
 # 1. install
@@ -23,9 +25,17 @@ bun run admin create-user --email me@x.dev --name Me
 bun run dev:api      # http://localhost:8787
 bun run dev:web      # http://localhost:3000
 
-# 6. sign in at http://localhost:3000/login, then prove the pipeline
+# 6. sign in at http://localhost:3000/login; seed a project, a secret and a CLI login
+#    (<org> is the personal org slug printed by create-user)
+bun run admin create-project --org <org> --slug demo
+echo world | bun run admin set-secret --org <org> --project demo --env dev HELLO
+bun run admin create-token --email me@x.dev --name laptop | bun run cli login --api http://localhost:8787
+
+# 7. prove the pipeline
 bun run cli run -p demo -e dev -- printenv HELLO
 ```
+
+`bun run cli` loads the repo's `.env.local` into the CLI, so a `run` child sees the master keys too. That is fine for this demo. Outside it, use `bun --no-env-file apps/cli/src/index.ts` (see [INTEGRATION.md](docs/INTEGRATION.md#getting-the-quickie-command)).
 
 `.env.local` (repo root) needs: `QUICKIE_MASTER_KEYS`, `QUICKIE_PROXY_SECRET`, `BETTER_AUTH_SECRET` (32 random bytes base64), `QUICKIE_UI_ORIGIN=http://localhost:3000`, `QUICKIE_DB_PATH=./data/quickie.db`, `QUICKIE_SIGNUP=first-user`. `apps/web/.env.local` needs `QUICKIE_API_URL=http://localhost:8787` and the same `QUICKIE_PROXY_SECRET`. Both files are gitignored; see the two `.env.example` files.
 
@@ -37,7 +47,7 @@ bun run cli run -p demo -e dev -- printenv HELLO
 | `bun run dev:web`     | dashboard on :3000                                                           |
 | `bun run db:migrate`  | apply Drizzle migrations                                                     |
 | `bun run db:generate` | generate a migration from `apps/api/src/db/schema.ts`                        |
-| `bun run admin`       | `gen-key` / `create-user` / `create-project` / `set-secret` / `create-token` |
-| `bun run cli`         | `login` / `init` / `run`                                                     |
+| `bun run admin`       | `gen-key` / `create-user` / `disable-user` / `set-password` / `create-project` / `set-secret` / `create-token` |
+| `bun run cli`         | `login` `logout` `whoami` `init` `run` `pull` `ls` `get` `set` `rm` `import` `token` `cache clear`; `bun run cli --help` |
 | `bun test`            | all tests                                                                    |
 | `bun run check`       | biome + `tsc -b`                                                             |

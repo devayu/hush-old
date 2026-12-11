@@ -1,0 +1,298 @@
+# quickie architecture
+
+Reference for how quickie is built at HEAD on `feat/m0-skeleton`. The spec is [PLAN.md](PLAN.md); this document describes what the code does, and marks spec items that are not built yet. To use quickie from your own apps, see [INTEGRATION.md](INTEGRATION.md).
+
+## 1. Components
+
+| component | path | runtime | role |
+|---|---|---|---|
+| web | `apps/web` | Next.js 16 on Vercel | Dashboard. Holds no DB access and no `BETTER_AUTH_SECRET`. All API calls happen server-side. |
+| API | `apps/api` | Bun + Hono, one process on a VPS | Better Auth, `/v1/*`, SQLite (WAL), envelope crypto. Binds `127.0.0.1:${PORT:-8787}` only. |
+| CLI | `apps/cli` | Bun (`bun apps/cli/src/index.ts`) | `login`, `run`, `pull`, CRUD, tokens, encrypted local cache. |
+| shared | `packages/shared` | imported by all three | zod schemas, response types, `ErrorCode`, `AuditAction`, name rules and limits, dotenv parse/serialize. |
+
+```
+ browser ──https──> Vercel origin (apps/web)
+                     ├─ /api/auth/*        lib/auth-proxy.ts forwardAuth ─┐
+                     ├─ server components   lib/api.ts apiFetch ──────────┤  + X-Quickie-Proxy-Secret
+                     └─ /api/health        GET /healthz ──────────────────┤  + X-Quickie-Client-IP
+                                                                         │  + quickie.* cookies only
+ CLI (apps/cli) ──https, Authorization: Bearer qkt_…──────────────────────┤
+                                                                         ▼
+                                     [TLS reverse proxy: planned, not shipped]
+                                                                         │
+                                                       API 127.0.0.1:8787 (apps/api)
+                                                        ├─ /healthz           public
+                                                        ├─ /api/auth/*        proxyGate -> Better Auth
+                                                        ├─ /v1/*              session or token
+                                                        └─ SQLite WAL file + keyring (KEKs)
+```
+
+## 2. Request flows
+
+Middleware order on every API request (`apps/api/src/app.ts`): `requestId` (reuses `X-Request-Id` if it is a UUID, echoes it) -> `clientIp` -> access log -> `/healthz` -> locked-mode gate (503 `kek_unavailable` for everything after this point) -> route.
+
+Client IP (`middleware/clientIp.ts`): if `X-Quickie-Proxy-Secret` matches (constant-time), the request is "proxy-trusted" and `X-Quickie-Client-IP` is used. Else, if the socket peer is loopback, the rightmost `X-Forwarded-For` entry. Else the socket address. Every IP-keyed rate limit uses this value.
+
+Browser to dashboard data:
+1. Browser hits the Vercel origin. `apps/web/proxy.ts` only checks that a `quickie` session cookie exists and redirects to `/login` if not. Real checks happen on the API.
+2. Server code calls `apiFetch` (`lib/api.ts` over `lib/api-core.ts`): `${QUICKIE_API_URL}/v1/...`, `cache: "no-store"`, 5 s timeout, forwarding only cookies named `quickie.*` / `__Secure-quickie.*`, the proxy secret, the first `X-Forwarded-For` entry as client IP, and a request id.
+3. Network error, timeout, or a 502/503/504 without the API's JSON error body becomes `ApiError { status: 503, code: "api_unreachable" }`. The shell polls `/api/health` and shows a banner.
+
+Sign-in (auth proxy, `lib/auth-proxy.ts`): forwards method, body, query and `cookie`, `origin`, `content-type`, `user-agent`, `accept`. Drops incoming `x-quickie-*`, adds the proxy secret and client IP. `redirect: "manual"`, 10 s timeout. Copies every `Set-Cookie`, `location`, `retry-after`, `x-retry-after` back with `Cache-Control: no-store`. On the API, `proxyGate` returns 404 for `/api/auth/*` without a valid proxy secret, so sign-in directly against the VPS is impossible.
+
+Session auth on `/v1/*` (`auth/web-session.ts`): considered only when the request is proxy-trusted. Calls Better Auth `getSession`, rejects users with `disabled_at`, repairs a missing personal org.
+
+CLI auth on `/v1/*` (`auth/principal.ts`, `auth/api-token.ts`): if an `Authorization` header is present, only the token path runs. A bad or unknown token is 401 and never falls back to a cookie. No header and no valid session: 401 `unauthenticated`.
+
+## 3. Data model
+
+Schema: `apps/api/src/db/schema.ts`. IDs are UUIDv7 text. Timestamps are epoch ms. Every tenant table carries `org_id`.
+
+| table | key columns | relationships | notes |
+|---|---|---|---|
+| `users` | `email` unique, `disabled_at` | | Better Auth user model (`modelName: "users"`). |
+| `session` | `token` unique, `expires_at`, `ip_address` | `user_id` -> users, cascade | Better Auth sessions. Revoke = delete row. |
+| `account` | `provider_id`, `password` | `user_id` -> users, cascade | `credential` row holds the scrypt password hash. |
+| `verification` | `identifier`, `value` | | Better Auth; unused by v1 flows. |
+| `orgs` | `slug` unique, `plan`, `deleted_at` | | One personal org per user, created on signup. |
+| `org_members` | PK (`org_id`, `user_id`), `role` | orgs, users, cascade | Role: owner, admin, member, viewer. |
+| `project_members` | PK (`project_id`, `user_id`) | | Seam, unused in v1. |
+| `projects` | unique (`org_id`, `slug`) where not deleted | `org_id` -> orgs | `secrets_updated_at` bumped by every secret write; `updated_at` only on rename. Soft delete. |
+| `environments` | unique (`project_id`, `slug`), `revision` | `project_id` -> projects, cascade | `revision` +1 in the same transaction as any secret write; drives the export ETag. |
+| `secrets` | unique (`environment_id`, `key`), `version`, `kek_id` | `environment_id` -> environments, cascade | One live row per key. Covering index `secrets_stats_idx (org_id, project_id, environment_id, key)`. |
+| `secret_versions` | (`environment_id`, `key`, `version`), `deleted` | `environment_id` cascade; `secret_id` has no FK | Old row copied here before every update or delete; 10 newest kept per (env, key). |
+| `api_tokens` | `token_hash` unique, `display_prefix`, `scope` | org, user, optional project and environment, all cascade | `last_used_at`/`last_used_ip` written at most once per 60 s. |
+| `audit_log` | (`org_id`, `id` desc), (`org_id`, `action_group`, `id` desc) | none (snapshots) | `org_id` is `"-"` when unknown (failed token auth, unknown login email). |
+| `kek_canary` | `kek_id` pk | | One encrypted canary per keyring key. |
+
+Ciphertext vs plaintext:
+- Ciphertext: `secrets.ciphertext`, `secrets.wrapped_dek`, the same two columns in `secret_versions`, `kek_canary.ciphertext`.
+- Plaintext: everything else, including key names, slugs, emails, audit metadata, token sha256 hashes, scrypt password hashes and Better Auth session rows. A DB copy without the keyring leaks structure and metadata, not values.
+
+Snapshot columns (written once, never joined for display):
+- `secrets.created_by_*` / `updated_by_*` and `secret_versions.created_by_*`: actor type, id and name (user email, token name, or `admin`).
+- `audit_log.actor_name`, `actor_token_prefix`, `project_slug`, `environment_slug`, `secret_key`, `target`.
+- Why: display has to survive a disabled user, a revoked token, or a deleted project, and hot lists must not join.
+- `secret_versions.secret_id` has no FK so history survives the delete of the live row. A recreated key gets a version above every historical one (`nextVersionForCreate`).
+
+## 4. Crypto
+
+Code: `apps/api/src/crypto/{keyring,envelope,canary}.ts`, cipher XChaCha20-Poly1305 from `@noble/ciphers`, 24-byte random nonces.
+
+Keyring (`QUICKIE_MASTER_KEYS`): one `<kek_id>:<base64 32 bytes>` per line. `kek_id` matches `^[a-z0-9]{1,16}$`. Blank lines and `#` lines ignored. The first line is the primary and seals all new writes. Others can only decrypt. `bun run admin gen-key --id k1` prints a line.
+
+Per secret write (create, update, restore, copy, batch, admin `set-secret`):
+
+| field | content |
+|---|---|
+| DEK | 32 random bytes, new for every version, zeroed after use |
+| AAD | `quickie/v1\|<orgId>\|<projectId>\|<environmentId>\|<secretId>\|<key>\|<version>` (UTF-8) |
+| `ciphertext` | `nonce(24) \|\| XChaCha20-Poly1305(DEK, nonce, AAD).encrypt(value)` |
+| `wrapped_dek` | `nonce(24) \|\| XChaCha20-Poly1305(KEK[primary], nonce, AAD \|\| "\|dek\|<kekId>").encrypt(DEK)` |
+| `kek_id`, `enc_alg` | primary id, `1` |
+
+Effect: a row moved to another org, project, env, key, secret id or version fails to decrypt. `openSecret` throws a detail-free `DecryptError`.
+
+Canary: plaintext `quickie-kek-canary`, AAD `quickie/v1|canary|<kekId>`, sealed directly with the KEK. `createApp` runs `checkCanaries` for every keyring key at boot; a missing row is created. Any failure logs `kek_canary_mismatch` and the process runs in locked mode: `/healthz` 503 with `kek:false`, every other route 503 `kek_unavailable`. `/healthz` re-decrypts the primary canary on each call.
+
+Decrypt paths (the only places `openSecret` runs):
+- `GET E/secrets/:key` (reveal), audited `secret.reveal`.
+- `GET E/export` on a 200, audited `secrets.export` with `{count}`. A matching `If-None-Match` returns 304 before any read or decrypt.
+- `POST E/secrets/:key/restore`: decrypt the version under its original context, re-seal with a fresh DEK as a new version.
+- `POST E/secrets/copy`: decrypt source rows, re-seal under the target context.
+
+Never decrypted: projects list, matrix, `E/secrets` list, versions list, tokens, audit, `/v1/me`. Their responses carry no values.
+
+Rotation: `rewrapDek` exists in `envelope.ts`, but there is no caller. **`admin rotate-kek` is NOT BUILT.** With two keys in the keyring, old rows still decrypt and new writes use the primary, but nothing moves old rows to the new key.
+
+## 5. Auth
+
+Better Auth (`auth/better-auth.ts`), mounted in the API process:
+- `baseURL` and `trustedOrigins` = `QUICKIE_UI_ORIGIN`; `basePath` `/api/auth`. The Origin check on POST is the CSRF defence, which is why the proxy forwards `origin`.
+- Email and password only, `minPasswordLength: 12`. Cookie prefix `quickie`; session cookie `__Secure-quickie.session_token` on https, `quickie.session_token` on http. HttpOnly, SameSite=Lax, host-only on the UI origin.
+- Sessions: 14 days, refreshed after 1 day, `cookieCache` off so deleting a row revokes on the next request.
+- Signup: `QUICKIE_SIGNUP=first-user` (default) allows only the first user; `open` allows anyone. `admin create-user` always works.
+- `session.create.before` rejects disabled users after password verification (403 `user_disabled`). A wrong password still gets the generic 401.
+- `hooks.after` writes `auth.login`, `auth.login_failed`, `auth.login_disabled`, `auth.logout`, `auth.password_change`.
+- `normalizeAuthResponse` rewrites Better Auth 429s to `rate_limited` with `retryAfterSeconds`, `Retry-After`, `X-Retry-After`.
+
+API tokens (`auth/api-token.ts`, no Better Auth import):
+
+| property | value |
+|---|---|
+| format | `qkt_` + base64url(32 random bytes) = 47 chars; checked against `^qkt_[A-Za-z0-9_-]{43}$` before any DB read |
+| storage | sha256 hex in `token_hash`; first 6 chars after `qkt_` in `display_prefix` |
+| scope | `read` or `write` |
+| restriction | optional project; optional environment (needs the project) |
+| expiry | optional, `expiresInDays` 1 to 3650; checked against the API server clock |
+| rejected when | unknown hash, `revoked_at` set, expired, owner `disabled_at` set: 401 |
+
+Disabled users (`admin disable-user --email`): one transaction sets `disabled_at`, deletes all sessions, revokes all tokens, writes `user.disable`. Both auth paths reject the user from then on.
+
+Rate limits:
+
+| limiter | key | limit |
+|---|---|---|
+| Better Auth `/sign-in/email` | client IP | 5 / 60 s |
+| Better Auth `/sign-up/email` | client IP | 3 / hour |
+| Better Auth, other `/api/auth/*` | client IP | 100 / 60 s |
+| failed token auth (`TokenBucketLimiter`) | client IP | 30 / 60 s; also one `token.auth_failed` audit row per IP per minute |
+| authenticated `/v1/*` | userId or tokenId | 600 / 60 s |
+
+All are in-memory and reset on restart. Over limit: 429 `rate_limited` with `retryAfterSeconds` and both retry headers.
+
+Policy (`auth/policy.ts`): effective permission = role grants intersected with token scope grants (role read live from `org_members`).
+
+| | org.read, project.read, secret.list | secret.read, secret.export | project.write, env.write, secret.write | token.read | token.manage | audit.read |
+|---|---|---|---|---|---|---|
+| owner, admin | yes | yes | yes | yes | yes | yes |
+| member | yes | yes | yes | yes | yes | no |
+| viewer | yes | no | no | yes | no | no |
+| token `read` | yes | yes | no | no | no | no |
+| token `write` | yes | yes | yes | unrestricted only | unrestricted only | unrestricted only |
+
+Token restrictions: a different project or env = 404. Restricted tokens cannot create projects (403). Env-restricted tokens cannot do env-wide or project-wide writes (403). Any token may revoke itself. New tokens cannot exceed the creator's scope or restriction (403).
+
+**404 vs 403.** Missing, soft-deleted, other-org and outside-restriction resources are 404, so slugs and ids cannot be enumerated. 403 means you can see the resource but your role or scope cannot do the action.
+
+## 6. API surface
+
+Common to every `/v1/*` route: 401 `unauthenticated`, 404 `not_found` (org, project or env did not resolve), 429 `rate_limited`, 400 `validation_failed` (bad JSON, schema, or body over 1 MiB), 500 `internal`, 503 `kek_unavailable`. Errors are `{error:{code,message,requestId,details?,retryAfterSeconds?}}`. `E` = `/v1/orgs/:org/projects/:project/envs/:env`. Auth: S = session via proxy, T = any token, Tw = write token, Twu = write token with no restriction.
+
+| resource | method, path | auth | action | extra codes |
+|---|---|---|---|---|
+| health | `GET /healthz` | none | - | 503 with `db:false` or `kek:false` |
+| auth | `GET, POST /api/auth/*` | proxy secret | - | 404 without secret, 403 `user_disabled` / `signup_closed`, 429 |
+| me | `GET /v1/me` | S, T | - | |
+| projects | `GET /v1/orgs/:org/projects` | S, T | project.read | |
+| | `POST /v1/orgs/:org/projects` | S, Tw | project.write | 403 restricted token, 409 slug taken |
+| | `GET .../projects/:project` | S, T | project.read | |
+| | `PATCH .../projects/:project` | S, Tw | project.write | |
+| | `DELETE .../projects/:project` | S, Tw | project.write | soft delete, 204 |
+| | `GET .../projects/:project/matrix` | S, T | secret.list | |
+| envs | `POST .../projects/:project/envs` | S, Tw | env.write | 403 env-restricted, 409 slug taken |
+| | `DELETE E` | S, Tw | env.write | 409 has secrets without `?force=true` |
+| secrets | `GET E/secrets` | S, T | secret.list | not audited |
+| | `GET E/secrets/:key` | S, T | secret.read | audited reveal, `no-store` |
+| | `PUT E/secrets/:key` | S, Tw | secret.write | 201 or 200; 412 `If-Match` mismatch (`"0"` = create-only); 400 over 1000 keys or 64 KiB |
+| | `DELETE E/secrets/:key` | S, Tw | secret.write | 204 |
+| | `GET E/secrets/:key/versions` | S, T | secret.list | metadata only |
+| | `POST E/secrets/:key/restore` | S, Tw | secret.write | new version |
+| | `POST E/secrets/batch` | S, Tw | secret.write | one transaction, max 500 keys; 409 with `createOnly` and an existing key |
+| | `POST E/secrets/copy` | S, Tw | secret.write + secret.read on source | 400 same env, 404 source missing |
+| export | `GET E/export` | S, T | secret.export | 304 on `If-None-Match`; `ETag: W/"<envId>:<revision>"` |
+| tokens | `GET /v1/orgs/:org/tokens` | S, Twu | token.read | |
+| | `POST /v1/orgs/:org/tokens` | S, Twu | token.manage | 403 broader scope, 404 unknown project/env |
+| | `DELETE /v1/orgs/:org/tokens/:id` | S, Twu, or the token itself | token.manage | 404 unknown id |
+| audit | `GET /v1/orgs/:org/audit` | S, Twu | audit.read | `?group&project&cursor&limit` |
+
+The API sends no CORS headers. Only `E/secrets/:key` and `E/export` responses contain values; both send `Cache-Control: private, no-store`.
+
+Dashboard routes at HEAD: `/login`, `/`, `/[org]`, `/[org]/[project]`, `/[org]/[project]/[env]`, `/[org]/tokens`. **The audit page `/[org]/audit` is NOT BUILT**; the audit API is.
+
+## 7. CLI
+
+Entry `apps/cli/src/index.ts` (`node:util` `parseArgs`, `strict: true`). Every target command takes `--api`, `--org`, `-p/--project`, `-e/--env`, `-h/--help`. Diagnostics go to stderr, data to stdout.
+
+| command | own flags | notes |
+|---|---|---|
+| `login` | `--api` | Token from a hidden prompt, or all of stdin when not a TTY. Validated with `GET /v1/me`. |
+| `logout` | `--keep-token` | Self-revokes the token on the server unless `--keep-token`, deletes its cache dir and host entry. |
+| `whoami` | `--json` | |
+| `init` | `--force` | Writes `.quickie.json` in cwd (`api`, `org`, `project`, `environment`). Interactive picker without `-p`; env defaults to `dev`. |
+| `run` | `--preserve-env[=K1,K2]`, `--command`, `--no-cache`, `--refresh`, `--no-stale` | Section 7.2. |
+| `pull` | `--format dotenv\|shell\|json`, `-o/--out`, `--add-gitignore`, `--force` | Never uses the cache. |
+| `ls` | `--reveal`, `--json` | `--reveal` reads export (audited `secrets.export`). |
+| `get KEY` | | Audited `secret.reveal`. |
+| `set KEY` or `set KEY=VALUE` | | `KEY=VALUE` warns about history and `ps`. Plain PUT, no `If-Match`. |
+| `rm KEY` | `-y` | |
+| `import FILE` | `--overwrite` | Shared `parseDotenv`, one `batch` call. |
+| `token create` | `--name`, `--read-only`, `--expires-days`, `-p`, `-e` | Token alone on stdout. |
+| `token ls` | `--json` | |
+| `token revoke ID` | | Also deletes local cache dirs tagged with that id. |
+| `cache clear` | | Deletes `<configDir>/cache/` and the keychain item. |
+
+### 7.1 Config precedence
+
+| value | order (first wins) |
+|---|---|
+| API URL | `--api` > `QUICKIE_API_URL` > `.quickie.json api` > the only host in credentials (two or more = exit 2) |
+| token | `QUICKIE_TOKEN` > credentials entry for the resolved API URL. There is no `--token` flag. |
+| org | `--org` > `QUICKIE_ORG` > `.quickie.json org` > credentials `orgSlug` > first org from `GET /v1/me` |
+| project | `-p/--project` > `QUICKIE_PROJECT` > `.quickie.json project` > exit 2 |
+| env | `-e/--env` > `QUICKIE_ENV` > `.quickie.json environment` > exit 2 |
+
+`.quickie.json` is found by walking up from cwd, stopping at a directory that contains `.git`. Credentials: `${QUICKIE_CONFIG_DIR:-${XDG_CONFIG_HOME:-~/.config}/quickie}/credentials.json`, mode 0600 in a 0700 dir, refused (exit 2) if group- or world-readable. One entry per API URL: `{token, tokenId, orgSlug}`.
+
+### 7.2 `run` and the cache
+
+Child env = `process.env` minus `QUICKIE_TOKEN`, then secrets applied on top. quickie wins; overridden names (never values) go to stderr. `--preserve-env` keeps every existing var; `--preserve-env=A,B` keeps only those. Keys in `.quickie.json required` that are missing: exit 1. No shell unless `--command`. SIGTERM, SIGHUP, SIGUSR1, SIGUSR2 are forwarded; SIGINT and SIGQUIT are left to the terminal on a TTY and forwarded otherwise. Exit = child's code, `128 + signal`, or 127 if not found.
+
+Cache (`cache.ts`, `keychain.ts`), used only by `run`:
+- Entry per (apiUrl, token, org, project, env) at `<configDir>/cache/<tokenFp>/<entryId>.qkc`. `tokenFp = sha256("quickie-cache|"+token)[:32]`. Dirs 0700, files 0600, tmp-file + rename, `.lock` with 30 s staleness.
+- File: `"QKC1" || nonce(24) || XChaCha20-Poly1305(cacheKey, nonce, AAD).encrypt(JSON)`, AAD `quickie-cache/v1|<apiUrl>|<tokenFp>|<org>|<project>|<env>`. Any bad file is deleted and treated as a miss.
+- Cache key: 32 random bytes in the OS keychain, service `quickie-cache`, account `cache-key:<sha256(configDir)[:16]>`. macOS `/usr/bin/security` (written via `security -i` on stdin with `-T /usr/bin/security`), Linux `secret-tool` (needs `DBUS_SESSION_BUS_ADDRESS`). 2 s timeout per call.
+- No keychain: cache off for that run, `quickie: no OS keychain available; cache and offline use disabled`, and `<configDir>/cache/.nokeychain` suppresses re-probing for 1 hour. There is never a plaintext fallback.
+- Freshness: `QUICKIE_CACHE_TTL` (default 60 s, max 3600) and `QUICKIE_CACHE_MAX_STALE` (default 259200 = 72 h, max 604800), both from `validatedAt`. Within TTL: zero requests. After it: `If-None-Match`; 304 refreshes `validatedAt`.
+- Prod rule: slug `prod`, `production` or `prod-*` forces TTL and max-stale to 0. Every prod run revalidates; any network error or 5xx is exit 5. No override exists.
+- Non-prod outage: entry younger than max-stale and no `--refresh`/`--no-stale`/`QUICKIE_NO_STALE=1` -> served with a `WARNING API unreachable` line. Otherwise exit 4.
+- 401/403 deletes the token's cache dir; 404 deletes the entry. `set`, `rm`, `import` delete the matching entry. `--no-cache` or `QUICKIE_NO_CACHE=1` skips cache and keychain entirely.
+
+### 7.3 Exit codes
+
+| code | meaning |
+|---|---|
+| 0 | ok (or the child's 0) |
+| 1 | general: 404 not found, 409/412, 429, `required` keys missing, pull safety refusals |
+| 2 | usage or config: bad flags, no project/env/API URL, loose credentials file mode, `pull` to a TTY |
+| 3 | auth: 401 or 403, not logged in |
+| 4 | API unreachable or 5xx (incl. `kek_unavailable`), non-prod, no usable cache |
+| 5 | API unreachable or 5xx on a prod env |
+| 127 | `run`: command not found |
+| other | `run`: child's exit code or `128 + signal` |
+
+## 8. Deployment, secrets, backups
+
+Planned topology (PLAN F1-F3): Vercel for `apps/web`; one small VPS running the API under systemd with Caddy terminating TLS in front of `127.0.0.1:8787`; SQLite at `/var/lib/quickie/quickie.db`; Litestream to Cloudflare R2. **Not built: there is no `deploy/` directory** (no Caddyfile, systemd unit, `litestream.yml`, `deploy.sh` or `install.sh`), no `build:cli` script, no release binaries. The API applies migrations at boot (`index.ts`); the `db:migrate` script does the same for dev.
+
+API config (`apps/api/src/config.ts`). Secrets are read from `$CREDENTIALS_DIRECTORY/<cred>`, then the file named by `<NAME>_FILE`, then `<NAME>`; missing = exit 1 at boot.
+
+| name | credential | lost or leaked |
+|---|---|---|
+| `QUICKIE_MASTER_KEYS` | `master_keys` | Lost: every secret value is unrecoverable; boot goes to locked mode. No escrow. Leaked with a DB copy: all values readable. |
+| `BETTER_AUTH_SECRET` | `better_auth_secret` | Lost or rotated: every dashboard session is invalid; sign in again. CLI tokens unaffected. |
+| `QUICKIE_PROXY_SECRET` | `proxy_secret` | Lost: set a new one on API and Vercel. Leaked: `/api/auth/*` reachable directly and client IP spoofable; rotate both sides. |
+| `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | planned | Backup credentials; not used by any code yet. |
+
+Non-secret API env: `PORT` (8787), `QUICKIE_DB_PATH` (`./data/quickie.db`), `QUICKIE_UI_ORIGIN` (`http://localhost:3000`), `QUICKIE_SIGNUP` (`first-user`), `QUICKIE_LOG_LEVEL` (`info`). Web env: `QUICKIE_API_URL`, `QUICKIE_PROXY_SECRET` (server-only, `lib/env.ts`).
+
+Backup design (planned): the bucket holds the DB only (ciphertext, metadata, hashes). The keyring is never in the bucket; keep two copies outside the VPS and the bucket. A restore is proven only when `/healthz` shows `kek:true` and a known key decrypts.
+
+Admin script (`bun run admin`): built `gen-key`, `create-user`, `disable-user`, `set-password`, `create-project`, `set-secret`, `create-token`. **Not built: `rotate-kek`, `purge-user`, `purge-project`.**
+
+Dev caveat: Bun auto-loads `.env`, `.env.local` from the cwd. `bun run cli run ...` from the repo root therefore passes the root `.env.local` (master keys, proxy secret, auth secret) into the child's environment. Use `bun --no-env-file apps/cli/src/index.ts` when the child is anything you do not trust with those values.
+
+## 9. Failure modes
+
+| failure | API | dashboard | CLI `run` (non-prod) | CLI `run` (prod) |
+|---|---|---|---|---|
+| API down or unreachable | - | `api_unreachable`, health banner `down`; sign-in proxy returns 503 `api_unreachable` | cached entry within 72 h: warning + run; else exit 4 | exit 5, child not started |
+| wrong or missing KEK | missing: exit 1 at boot; wrong: locked mode, `/healthz` 503 `kek:false`, all else 503 `kek_unavailable` | banner `degraded`; pages show `kek_unavailable` | same as API down (503 is a 5xx) | exit 5 |
+| DB locked | `busy_timeout` 5 s, then 500 `internal`; single process makes this rare (admin script running in parallel is the usual cause) | error state | 500 -> treated as 5xx: stale or exit 4 | exit 5 |
+| disk full | SQLite write fails -> 500, transaction rolled back; reads keep working | writes fail | reads fine | reads fine |
+| token revoked or expired | 401 | n/a | token cache dir deleted, exit 3 | exit 3 |
+| user disabled | sessions deleted, tokens revoked | next request 401 -> `/login`; sign-in shows "This account is disabled" | exit 3 | exit 3 |
+| keychain unavailable | - | - | notice, runs online only; outage = exit 4 | unchanged (prod never uses cache) |
+| clock skew | token expiry uses the API clock | session expiry is server-side | a client clock set back keeps an entry "fresh" past its TTL; set forward forces revalidation | unaffected (always revalidates) |
+| rate limited | 429 + `Retry-After` | countdown on `/login` | exit 1, `Too many requests. (rate_limited)` | exit 1 |
+
+The clock-skew and disk-full rows are derived from the code paths, not from tests.
+
+## 10. Not built (spec items with no code at HEAD)
+
+- `admin rotate-kek`, `admin purge-user`, `admin purge-project`; `apps/api/test/rotation.test.ts`.
+- `deploy/*`: Caddyfile, `quickie-api.service`, `litestream.yml`, `litestream.service`, `deploy.sh`, `install.sh`.
+- `build:cli` script, `apps/cli/scripts/build.ts`, release binaries. The CLI runs only via Bun from a repo checkout. The Windows keychain backend exists in code, but no Windows binary does.
+- Dashboard audit page `/[org]/audit`.
+- Short-lived CI identity (OIDC). CI uses long-lived API tokens.
