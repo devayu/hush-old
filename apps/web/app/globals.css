@@ -1,0 +1,287 @@
+@import "tailwindcss";
+@import "./dither.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* DESIGN.md section 2. Light values on :root, dark on .dark (the default theme). */
+:root {
+  --background: #f5f7f6;
+  --sidebar: #eef1ef;
+  --surface: #ffffff;
+  --elevated: #ffffff;
+  --hover: #eef1ef;
+  --line: #dbdfdd;
+  --frame: #828885;
+  --grid: #e4e7e5;
+  --dither: #b4b9b6;
+  --shadow-ink: #121815;
+  --foreground: #121815;
+  --foreground-2: #4d5551;
+  --foreground-3: #636b67;
+  --accent: #0a7e3a;
+  --accent-hover: #0f6a31;
+  --accent-foreground: #ffffff;
+  --accent-text: #067132;
+  --accent-subtle: #e0f7e4;
+  --destructive: #c51d28;
+  --destructive-hover: #b00a1d;
+  --destructive-text: #b71824;
+  --destructive-subtle: #fdeeec;
+  --warning: #b77610;
+  --warning-text: #875814;
+  --warning-subtle: #fef2d9;
+  --secret: #f1f4f3;
+  --revealed: #fef2d9;
+  --ring: var(--accent);
+  --radius: 0px;
+  --shadow-hard: 2px 2px 0 0 var(--shadow-ink);
+  color-scheme: light;
+}
+
+.dark {
+  --background: #101412;
+  --sidebar: #0c0f0e;
+  --surface: #161a18;
+  --elevated: #1d201e;
+  --hover: #222524;
+  --line: #2b2f2d;
+  --frame: #696d6b;
+  --grid: #1a1e1c;
+  --dither: #404341;
+  --shadow-ink: #020202;
+  --foreground: #eef1ef;
+  --foreground-2: #b1b5b3;
+  --foreground-3: #8f9391;
+  --accent: #58cd78;
+  --accent-hover: #72dc8c;
+  --accent-foreground: #071b0c;
+  --accent-text: #6ed889;
+  --accent-subtle: #122d19;
+  --destructive: #d53136;
+  --destructive-hover: #c2272d;
+  --destructive-text: #fb817a;
+  --destructive-subtle: #3f1917;
+  --warning: #f0b135;
+  --warning-text: #fac053;
+  --warning-subtle: #332305;
+  --secret: #0a0d0c;
+  --revealed: #261b08;
+  color-scheme: dark;
+}
+
+@theme inline {
+  /* shadcn names */
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-foreground);
+  --color-muted-foreground: var(--foreground-3);
+  --color-border: var(--line);
+  --color-input: var(--frame);
+  --color-popover: var(--elevated);
+  --color-popover-foreground: var(--foreground);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--foreground);
+  --color-ring: var(--ring);
+
+  /* quickie semantic tokens */
+  --color-sidebar: var(--sidebar);
+  --color-surface: var(--surface);
+  --color-elevated: var(--elevated);
+  --color-hover: var(--hover);
+  --color-line: var(--line);
+  --color-frame: var(--frame);
+  --color-grid: var(--grid);
+  --color-dither: var(--dither);
+  --color-shadow-ink: var(--shadow-ink);
+  --color-foreground-2: var(--foreground-2);
+  --color-foreground-3: var(--foreground-3);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-text: var(--accent-text);
+  --color-accent-subtle: var(--accent-subtle);
+  --color-destructive: var(--destructive);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-destructive-text: var(--destructive-text);
+  --color-destructive-subtle: var(--destructive-subtle);
+  --color-warning: var(--warning);
+  --color-warning-text: var(--warning-text);
+  --color-warning-subtle: var(--warning-subtle);
+  --color-secret: var(--secret);
+  --color-revealed: var(--revealed);
+
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius: 0px;
+
+  --shadow-hard: 2px 2px 0 0 var(--shadow-ink);
+}
+
+/* Fonts come from next/font variables set on <html> (app/fonts.ts). */
+@theme {
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --font-pixel: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+/* Type roles (DESIGN.md section 3). */
+@utility type-pixel-44 {
+  font-family: var(--font-pixel);
+  font-size: 44px;
+  line-height: 44px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+@utility type-pixel-33 {
+  font-family: var(--font-pixel);
+  font-size: 33px;
+  line-height: 44px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+@utility type-pixel-22 {
+  font-family: var(--font-pixel);
+  font-size: 22px;
+  line-height: 33px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+@utility type-title {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 600;
+}
+@utility type-body {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+}
+@utility type-body-strong {
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+@utility type-label {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+}
+@utility type-caption {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+}
+@utility type-th {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+@utility type-mono {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+}
+@utility type-mono-sm {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+}
+@utility type-mono-lg {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--line);
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scrollbar-color: var(--frame) transparent;
+  }
+
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  ::selection {
+    background: var(--foreground);
+    color: var(--background);
+  }
+
+  /* One focus treatment everywhere. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  td:focus-visible,
+  th:focus-visible,
+  [role="gridcell"]:focus-visible,
+  tr:focus-visible {
+    outline-offset: -2px;
+  }
+}
+
+/* Pixel face: smoothing off so stems stay crisp. The only per-element override allowed. */
+.font-pixel,
+.type-pixel-44,
+.type-pixel-33,
+.type-pixel-22 {
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: auto;
+  font-synthesis: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Motion: discrete only. Sonner transitions off; toasts appear and disappear instantly. */
+[data-sonner-toast],
+[data-sonner-toaster] * {
+  /* biome-ignore lint/complexity/noImportantStyles: see above. */
+  transition: none !important;
+  /* biome-ignore lint/complexity/noImportantStyles: see above. */
+  animation: none !important;
+}
+
+/* Block loader: three 4x4 cells, active cell steps every 150ms. */
+@keyframes q-block-step {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(24px);
+  }
+}
+.q-block-loader-cursor {
+  animation: q-block-step 450ms steps(3, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .q-block-loader-cursor {
+    animation: none;
+  }
+}
