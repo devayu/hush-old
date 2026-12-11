@@ -155,7 +155,7 @@ export function LoginForm({ next, initialApiState }: { next: string; initialApiS
   }
 
   return (
-    <section aria-labelledby="sign-in-title" className="border border-frame bg-surface p-8 shadow-hard max-sm:p-4">
+    <section aria-labelledby="sign-in-title" className="prism-card border border-frame p-8 max-sm:p-5">
       <h1 id="sign-in-title" className="mb-6 type-title">
         Sign in
       </h1>

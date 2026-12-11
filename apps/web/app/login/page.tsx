@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { DitherBand } from "@/components/q/dither";
+import { PrismaticBackdrop } from "@/components/q/prismatic-backdrop";
 import { Wordmark } from "@/components/q/wordmark";
 import { getMe } from "@/lib/session";
 import { safeNext } from "@/lib/utils";
@@ -20,16 +20,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const apiState = result.ok || result.reason === "unauthenticated" ? "ok" : result.reason;
 
   return (
-    <div className="grid-canvas relative min-h-dvh">
-      {/* Card top = a multiple of 32px minus 1, so its top edge sits on a grid line (~20vh). Wordmark + gap = 49px. */}
-      <main
-        className="relative z-10 mx-auto flex w-full max-w-96 flex-col pb-16 max-sm:max-w-none max-sm:px-4"
-        style={{ paddingTop: "max(15px, calc(round(down, 20vh, 32px) - 50px))" }}
-      >
+    <div className="relative flex min-h-dvh flex-col justify-center overflow-hidden px-4 py-12">
+      <PrismaticBackdrop variant="hero" />
+      <main className="q-enter relative z-10 mx-auto flex w-full max-w-96 flex-col max-sm:max-w-none">
         <Wordmark className="mb-4" />
         <LoginForm next={next} initialApiState={apiState} />
       </main>
-      <DitherBand className="fixed inset-x-0 bottom-0 max-sm:hidden" />
     </div>
   );
 }

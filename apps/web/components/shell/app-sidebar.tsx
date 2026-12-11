@@ -127,13 +127,13 @@ export function AppSidebar({ me }: { me: MeResponse | null }) {
   const [open, setOpen] = React.useState(false);
   return (
     <>
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 border-line border-r bg-sidebar lg:block">
+      <aside className="sticky top-0 z-20 hidden h-dvh w-60 shrink-0 border-line border-r bg-sidebar-glass backdrop-blur-xl lg:block">
         <SidebarBody me={me} />
       </aside>
-      <aside className="sticky top-0 hidden h-dvh w-14 shrink-0 border-line border-r bg-sidebar md:block lg:hidden">
+      <aside className="sticky top-0 z-20 hidden h-dvh w-14 shrink-0 border-line border-r bg-sidebar-glass backdrop-blur-xl md:block lg:hidden">
         <SidebarRail me={me} />
       </aside>
-      <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-line border-b bg-sidebar px-4 md:hidden">
+      <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-line border-b bg-sidebar-glass px-4 backdrop-blur-xl md:hidden">
         <Wordmark className="flex-1" />
         <StatusLight hideCaption />
         <Sheet open={open} onOpenChange={setOpen}>

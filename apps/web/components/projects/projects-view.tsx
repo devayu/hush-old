@@ -216,7 +216,7 @@ export function ProjectsView({ org, projects }: { org: Org; projects: ProjectLis
           ) : null}
 
           {filtered.length === 0 ? (
-            <section className="flex flex-col items-start gap-4 border border-line bg-surface p-8 max-sm:p-4">
+            <section className="prism-panel flex flex-col items-start gap-4 border border-line p-8 max-sm:p-4">
               <p className="type-body text-foreground-2" role="status">
                 No projects match “{query.trim()}”.
               </p>
@@ -232,11 +232,11 @@ export function ProjectsView({ org, projects }: { org: Org; projects: ProjectLis
               </Button>
             </section>
           ) : (
-            <div className="border border-line bg-surface">
+            <div className="prism-panel border border-line">
               <Table>
                 <TableCaption>Projects in {org.name}</TableCaption>
                 <TableHeader>
-                  <TableRow className="bg-surface hover:bg-surface max-sm:h-10">
+                  <TableRow className="bg-transparent hover:bg-transparent max-sm:h-10">
                     <TableHead scope="col">Name</TableHead>
                     <TableHead scope="col" className="max-md:hidden">
                       Environments

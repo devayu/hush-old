@@ -322,7 +322,7 @@ export function SecretsWorkspace({
           }
         />
       ) : (
-        <div className="border border-line bg-surface">
+        <div className="prism-panel border border-line">
           <table ref={tableRef} className="w-full border-separate border-spacing-0 type-body md:table-fixed">
             <caption className="sr-only">Secrets in {env.slug}</caption>
             {/* Fixed widths from 768 up (Key takes the rest); below that the key cell stacks everything. By shows from 1280. */}

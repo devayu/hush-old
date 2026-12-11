@@ -14,7 +14,7 @@ type Props = {
 /** Panel with the dither-ramp band on top, pixel-22 headline, body, optional action and caption. */
 export function EmptyState({ title, body, action, caption, className }: Props) {
   return (
-    <section className={cn("border border-line bg-surface", className)}>
+    <section className={cn("prism-panel border border-line", className)}>
       <DitherBand />
       <div className="flex flex-col items-start gap-4 p-8 max-sm:p-4">
         <PixelHeading size={22} as="h2" className="text-balance">

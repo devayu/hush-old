@@ -237,7 +237,7 @@ export function DiffMatrix({
     <div className="relative">
       <div
         ref={scrollRef}
-        className="max-h-[calc(100dvh-280px)] min-h-60 overflow-auto border border-line bg-surface"
+        className="prism-panel max-h-[calc(100dvh-280px)] min-h-60 overflow-auto border border-line"
         style={{ scrollPaddingTop: pad.top, scrollPaddingLeft: pad.left }}
         {...tooltip.handlers}
       >

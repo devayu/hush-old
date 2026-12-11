@@ -17,7 +17,7 @@ I used these skills: impeccable (operate mode and craft floor), better-interface
 - **Anti-reference:** retro-game or CRT pastiche (Press Start 2P headings, scanlines, glow, green text on black). It turns a vault into a toy.
 - **How the world gets in.** The theme contributes four things only: type for display text, palette, density, and one signature move. Navigation, controls and tables stay standard shadcn/Radix.
 - **Signature move: dither as data.** Dither appears where it means something: masked values, missing environments, loading, the reveal-once frame. Everywhere else stays solid.
-- **Taste-pass rule (2026-12-11):** the pixel face, dither and green each mark something specific. None of them is used as surface decoration. Every screen at rest shows exactly 2 green things, the content area has no texture, and motion appears only on things that open, close or enter.
+- **Prismatic caustic canvas (2026-12-12):** instead of a flat SaaS background or a repeating 32px grid, the viewport renders a slow, GPU-driven WebGL prismatic light shader (`PrismaticBackdrop`) — a curved diagonal shaft of refracted studio light (warm champagne-peach dispersion + pearlescent specular core) paired with a cool sapphire/periwinkle lower-right reflection and interleaved gradient noise dithering (zero 8-bit banding). Full intensity on `/login` (`variant="hero"`), calmed in the upper-left reading zone inside the app shell (`variant="ambient"`). Surfaces float on top with crisp 0px square geometry, satin translucency (`prism-panel`, `prism-card`, `bg-sidebar-glass`), and a 1px top specular hairline; secret wells (`--secret`, `--revealed`) and sticky headers stay solid opaque. The 2-green-shape accent budget still holds at rest.
 
 ## 1. Principles
 1. Secrets are set in solid colour; texture never touches a value, input or row of data.
@@ -165,10 +165,8 @@ Dither rules:
   - reveal-once frame (accent ink);
   - the `.dither-ramp` band, only on `EmptyState` and the /login bottom edge.
   Nothing else.
-- **Utilities:** `.dither-25`, `.dither-50`, `.dither-ramp`, `.dither-frame`. (`.dither-12` and `DitherRule` were removed in the taste pass; the 12% tile lives only inside the dissolve and materialise keyframes.)
-- **Grid lattice: /login only.** The app canvas (`<main>`) is flat `--background` at every width. Texture never sits behind a table, matrix, form or header; `rg "grid-canvas" apps/web` matches only `app/login/page.tsx` and `app/dither.css`.
-  - CSS: `.grid-canvas { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 32px 32px; background-position: -1px -1px; }`.
-  - **Off below 768px**, and under `forced-colors: active` and `prefers-contrast: more`.
+- **Prismatic backdrop replaces `.grid-canvas`:** `components/q/prismatic-backdrop.tsx` renders a zero-dependency WebGL2/WebGL1 fragment shader fixed at `z-0` with a matching pure-CSS `.prism-fallback` underneath (zero SSR flash, automatic fallback on WebGL context loss). Freezes to a balanced hero still frame under `prefers-reduced-motion: reduce`, pauses when `document.hidden`, and disables under `forced-colors: active` and `prefers-contrast: more`.
+- **Dither utilities:** `.dither-25`, `.dither-50`, `.dither-ramp`, `.dither-frame` stay exclusively data/ceremony (masked values, skeletons, behind cells, no-access marks, reveal-once frame, empty-state bands).
 
 ## 6. Shell
 - **Desktop (≥1024px):** 240px sticky sidebar on `--sidebar` with a 1px `--line` right edge, holding these sections:
@@ -206,8 +204,8 @@ pixel-33 title left, actions right, 24px, then content. No rule. The title row i
 
 **Section rhythm:** 32px between sections, 12px from a label or toolbar to its content; page padding unchanged.
 
-**`/login`.** The grid canvas fills the viewport (the only grid in the app), with a `.dither-ramp` band (32px) pinned to the bottom edge. One green thing: the wordmark square.
-- **Layout:** pixel-22 wordmark, then a 16px gap, then the card: 384px wide (12 grid cells), `--surface`, 1px frame, hard shadow, 32px padding.
+**`/login`.** Full-bleed `<PrismaticBackdrop variant="hero" />` fills the viewport. One green thing: the wordmark square.
+- **Layout:** vertically centred column (`max-w-96`), pixel-22 wordmark, 16px gap, then the frosted satin plinth (`prism-card border border-frame`, 32px padding, ambient + hard shadow, 1px top specular highlight).
 - **Card contents:** title "Sign in" (title role); Email; Password with a "Show password" toggle button; full-width primary "Sign in".
 - **Card position:** top edge snaps to the grid, about 20vh from the top. Below 640px the card is full width minus 16px margins and the band is hidden.
 - **Signature:** the snapped card and the bottom dither ramp.
@@ -433,7 +431,7 @@ CSS keyframes on Radix `data-state` / `data-side`, all in `app/motion.css` (impo
 6. Pixel or 1-bit styling on destructive dialogs. They stay plain sans on a solid elevated surface.
 7. Green body text on black (the terminal costume).
 8. Custom cursor sprites, sound effects, typewriter text effects, or blinking carets as decoration.
-9. Smooth gradients, blur, glass or soft shadows.
+9. Uncalibrated neon/purple-pink AI-slop gradient blobs or cloudy glass behind readable secret values (satin translucency is reserved for panel/card/sidebar chrome; secret wells and sticky cells stay opaque).
 10. A window-chrome title bar with stripes or close boxes on cards.
 
 ## 13. Coder handoff

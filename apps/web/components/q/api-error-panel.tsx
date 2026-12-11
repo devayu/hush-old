@@ -34,7 +34,7 @@ export function ApiErrorPanel({ reset }: { reset: () => void }) {
   }, [recheck]);
 
   return (
-    <section className="border border-line bg-surface">
+    <section className="prism-panel border border-line">
       <div className="flex flex-col items-start gap-4 p-8 max-sm:p-4">
         <div className="flex min-w-0 items-center gap-3">
           <span aria-hidden="true" className="inline-block size-2 shrink-0 border border-destructive" />

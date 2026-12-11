@@ -304,7 +304,7 @@ export function TokensView({
             ref={tableRef}
             tabIndex={-1}
             aria-label="API tokens"
-            className="border border-line bg-surface outline-offset-2"
+            className="prism-panel border border-line outline-offset-2"
           >
             <Table>
               <TableCaption>API tokens in {org.name}</TableCaption>
