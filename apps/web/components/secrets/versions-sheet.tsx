@@ -8,13 +8,25 @@ import { type EnvTarget, listVersionsAction, restoreSecretAction } from "@/app/(
 import { PendingLabel } from "@/components/q/pending-label";
 import { Skeleton } from "@/components/q/skeleton";
 import { GuardedButton, useActionFailure } from "@/components/q/write-guard";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { actorName, shortTimestamp } from "@/lib/secrets";
 
 type Load = { s: "loading" } | { s: "error" } | { s: "ready"; versions: SecretVersionItem[] };
 
-/** Version list for one key (metadata only, never values). Restoring creates a new version; no confirm. */
+/**
+ * Version list for one key (metadata only, never values). Restoring creates a new
+ * version after a confirm; the sheet stays open and reloads the list.
+ */
 export function VersionsSheet({
   target,
   item,
@@ -27,13 +39,22 @@ export function VersionsSheet({
   const router = useRouter();
   const fail = useActionFailure();
   const [load, setLoad] = React.useState<Load>({ s: "loading" });
-  const [restoring, setRestoring] = React.useState<number | null>(null);
+  const [confirming, setConfirming] = React.useState<number | null>(null);
+  const [restoring, setRestoring] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
   const [current, setCurrent] = React.useState(item);
+  // The "Restore vN" button that opened the confirm; focus returns here on close.
+  const openerRef = React.useRef<HTMLButtonElement | null>(null);
+  // Keep the last version in the copy while the confirm animates out.
+  const shownVersion = React.useRef(0);
+  if (confirming !== null) shownVersion.current = confirming;
+  const confirmV = shownVersion.current;
   const env = target.env;
   const key = item.key;
 
   const fetchVersions = React.useCallback(async () => {
-    setLoad({ s: "loading" });
+    // Keep the rows on screen while reloading after a restore, so the opener stays mounted.
+    setLoad((l) => (l.s === "ready" ? l : { s: "loading" }));
     const r = await listVersionsAction(target, key).catch(() => null);
     if (r?.ok) setLoad({ s: "ready", versions: r.data.versions });
     else {
@@ -49,19 +70,28 @@ export function VersionsSheet({
   }, [key]);
 
   async function restore(version: number) {
-    if (restoring !== null) return;
-    setRestoring(version);
+    if (restoring) return;
+    setRestoring(true);
+    setError(null);
     let r: Awaited<ReturnType<typeof restoreSecretAction>>;
     try {
       r = await restoreSecretAction(target, key, version);
     } catch {
-      setRestoring(null);
+      setRestoring(false);
+      setConfirming(null);
       fail("network");
       return;
     }
-    setRestoring(null);
+    setRestoring(false);
+    setConfirming(null);
     if (!r.ok) {
-      if (!fail(r.error)) toast(r.error.message || `Couldn't restore v${version}.`);
+      if (fail(r.error)) return;
+      setError(r.error.message || `Couldn't restore v${version}.`);
+      // The key changed under us; show the latest history.
+      if (r.error.status === 409 || r.error.status === 412) {
+        router.refresh();
+        void fetchVersions();
+      }
       return;
     }
     toast(`Restored ${key} to v${version}'s value as v${r.data.version}.`);
@@ -105,6 +135,11 @@ export function VersionsSheet({
           </SheetDescription>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
+          {error ? (
+            <p role="alert" className="border-line border-b px-6 py-3 type-caption text-destructive-text">
+              {error}
+            </p>
+          ) : null}
           <ol aria-label={`Versions of ${key}`}>
             {rows.map((r) => (
               <li key={r.version} className="flex min-h-12 items-center gap-3 border-line border-b px-6 py-2">
@@ -121,11 +156,15 @@ export function VersionsSheet({
                 {r.current ? null : (
                   <GuardedButton
                     variant="secondary"
-                    disabled={restoring !== null}
-                    aria-busy={restoring === r.version}
-                    onClick={() => void restore(r.version)}
+                    disabled={restoring}
+                    aria-haspopup="dialog"
+                    onClick={(e) => {
+                      openerRef.current = e.currentTarget;
+                      setError(null);
+                      setConfirming(r.version);
+                    }}
                   >
-                    <PendingLabel pending={restoring === r.version} idle={`Restore v${r.version}`} busy="Restoring…" />
+                    Restore v{r.version}
                   </GuardedButton>
                 )}
               </li>
@@ -152,6 +191,40 @@ export function VersionsSheet({
           ) : null}
         </div>
       </SheetContent>
+      <AlertDialog open={confirming !== null} onOpenChange={(o) => !o && !restoring && setConfirming(null)}>
+        <AlertDialogContent
+          onCloseAutoFocus={(e) => {
+            const el = openerRef.current;
+            if (el?.isConnected) {
+              e.preventDefault();
+              el.focus();
+            }
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Restore v{confirmV} in {env}?
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-pretty">
+              This replaces the live value with v{confirmV}&apos;s value as a new version. The current value stays in
+              history, so this can be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel autoFocus disabled={restoring}>
+              Cancel
+            </AlertDialogCancel>
+            <Button
+              variant="primary"
+              onClick={() => confirming !== null && void restore(confirming)}
+              disabled={restoring}
+              aria-busy={restoring}
+            >
+              <PendingLabel pending={restoring} idle={`Restore v${confirmV}`} busy="Restoring…" />
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Sheet>
   );
 }

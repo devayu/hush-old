@@ -34,7 +34,8 @@ IN:
 - One personal org per user, created on signup. Tables are multi-tenant from day one.
 - Projects; each project gets `dev`, `staging`, `prod` environments on creation; more can be added.
 - Secrets CRUD in the dashboard; paste-a-.env bulk import; copy all secrets from another project/environment (copy, not link).
-- Secret history: last 10 versions kept per key, listable and restorable via API (no history UI).
+- Secret history: last 10 versions kept per key, listable and restorable via API.
+- Version history in the dashboard (read-only, newest 10) and confirmed restore are in v1.
 - CLI: `login logout whoami init run pull ls get set rm import token create|ls|revoke cache clear`.
 - CLI local cache for `run` (D6): encrypted at rest with a key held in the OS keychain, TTL plus ETag revalidation, bounded and loudly announced offline use for non-prod environments; prod runs never use a stale entry.
 - Scoped API tokens (read/write, optional project and environment restriction, optional expiry), dashboard page to manage them.
@@ -49,7 +50,7 @@ OUT (not v1):
 - Secret references or inheritance between projects or environments.
 - SDK, `--format vercel`, pushing to Vercel/GitHub/Fly, webhooks, automatic rotation of third-party keys.
 - Storing the CLI token in the OS keychain (only the cache key goes there), device-code login, Windows binaries.
-- Version-history UI, secret rename (rename = delete + create).
+- Secret rename (rename = delete + create).
 
 ## B. Data model
 
@@ -459,6 +460,7 @@ deploy/                 Caddyfile quickie-api.service litestream.yml litestream.
 Root scripts: `dev:api` = `bun --watch apps/api/src/index.ts`; `dev:web` = `bun run --cwd apps/web dev` (port 3000); `db:generate` = `drizzle-kit generate --config apps/api/drizzle.config.ts`; `db:migrate` = `bun apps/api/src/db/migrate.ts`; `admin` = `bun apps/api/src/admin.ts`; `cli` = `bun apps/cli/src/index.ts`; `test` = `bun test`; `check` = `biome check . && tsc -b`; `build:cli` = `bun apps/cli/scripts/build.ts`.
 Factories (for tests): `createDb(path: string)`, `createAuth(db, config)`, `createApp({ db, auth, config }): Hono`. `apps/api/test/helpers.ts` exports `makeTestApp()` (in-memory DB, generated keyring and secrets, migrations applied) and `seedUser(email)` returning `{ userId, orgSlug, cookie, token }`.
 Dashboard routes (exactly these seven, matching the designer brief): `/login` (sign-in form via `authClient.signIn.email`; renders `user_disabled` and rate-limit countdown in place, never redirects on cookie presence); `/` redirects to the first org; `/[org]` projects list with stats (project `missingCount`, per-env counts, "Updated" = `updatedAt`); **`/[org]/[project]` comparison matrix overview** (keys x environments, `v<version>` per cell, missing cells flagged, from the matrix endpoint); **`/[org]/[project]/[env]` secrets workspace** (add, edit, delete, reveal one value, paste .env import, copy from another project/env, missing-keys nudge from `missing`); `/[org]/tokens` create (plaintext shown once), list with `lastUsedAt`/`lastUsedIp`, revoke; `/[org]/audit` events with group and project filters and cursor paging. Change password is a dialog in the shell's account menu (no route). The `(app)` layout hosts the health banner (C2 item 3). Mutations are server actions in `apps/web/actions/` calling `apiFetch`.
+Version history UI (v1): a sheet from each row in the secrets workspace lists versions (metadata only, newest 10, never values); "Restore vN" opens a confirm dialog and only the confirm calls `E/secrets/:key/restore`.
 
 ### G3. Milestones
 Every milestone ends with `bun run check` (no errors) and `bun test` (`0 fail`). Dev setup used by every milestone: `bun install`; `bun run admin gen-key --id k1` and put the output in `.env.local` as `QUICKIE_MASTER_KEYS=<line>`, plus `QUICKIE_PROXY_SECRET=dev-proxy-secret`, `BETTER_AUTH_SECRET=<32 random bytes base64>`, `QUICKIE_UI_ORIGIN=http://localhost:3000`, `QUICKIE_DB_PATH=./data/quickie.db`; `apps/web/.env.local` gets `QUICKIE_API_URL=http://localhost:8787` and `QUICKIE_PROXY_SECRET=dev-proxy-secret`.
