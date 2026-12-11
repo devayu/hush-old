@@ -121,3 +121,39 @@
     forced-color-adjust: none;
   }
 }
+
+/*
+ * Reveal dissolve (DESIGN §8): the masked bar steps 50% -> 25% -> 12% -> off,
+ * three 30 ms frames, then the value appears. Discrete keyframes only.
+ */
+@keyframes q-dissolve {
+  0% {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3C/svg%3E");
+    -webkit-mask-size: 2px 2px;
+    mask-size: 2px 2px;
+  }
+  33.333% {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3C/svg%3E");
+    -webkit-mask-size: 2px 2px;
+    mask-size: 2px 2px;
+  }
+  66.666% {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3C/svg%3E");
+    -webkit-mask-size: 4px 4px;
+    mask-size: 4px 4px;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.q-dissolve {
+  animation: q-dissolve 90ms steps(1, end) forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .q-dissolve {
+    animation: none;
+  }
+}

@@ -1,0 +1,80 @@
+import type { SecretsListResponse } from "@quickie/shared";
+import type { Metadata } from "next";
+import { EnvTabs } from "@/components/env/env-tabs";
+import { EnvNotFound, ProjectNotFound } from "@/components/env/not-found-state";
+import { PageHeader } from "@/components/q/page-header";
+import { SecretsWorkspace, type WorkspaceIntent } from "@/components/secrets/secrets-workspace";
+import { apiFetch } from "@/lib/api";
+import { getProject, load, projectApiPath } from "@/lib/project";
+import { requireOrg } from "@/lib/session";
+
+type Params = { org: string; project: string; env: string };
+type Search = { [key: string]: string | string[] | undefined };
+
+export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
+  const { project, env } = await params;
+  return { title: `${env} · ${project} · quickie` };
+}
+
+function first(v: string | string[] | undefined): string | undefined {
+  return Array.isArray(v) ? v[0] : v;
+}
+
+/** `/[org]/[project]/[env]`: the secrets workspace. */
+export default async function EnvPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<Params>;
+  searchParams: Promise<Search>;
+}) {
+  const [{ org: orgSlug, project: projectSlug, env: envSlug }, search] = await Promise.all([params, searchParams]);
+  const { org } = await requireOrg(orgSlug);
+
+  const detail = await getProject(org.slug, projectSlug);
+  if (!detail) return <ProjectNotFound org={org.slug} orgName={org.name} project={projectSlug} />;
+  const envs = detail.environments.map((e) => ({ slug: e.slug, name: e.name, position: e.position }));
+  const env = detail.environments.find((e) => e.slug === envSlug);
+
+  if (!env) {
+    return (
+      <>
+        <PageHeader title={detail.project.name} />
+        <EnvTabs org={org.slug} project={detail.project.slug} envs={envs} active={null} />
+        <EnvNotFound org={org.slug} project={detail.project.slug} env={envSlug} />
+      </>
+    );
+  }
+
+  const list = await load(() =>
+    apiFetch<SecretsListResponse>(
+      `${projectApiPath(org.slug, projectSlug)}/envs/${encodeURIComponent(env.slug)}/secrets`,
+    ),
+  );
+  if (!list) {
+    return (
+      <>
+        <PageHeader title={detail.project.name} />
+        <EnvNotFound org={org.slug} project={detail.project.slug} env={envSlug} />
+      </>
+    );
+  }
+
+  const intent: WorkspaceIntent = {
+    focusKey: first(search.key),
+    openNew: first(search.new) === "1",
+    openImport: first(search.import) === "1",
+  };
+
+  return (
+    <SecretsWorkspace
+      key={env.slug}
+      org={{ slug: org.slug, name: org.name }}
+      project={{ slug: detail.project.slug, name: detail.project.name }}
+      envs={envs}
+      env={{ slug: env.slug, name: env.name }}
+      list={list}
+      intent={intent}
+    />
+  );
+}

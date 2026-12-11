@@ -21,7 +21,10 @@ export function firstForwardedFor(value: string | null): string {
  * Server components and actions call the API through this (PLAN C2 item 2):
  * forwards quickie cookies, the proxy secret, the client IP and a request id.
  */
-export async function apiFetch<T>(path: string, init: Omit<ApiFetchInit, "headers"> = {}): Promise<T> {
+export async function apiFetch<T>(
+  path: string,
+  init: Omit<ApiFetchInit, "headers"> & { ifMatch?: string } = {},
+): Promise<T> {
   const { apiUrl, proxySecret } = serverEnv();
   const [jar, h] = await Promise.all([cookies(), headers()]);
   const forward: Record<string, string> = { "x-request-id": crypto.randomUUID() };
@@ -31,6 +34,9 @@ export async function apiFetch<T>(path: string, init: Omit<ApiFetchInit, "header
   if (ip) forward["x-quickie-client-ip"] = ip;
   const ua = h.get("user-agent");
   if (ua) forward["user-agent"] = ua;
+  // Optimistic concurrency for secret writes (PUT E/secrets/:key answers 412 on mismatch).
+  if (init.ifMatch !== undefined) forward["if-match"] = `"${init.ifMatch}"`;
   const core = createApiFetch({ apiUrl, proxySecret, fetch, timeoutMs: 5000 });
-  return core<T>(path, { ...init, headers: forward });
+  const { ifMatch: _ifMatch, ...rest } = init;
+  return core<T>(path, { ...rest, headers: forward });
 }
