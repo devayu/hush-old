@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.next/
+*.tsbuildinfo
+next-env.d.ts
+
+# secrets and local data
+.env*
+!.env.example
+*.db
+*.db-shm
+*.db-wal
+data/
+.quickie/cache
+
+.DS_Store
+coverage/

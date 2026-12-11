@@ -1,0 +1,27 @@
+/** Secret key names: uppercase only, so `foo` and `FOO` can never collide. */
+export const SECRET_KEY_RE = /^[A-Z_][A-Z0-9_]{0,255}$/;
+
+/** Slugs for orgs, projects and environments. */
+export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
+
+/** Keys with this prefix are reserved for quickie itself. */
+export const RESERVED_KEY_PREFIX = "QUICKIE_";
+
+export const LIMITS = {
+  valueMaxBytes: 65_536,
+  secretsPerEnvironment: 1000,
+  batchMaxKeys: 500,
+  bodyMaxBytes: 1_048_576,
+} as const;
+
+export function isValidSecretKey(key: string): boolean {
+  return SECRET_KEY_RE.test(key) && !key.startsWith(RESERVED_KEY_PREFIX);
+}
+
+export function isValidSlug(slug: string): boolean {
+  return SLUG_RE.test(slug);
+}
+
+export function isValidSecretValue(value: string): boolean {
+  return new TextEncoder().encode(value).byteLength <= LIMITS.valueMaxBytes;
+}

@@ -1,0 +1,90 @@
+// Must not import better-auth (C4).
+import { createHash } from "node:crypto";
+import { eq } from "drizzle-orm";
+import type { Context } from "hono";
+import type { AppEnv } from "../context";
+import type { Db } from "../db/client";
+import { apiTokens, users } from "../db/schema";
+import { HttpError } from "../errors";
+import { newId } from "../ids";
+import type { Principal } from "./principal";
+
+export const TOKEN_PREFIX = "qkt_";
+const TOKEN_RE = /^qkt_[A-Za-z0-9_-]{43}$/;
+
+export function hashToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+/** `qkt_` + base64url(32 random bytes). */
+export function generateToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return TOKEN_PREFIX + Buffer.from(bytes).toString("base64url");
+}
+
+export type CreatedToken = { token: string; id: string; displayPrefix: string };
+
+export function createApiToken(
+  db: Db,
+  opts: {
+    orgId: string;
+    userId: string;
+    name: string;
+    scope: "read" | "write";
+    projectId?: string | null;
+    environmentId?: string | null;
+    expiresAt?: Date | null;
+  },
+): CreatedToken {
+  const token = generateToken();
+  const id = newId();
+  const displayPrefix = token.slice(TOKEN_PREFIX.length, TOKEN_PREFIX.length + 6);
+  db.insert(apiTokens)
+    .values({
+      id,
+      orgId: opts.orgId,
+      userId: opts.userId,
+      name: opts.name,
+      tokenHash: hashToken(token),
+      displayPrefix,
+      scope: opts.scope,
+      projectId: opts.projectId ?? null,
+      environmentId: opts.environmentId ?? null,
+      expiresAt: opts.expiresAt ?? null,
+      createdAt: new Date(),
+    })
+    .run();
+  return { token, id, displayPrefix };
+}
+
+const unauthenticated = () => new HttpError(401, "unauthenticated", "Invalid or expired token.");
+
+export async function verifyApiToken(c: Context<AppEnv>, db: Db, bearer: string): Promise<Principal> {
+  if (!TOKEN_RE.test(bearer)) throw unauthenticated();
+  const row = db
+    .select({ t: apiTokens, disabledAt: users.disabledAt })
+    .from(apiTokens)
+    .innerJoin(users, eq(users.id, apiTokens.userId))
+    .where(eq(apiTokens.tokenHash, hashToken(bearer)))
+    .get();
+  const now = Date.now();
+  if (!row || row.t.revokedAt || row.disabledAt || (row.t.expiresAt && row.t.expiresAt.getTime() <= now)) {
+    throw unauthenticated();
+  }
+  const t = row.t;
+  if (!t.lastUsedAt || now - t.lastUsedAt.getTime() >= 60_000) {
+    db.update(apiTokens)
+      .set({ lastUsedAt: new Date(now), lastUsedIp: c.get("clientIp") || null })
+      .where(eq(apiTokens.id, t.id))
+      .run();
+  }
+  return {
+    kind: "token",
+    userId: t.userId,
+    tokenId: t.id,
+    orgId: t.orgId,
+    scope: t.scope,
+    projectId: t.projectId,
+    environmentId: t.environmentId,
+  };
+}

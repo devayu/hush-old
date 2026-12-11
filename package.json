@@ -1,0 +1,26 @@
+{
+  "name": "quickie",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "bun --watch apps/api/src/index.ts",
+    "dev:web": "bun run --cwd apps/web dev",
+    "db:generate": "drizzle-kit generate --config apps/api/drizzle.config.ts",
+    "db:migrate": "bun apps/api/src/db/migrate.ts",
+    "admin": "bun apps/api/src/admin.ts",
+    "cli": "bun apps/cli/src/index.ts",
+    "test": "bun test",
+    "check": "biome check . && tsc -b",
+    "lint": "biome check ."
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/bun": "1.4.5",
+    "drizzle-kit": "^0.31.11",
+    "typescript": "^5.9.3"
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": ["**", "!**/drizzle/meta", "!**/.next", "!**/next-env.d.ts", "!docs", "!assets"]
+  },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 120
+  },
+  "javascript": { "formatter": { "quoteStyle": "double" } },
+  "css": { "parser": { "tailwindDirectives": true } },
+  "assist": { "actions": { "source": { "organizeImports": "on" } } },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "suspicious": { "noExplicitAny": "error" }
+    }
+  },
+  "overrides": [
+    {
+      "includes": [
+        "apps/api/**",
+        "!apps/api/src/auth/better-auth.ts",
+        "!apps/api/src/auth/web-session.ts",
+        "!apps/api/src/app.ts",
+        "!apps/api/src/admin.ts"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "better-auth": "Only better-auth.ts, web-session.ts, app.ts and admin.ts may import better-auth (PLAN C4)."
+                },
+                "patterns": [
+                  {
+                    "group": ["better-auth/*"],
+                    "message": "Only better-auth.ts, web-session.ts, app.ts and admin.ts may import better-auth (PLAN C4)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

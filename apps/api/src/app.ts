@@ -1,0 +1,132 @@
+import { LIMITS } from "@quickie/shared";
+import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
+import type { Auth } from "./auth/better-auth";
+import { authenticate } from "./auth/principal";
+import { verifyWebSession } from "./auth/web-session";
+import type { Config } from "./config";
+import type { AppEnv } from "./context";
+import { checkCanaries } from "./crypto/canary";
+import type { Db } from "./db/client";
+import { errorBody, errorResponse, HttpError } from "./errors";
+import { type Logger, silentLogger } from "./log";
+import { clientIp } from "./middleware/clientIp";
+import { proxyGate } from "./middleware/proxyGate";
+import { requestId } from "./middleware/requestId";
+import { resolveOrg, resolveProjectEnv } from "./middleware/resolve";
+import { exportRoutes } from "./routes/export";
+import { healthRoutes } from "./routes/health";
+import { meRoutes } from "./routes/me";
+
+export type AppDeps = { db: Db; auth: Auth; config: Config; log?: Logger };
+
+/**
+ * Rewrites Better Auth's 429 and `user_disabled` 403 into our error shape;
+ * every other response passes through untouched.
+ */
+export async function normalizeAuthResponse(res: Response, requestId: string): Promise<Response> {
+  if (res.status === 429) {
+    const raw = res.headers.get("x-retry-after") ?? res.headers.get("retry-after") ?? "60";
+    const retryAfterSeconds = Math.max(1, Math.ceil(Number(raw) || 60));
+    return new Response(
+      JSON.stringify(errorBody("rate_limited", "Too many requests.", requestId, { retryAfterSeconds })),
+      {
+        status: 429,
+        headers: {
+          "content-type": "application/json",
+          "retry-after": String(retryAfterSeconds),
+          "x-retry-after": String(retryAfterSeconds),
+          "cache-control": "no-store",
+        },
+      },
+    );
+  }
+  if (res.status === 403) {
+    const body = (await res
+      .clone()
+      .json()
+      .catch(() => null)) as { code?: string } | null;
+    if (body?.code === "user_disabled" || body?.code === "USER_DISABLED") {
+      return new Response(JSON.stringify(errorBody("user_disabled", "This account is disabled.", requestId)), {
+        status: 403,
+        headers: { "content-type": "application/json", "cache-control": "no-store" },
+      });
+    }
+  }
+  return res;
+}
+
+export function createApp({ db, auth, config, log = silentLogger }: AppDeps): Hono<AppEnv> {
+  let locked = false;
+  try {
+    checkCanaries(db, config.masterKeys);
+  } catch {
+    locked = true;
+    log.error("kek_canary_mismatch", { note: "starting in locked mode" });
+  }
+  const startedAt = Date.now();
+
+  const app = new Hono<AppEnv>();
+  app.use(requestId);
+  app.use(clientIp(config.proxySecret));
+  app.use(async (c, next) => {
+    const t0 = performance.now();
+    await next();
+    const p = c.get("principal");
+    log.info("request", {
+      reqId: c.get("requestId"),
+      method: c.req.method,
+      route: c.req.routePath,
+      status: c.res.status,
+      ms: Math.round(performance.now() - t0),
+      principal: p?.kind ?? null,
+      userId: p?.userId ?? null,
+      tokenId: p?.kind === "token" ? p.tokenId : null,
+      clientIp: c.get("clientIp"),
+    });
+  });
+
+  app.route(
+    "/",
+    healthRoutes({ db, keyring: config.masterKeys, version: config.version, startedAt, isLocked: () => locked }),
+  );
+
+  // Locked mode (B5): everything except /healthz answers 503 kek_unavailable.
+  app.use("*", async (c, next) => {
+    if (locked)
+      return errorResponse(c, 503, "kek_unavailable", "The API cannot decrypt secrets. Check the master key.");
+    await next();
+  });
+
+  app.on(["GET", "POST"], "/api/auth/*", proxyGate, async (c) =>
+    normalizeAuthResponse(await auth.handler(c.get("authRequest")), c.get("requestId")),
+  );
+
+  const v1 = new Hono<AppEnv>();
+  v1.use(
+    bodyLimit({
+      maxSize: LIMITS.bodyMaxBytes,
+      onError: (c) => errorResponse(c, 400, "validation_failed", "Request body is larger than 1 MiB."),
+    }),
+  );
+  v1.use(authenticate(db, (c) => verifyWebSession(c, auth, db)));
+  v1.route("/", meRoutes(db));
+  v1.use("/orgs/:org/*", resolveOrg(db));
+  v1.use("/orgs/:org/projects/:project/envs/:env/*", resolveProjectEnv(db));
+  v1.route("/orgs/:org/projects/:project/envs/:env", exportRoutes(db, config.masterKeys));
+  app.route("/v1", v1);
+
+  app.notFound((c) => errorResponse(c, 404, "not_found", "Not found."));
+  app.onError((err, c) => {
+    if (err instanceof HttpError) {
+      return errorResponse(c, err.status, err.code, err.message, {
+        details: err.details,
+        retryAfterSeconds: err.retryAfterSeconds,
+      });
+    }
+    log.error("unhandled", { reqId: c.get("requestId"), err: err.name });
+    return errorResponse(c, 500, "internal", "Something went wrong.");
+  });
+
+  return app;
+}
