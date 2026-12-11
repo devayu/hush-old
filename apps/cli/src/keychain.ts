@@ -102,7 +102,10 @@ function macosBackend(env: NodeJS.ProcessEnv): KeychainBackend {
       throw new KeychainUnavailableError(`macOS security exited ${res.exitCode}`);
     },
     async set(account, value) {
-      const line = `add-generic-password -U -s ${KEYCHAIN_SERVICE} -a ${account} -w ${value}\n`;
+      // -T /usr/bin/security trusts the tool that reads it back, so non-interactive
+      // runs do not raise ("security wants to access ...") ACL prompts. -U rewrites the
+      // password and the ACL together, which is why -T must be repeated on every write.
+      const line = `add-generic-password -U -T ${bin} -s ${KEYCHAIN_SERVICE} -a ${account} -w ${value}\n`;
       const res = await execTool([bin, "-i"], { stdin: line, env });
       if (res.timedOut) throw new KeychainUnavailableError("macOS keychain write timed out");
       if (res.exitCode !== 0) throw new KeychainUnavailableError(`macOS security write exited ${res.exitCode}`);
