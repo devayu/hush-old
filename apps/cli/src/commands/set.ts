@@ -7,12 +7,12 @@ import { mask } from "../mask";
 import { readHidden } from "../prompt";
 
 /**
- * `quickie set KEY` / `quickie set KEY=VALUE` `[-p] [-e]` (PLAN D3, D6).
+ * `hush set KEY` / `hush set KEY=VALUE` `[-p] [-e]` (PLAN D3, D6).
  * Without a value: hidden prompt on TTY, else all of stdin with one trailing newline stripped.
  * `KEY=VALUE` warns on stderr about shell history and `ps`. Invalidates cache on success.
  */
 export async function set(opts: CommonFlags, arg: string | undefined): Promise<number> {
-  if (!arg) throw new CliError("usage: quickie set <KEY> | <KEY=VALUE> [-p project] [-e env]", EXIT.usage);
+  if (!arg) throw new CliError("usage: hush set <KEY> | <KEY=VALUE> [-p project] [-e env]", EXIT.usage);
 
   let key: string;
   let value: string;
@@ -21,7 +21,7 @@ export async function set(opts: CommonFlags, arg: string | undefined): Promise<n
     key = arg.slice(0, eq);
     value = arg.slice(eq + 1);
     process.stderr.write(
-      `quickie: warning: passing secret values on the command line exposes them in shell history and ps; prefer 'quickie set ${key}'\n`,
+      `hush: warning: passing secret values on the command line exposes them in shell history and ps; prefer 'hush set ${key}'\n`,
     );
   } else {
     key = arg;

@@ -13,9 +13,9 @@ describe("CLI run (D4) and commands (D3)", () => {
     api = startMockApi();
     api.setSecret("demo", "dev", "HELLO", "world-secret-val");
     api.setSecret("demo", "dev", "PORT", "9000");
-    api.setSecret("demo", "dev", "KEEP_ME", "from-quickie");
+    api.setSecret("demo", "dev", "KEEP_ME", "from-hush");
     api.setSecret("demo", "prod", "HELLO", "prod-secret");
-    rootDir = mkdtempSync(join(tmpdir(), "quickie-run-test-"));
+    rootDir = mkdtempSync(join(tmpdir(), "hush-run-test-"));
   });
 
   afterAll(() => {
@@ -37,7 +37,7 @@ describe("CLI run (D4) and commands (D3)", () => {
     };
   }
 
-  test("quickie values override shell env and stderr names overridden keys only (no values)", async () => {
+  test("hush values override shell env and stderr names overridden keys only (no values)", async () => {
     const dir = freshDir();
     const r = await execCli(
       [
@@ -80,7 +80,7 @@ describe("CLI run (D4) and commands (D3)", () => {
       { cwd: dir, env: baseEnv(dir, { HELLO: "shell-hello", PORT: "3000" }) },
     );
     expect(all.exitCode).toBe(0);
-    expect(all.stdout).toBe("shell-hello|3000|from-quickie");
+    expect(all.stdout).toBe("shell-hello|3000|from-hush");
     expect(all.stderr).not.toContain("overriding");
 
     // --preserve-env=PORT,KEEP_ME preserves PORT and KEEP_ME, overrides HELLO
@@ -114,7 +114,7 @@ describe("CLI run (D4) and commands (D3)", () => {
     expect(r.stdout).toBe("absent|world-secret-val");
   });
 
-  test("required keys in .quickie.json missing -> exit 1; empty environment warns and continues", async () => {
+  test("required keys in .hush.json missing -> exit 1; empty environment warns and continues", async () => {
     const dir = freshDir();
     writeFileSync(
       join(dir, PROJECT_FILE),
@@ -170,7 +170,7 @@ describe("CLI run (D4) and commands (D3)", () => {
     expect(downProd.exitCode).toBe(5);
   });
 
-  test("SIGTERM to quickie reaches child and exit code is 143", async () => {
+  test("SIGTERM to hush reaches child and exit code is 143", async () => {
     const dir = freshDir();
     const readyFile = join(dir, "child-ready");
     const sigFile = join(dir, "child-got-term");
@@ -212,7 +212,7 @@ describe("CLI run (D4) and commands (D3)", () => {
     expect(existsSync(sigFile)).toBe(true);
   });
 
-  test("SIGINT to quickie (non-TTY) reaches child and exit code is 130", async () => {
+  test("SIGINT to hush (non-TTY) reaches child and exit code is 130", async () => {
     const dir = freshDir();
     const readyFile = join(dir, "child-int-ready");
     const sigFile = join(dir, "child-got-int");

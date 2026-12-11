@@ -15,14 +15,14 @@ export type TokenCreateOpts = {
 };
 
 /**
- * `quickie token create --name N [-p P] [-e E] [--read-only] [--expires-days D]` (PLAN D3, E).
+ * `hush token create --name N [-p P] [-e E] [--read-only] [--expires-days D]` (PLAN D3, E).
  * Prints ONLY the token to stdout; metadata goes to stderr.
  */
 export async function tokenCreate(opts: TokenCreateOpts): Promise<number> {
   const name = opts.name?.trim();
   if (!name) {
     throw new CliError(
-      "usage: quickie token create --name <name> [-p project] [-e env] [--read-only] [--expires-days N]",
+      "usage: hush token create --name <name> [-p project] [-e env] [--read-only] [--expires-days N]",
       EXIT.usage,
     );
   }
@@ -80,7 +80,7 @@ export async function tokenCreate(opts: TokenCreateOpts): Promise<number> {
   return 0;
 }
 
-/** `quickie token ls [--json]` (PLAN D3, E). */
+/** `hush token ls [--json]` (PLAN D3, E). */
 export async function tokenLs(opts: { api?: string; org?: string; json?: boolean }): Promise<number> {
   const ctx = await resolveOrgContext({ api: opts.api, org: opts.org });
   const res = await requestJson<TokensListResponse>(ctx.apiUrl, ctx.token, orgPath(ctx.org, "/tokens"));
@@ -116,9 +116,9 @@ export async function tokenLs(opts: { api?: string; org?: string; json?: boolean
   return 0;
 }
 
-/** `quickie token revoke ID` (PLAN D3, D6). */
+/** `hush token revoke ID` (PLAN D3, D6). */
 export async function tokenRevoke(opts: { api?: string; org?: string }, id: string | undefined): Promise<number> {
-  if (!id) throw new CliError("usage: quickie token revoke <ID>", EXIT.usage);
+  if (!id) throw new CliError("usage: hush token revoke <ID>", EXIT.usage);
   const ctx = await resolveOrgContext({ api: opts.api, org: opts.org });
 
   await requestNoContent(ctx.apiUrl, ctx.token, orgPath(ctx.org, `/tokens/${encodeURIComponent(id)}`), {

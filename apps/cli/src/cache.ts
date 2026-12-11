@@ -329,7 +329,7 @@ export function invalidateTokenById(cfgDir: string, tokenId: string): void {
   }
 }
 
-/** Deletes `<configDir>/cache/` and removes the keychain item (`quickie cache clear`). */
+/** Deletes `<configDir>/cache/` and removes the keychain item (`hush cache clear`). */
 export async function clearCache(
   cfgDir: string,
   opts: { env?: NodeJS.ProcessEnv; backend?: KeychainBackend } = {},
@@ -499,7 +499,7 @@ export async function fetchExportWithCache(params: FetchExportParams): Promise<E
         const age = formatDuration(now - entry.validatedAt);
         const limit = formatDuration(maxStaleMs);
         writeErr(
-          `quickie: WARNING API unreachable (${e.message}); using cached secrets for ${id.org}/${id.project}/${id.env} last verified ${age} ago (limit ${limit}). Pass --no-stale to fail instead.\n`,
+          `hush: WARNING API unreachable (${e.message}); using cached secrets for ${id.org}/${id.project}/${id.env} last verified ${age} ago (limit ${limit}). Pass --no-stale to fail instead.\n`,
         );
         return entry.secrets;
       }

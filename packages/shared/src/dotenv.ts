@@ -107,7 +107,7 @@ export function serializeDotenv(map: Record<string, string>, opts: { header?: st
     if (value.includes('"') || value.includes("\\")) {
       throw new DotenvSerializeError(
         key,
-        `cannot serialize ${key} as dotenv (value contains '"' or '\\\\'); use 'quickie run' or '--format json'`,
+        `cannot serialize ${key} as dotenv (value contains '"' or '\\\\'); use 'hush run' or '--format json'`,
       );
     }
     const escaped = value.replace(/\r/g, "\\r").replace(/\n/g, "\\n").replace(/\$/g, "\\$");

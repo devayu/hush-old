@@ -24,7 +24,7 @@ export type RunOpts = CommonFlags & {
 };
 
 /**
- * `quickie run [-p] [-e] [--org] [--preserve-env[=K1,K2]] [--command "<sh>"]
+ * `hush run [-p] [-e] [--org] [--preserve-env[=K1,K2]] [--command "<sh>"]
  *              [--no-cache] [--refresh] [--no-stale] -- cmd args...` (PLAN D4, D6).
  */
 export async function run(opts: RunOpts, argv: string[]): Promise<number> {
@@ -33,10 +33,7 @@ export async function run(opts: RunOpts, argv: string[]): Promise<number> {
   }
   const spawnArgv = opts.command !== undefined ? ["sh", "-c", opts.command] : argv;
   if (spawnArgv.length === 0) {
-    throw new CliError(
-      'usage: quickie run [-p project] [-e env] [--command "<sh>"] -- <command> [args...]',
-      EXIT.usage,
-    );
+    throw new CliError('usage: hush run [-p project] [-e env] [--command "<sh>"] -- <command> [args...]', EXIT.usage);
   }
 
   const pf = findProjectFile()?.data;
@@ -75,7 +72,7 @@ export async function run(opts: RunOpts, argv: string[]): Promise<number> {
 
   const keys = Object.keys(secrets);
   if (keys.length === 0) {
-    process.stderr.write(`quickie: warning: ${org}/${project}/${env} has no secrets\n`);
+    process.stderr.write(`hush: warning: ${org}/${project}/${env} has no secrets\n`);
   }
 
   const childEnv: NodeJS.ProcessEnv = { ...process.env };
@@ -97,7 +94,7 @@ export async function run(opts: RunOpts, argv: string[]): Promise<number> {
   }
 
   if (overridden.length > 0) {
-    process.stderr.write(`quickie: overriding ${overridden.join(", ")} from shell\n`);
+    process.stderr.write(`hush: overriding ${overridden.join(", ")} from shell\n`);
   }
 
   return await runChild(spawnArgv, childEnv);

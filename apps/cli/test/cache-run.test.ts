@@ -10,7 +10,7 @@ describe("D6 cache-run integration (PLAN M3 verify matrix)", () => {
   let rootDir = "";
 
   beforeAll(() => {
-    rootDir = mkdtempSync(join(tmpdir(), "quickie-cache-run-"));
+    rootDir = mkdtempSync(join(tmpdir(), "hush-cache-run-"));
   });
 
   afterAll(() => {

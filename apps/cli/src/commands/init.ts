@@ -7,9 +7,9 @@ import { orgPath, requestJson } from "../http";
 import { readLine } from "../prompt";
 
 /**
- * `quickie init [-p] [-e] [--org] [--force]` (PLAN D3).
+ * `hush init [-p] [-e] [--org] [--force]` (PLAN D3).
  * Without `-p`, lists projects and prompts for a number. Verifies project and
- * environment exist, then writes `.quickie.json` in cwd (refuses to overwrite
+ * environment exist, then writes `.hush.json` in cwd (refuses to overwrite
  * without `--force`).
  */
 export async function init(opts: {

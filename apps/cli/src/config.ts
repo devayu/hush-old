@@ -49,7 +49,7 @@ export type ResolvedOrgContext = {
   projectFile?: ProjectFile;
 };
 
-export const PROJECT_FILE = ".quickie.json";
+export const PROJECT_FILE = ".hush.json";
 
 export function nonEmpty(v: string | undefined): string | undefined {
   return v !== undefined && v.length > 0 ? v : undefined;
@@ -63,14 +63,14 @@ export function configDir(env = process.env): string {
   const override = nonEmpty(env.HUSH_CONFIG_DIR);
   if (override) return override;
   const base = nonEmpty(env.XDG_CONFIG_HOME) ?? join(homedir(), ".config");
-  return join(base, "quickie");
+  return join(base, "hush");
 }
 
 export function credentialsPath(env = process.env): string {
   return join(configDir(env), "credentials.json");
 }
 
-/** Walk up from `cwd` until a `.quickie.json`, a `.git` directory, or the root. */
+/** Walk up from `cwd` until a `.hush.json`, a `.git` directory, or the root. */
 export function findProjectFile(cwd = process.cwd()): { path: string; data: ProjectFile } | null {
   let dir = cwd;
   for (;;) {
@@ -127,14 +127,14 @@ export function normalizeApiUrl(url: string): string {
   }
 }
 
-/** D2: `--api` > `HUSH_API_URL` > `.quickie.json api` > the only host in credentials. */
+/** D2: `--api` > `HUSH_API_URL` > `.hush.json api` > the only host in credentials. */
 export function resolveApiUrl(flag: string | undefined, pf: ProjectFile | undefined, env = process.env): string {
   const direct = nonEmpty(flag) ?? nonEmpty(env.HUSH_API_URL) ?? nonEmpty(pf?.api);
   if (direct) return normalizeApiUrl(direct);
   const hosts = Object.keys(readCredentials(env).hosts);
   if (hosts.length === 1 && hosts[0]) return hosts[0];
   if (hosts.length > 1) throw new CliError("more than one API host is logged in; pass --api", EXIT.usage);
-  throw new CliError("no API URL: pass --api, set HUSH_API_URL, or run quickie login", EXIT.usage);
+  throw new CliError("no API URL: pass --api, set HUSH_API_URL, or run hush login", EXIT.usage);
 }
 
 /** D2: `HUSH_TOKEN` > credentials for the resolved API URL. */
@@ -145,28 +145,28 @@ export function resolveTokenInfo(apiUrl: string, env = process.env): TokenInfo {
   if (entry) {
     return { token: entry.token, tokenId: entry.tokenId, credOrgSlug: entry.orgSlug, fromEnv: false };
   }
-  throw new CliError(`not logged in to ${apiUrl}; run: quickie login --api ${apiUrl}`, EXIT.auth);
+  throw new CliError(`not logged in to ${apiUrl}; run: hush login --api ${apiUrl}`, EXIT.auth);
 }
 
 export function resolveToken(apiUrl: string, env = process.env): string {
   return resolveTokenInfo(apiUrl, env).token;
 }
 
-/** D2: `-p/--project` > `HUSH_PROJECT` > `.quickie.json project` > error exit 2. */
+/** D2: `-p/--project` > `HUSH_PROJECT` > `.hush.json project` > error exit 2. */
 export function resolveProject(flag: string | undefined, pf: ProjectFile | undefined, env = process.env): string {
   const project = nonEmpty(flag) ?? nonEmpty(env.HUSH_PROJECT) ?? nonEmpty(pf?.project);
-  if (!project) throw new CliError("no project: pass -p, set HUSH_PROJECT, or run quickie init", EXIT.usage);
+  if (!project) throw new CliError("no project: pass -p, set HUSH_PROJECT, or run hush init", EXIT.usage);
   return project;
 }
 
-/** D2: `-e/--env` > `HUSH_ENV` > `.quickie.json environment` > error exit 2. */
+/** D2: `-e/--env` > `HUSH_ENV` > `.hush.json environment` > error exit 2. */
 export function resolveEnv(flag: string | undefined, pf: ProjectFile | undefined, env = process.env): string {
   const envSlug = nonEmpty(flag) ?? nonEmpty(env.HUSH_ENV) ?? nonEmpty(pf?.environment);
-  if (!envSlug) throw new CliError("no environment: pass -e, set HUSH_ENV, or run quickie init", EXIT.usage);
+  if (!envSlug) throw new CliError("no environment: pass -e, set HUSH_ENV, or run hush init", EXIT.usage);
   return envSlug;
 }
 
-/** D2: `--org` > `HUSH_ORG` > `.quickie.json org` > the token's org (from credentials or `GET /v1/me`). */
+/** D2: `--org` > `HUSH_ORG` > `.hush.json org` > the token's org (from credentials or `GET /v1/me`). */
 export async function resolveOrg(
   flag: string | undefined,
   pf: ProjectFile | undefined,

@@ -27,7 +27,7 @@
       "name": "@hush/cli",
       "version": "0.1.0",
       "bin": {
-        "quickie": "./src/index.ts",
+        "hush": "./src/index.ts",
       },
       "dependencies": {
         "@hush/shared": "workspace:*",

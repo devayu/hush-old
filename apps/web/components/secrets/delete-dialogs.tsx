@@ -90,7 +90,7 @@ export function DeleteSecretDialog({
             Delete {secretKey} from {env}?
           </AlertDialogTitle>
           <AlertDialogDescription className="text-pretty">
-            Apps reading {env} lose this value on their next <code className="type-mono">quickie run</code>. The last
+            Apps reading {env} lose this value on their next <code className="type-mono">hush run</code>. The last
             version is kept and can be restored.
           </AlertDialogDescription>
         </AlertDialogHeader>
@@ -163,7 +163,7 @@ export function DeleteEnvDialog({
             {needsTyping ? (
               <>
                 {env} holds {plural(secretCount, "secret", "secrets")}. Apps reading {env} lose all of them on their
-                next <code className="type-mono">quickie run</code>. This can't be undone.
+                next <code className="type-mono">hush run</code>. This can't be undone.
               </>
             ) : (
               `${env} has no secrets. This can't be undone.`

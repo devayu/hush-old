@@ -8,7 +8,7 @@ import { makeTestApp, seedUser } from "./helpers";
 
 const CLI = join(import.meta.dir, "../../cli/src/index.ts");
 
-describe("e2e: quickie run injects secrets", () => {
+describe("e2e: hush run injects secrets", () => {
   const t = makeTestApp();
   let server: ReturnType<typeof Bun.serve>;
   let token = "";
@@ -36,7 +36,7 @@ describe("e2e: quickie run injects secrets", () => {
       projectId: p.projectId,
       environmentId: p.environments.prod as string,
     }).token;
-    configDir = mkdtempSync(join(tmpdir(), "quickie-e2e-"));
+    configDir = mkdtempSync(join(tmpdir(), "hush-e2e-"));
   });
 
   afterAll(() => {

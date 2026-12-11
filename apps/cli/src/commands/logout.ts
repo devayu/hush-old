@@ -12,7 +12,7 @@ import { CliError, EXIT } from "../errors";
 import { ensureOk, getMe, HttpFailure, orgPath, request, toCliError } from "../http";
 
 /**
- * `quickie logout [--keep-token]` (PLAN D3, D6).
+ * `hush logout [--keep-token]` (PLAN D3, D6).
  * Self-revokes the current token on the server (unless `--keep-token`),
  * deletes its cache directory, then removes the host entry from credentials.
  */
@@ -44,7 +44,7 @@ export async function logout(opts: { api?: string; org?: string; keepToken?: boo
       );
     } catch (e) {
       if (e instanceof HttpFailure && e.status === 401) {
-        process.stderr.write("quickie: token is already revoked or invalid; clearing local credentials and cache\n");
+        process.stderr.write("hush: token is already revoked or invalid; clearing local credentials and cache\n");
       } else {
         throw toCliError(e);
       }

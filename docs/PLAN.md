@@ -247,17 +247,17 @@ No redirect loops: `/login` never redirects based on cookie presence; it always 
 ## D. CLI (`apps/cli`)
 
 ### D1. Files
-- `.quickie.json` (committed; no secrets), found by walking up from cwd until a `.git` directory or the filesystem root:
+- `.hush.json` (committed; no secrets), found by walking up from cwd until a `.git` directory or the filesystem root:
   `{ "api": "https://api.example.com", "org": "personal-ab12", "project": "my-app", "environment": "dev", "required": ["DATABASE_URL"] }` - `required` is optional.
 - Credentials: `${HUSH_CONFIG_DIR ?? (XDG_CONFIG_HOME ?? ~/.config) + "/quickie"}/credentials.json`, file mode 0600, directory 0700, refused if the file is group- or world-readable:
   `{ "version": 1, "hosts": { "<apiUrl>": { "token": "qkt_...", "tokenId": "...", "orgSlug": "..." } } }`.
 
 ### D2. Resolution precedence (first match wins)
-- API URL: `--api` > `HUSH_API_URL` > `.quickie.json api` > the only host in credentials (more than one host = error).
+- API URL: `--api` > `HUSH_API_URL` > `.hush.json api` > the only host in credentials (more than one host = error).
 - Token: `HUSH_TOKEN` > credentials for the resolved API URL. No `--token` flag: argv is visible in `ps` and shell history.
-- Org: `--org` > `HUSH_ORG` > `.quickie.json org` > the token's org (from `GET /v1/me`).
-- Project: `-p/--project` > `HUSH_PROJECT` > `.quickie.json project` > error exit 2.
-- Environment: `-e/--env` > `HUSH_ENV` > `.quickie.json environment` > error exit 2. `-e` always means environment; file output is `-o/--out`.
+- Org: `--org` > `HUSH_ORG` > `.hush.json org` > the token's org (from `GET /v1/me`).
+- Project: `-p/--project` > `HUSH_PROJECT` > `.hush.json project` > error exit 2.
+- Environment: `-e/--env` > `HUSH_ENV` > `.hush.json environment` > error exit 2. `-e` always means environment; file output is `-o/--out`.
 
 ### D3. Commands
 | command | behaviour |
@@ -265,7 +265,7 @@ No redirect loops: `/login` never redirects based on cookie presence; it always 
 | `login [--api URL]` | Reads the token from stdin if not a TTY, else hidden prompt (hint: create one on the dashboard Tokens page). Validates with `GET /v1/me`, stores host entry. |
 | `logout [--keep-token]` | Revokes the current token server-side (self-revoke), deletes its cache directory (D6), then deletes the host entry. |
 | `whoami [--json]` | Email, org, token name/scope/restriction, API URL, resolved project/env. |
-| `init [-p] [-e] [--org] [--force]` | Without `-p`, lists projects and prompts for a number. Writes `.quickie.json` in cwd; refuses to overwrite without `--force`. Verifies project and env exist. |
+| `init [-p] [-e] [--org] [--force]` | Without `-p`, lists projects and prompts for a number. Writes `.hush.json` in cwd; refuses to overwrite without `--force`. Verifies project and env exist. |
 | `run [-p] [-e] [--preserve-env[=K1,K2]] [--command "<sh>"] [--no-cache] [--refresh] [--no-stale] -- cmd args...` | See D4 and D6. `--no-cache`: no cache read or write. `--refresh`: ignore TTL, must reach the API. `--no-stale`: never use the cache when the API is unreachable. |
 | `pull [-p] [-e] [--format dotenv|shell|json] [-o FILE] [--add-gitignore] [--force]` | See D5. Never uses the cache. |
 | `ls [-p] [-e] [--reveal] [--json]` | Default: key, version, updated time (no values, uses `GET E/secrets`). `--reveal`: `KEY=value` lines from export. |
@@ -283,7 +283,7 @@ Exit codes: 0 ok; 1 general error; 2 usage or config error; 3 auth error (401/40
 ### D4. `run`
 - Gets the flat map through the D6 cache algorithm: a fresh cache entry means zero HTTP requests; otherwise one conditional `GET E/export`. API unreachable: non-prod with no usable entry = exit 4; prod = exit 5 always.
 - Child env = `process.env` minus `HUSH_TOKEN`, then secrets applied over it (quickie wins). Overridden keys are listed on stderr by name only: `quickie: overriding DATABASE_URL, PORT from shell`. `--preserve-env` keeps all existing vars; `--preserve-env=PORT,FOO` keeps only those.
-- If `.quickie.json required` lists keys missing from the export: print names, exit 1. Empty environment: warning, continue.
+- If `.hush.json required` lists keys missing from the export: print names, exit 1. Empty environment: warning, continue.
 - Spawn: `spawn(argv[0], argv.slice(1), { stdio: "inherit", env, cwd: process.cwd() })`, no shell. `--command "<string>"` runs `sh -c <string>` instead. Missing `--` and no `--command` = exit 2.
 - Signals: SIGINT and SIGQUIT are ignored by the parent (the terminal already delivers them to the child's process group); SIGTERM, SIGHUP, SIGUSR1, SIGUSR2 are forwarded with `child.kill(sig)`. The parent waits for the child to exit.
 - Exit code: child's exit code, or `128 + os.constants.signals[signal]` if it was killed by a signal. ENOENT on spawn = 127.
@@ -539,7 +539,7 @@ M7 - Go live (operator-run, needs the VPS, DNS and Vercel account)
 | `apps/api/test/projects-stats.test.ts` | fixture dev={A,B,C}, staging={A,B,D}, prod={A}: project `secretCount` 4, `envCount` 3, env `missingCount` 1/1/3 (staging has the same count as dev but is still missing C), project `missingCount` 5; matrix cells carry `version` and `updatedAt`, `missingIn` and `missingByEnv` match; `E/secrets.missing` for staging = `["C"]`; each of create, update, delete, batch, restore, copy bumps `secrets_updated_at` and re-sorts the list, rename does not; `updatedBy` = `{type,id,name}` and still renders after the token is revoked and the user disabled; no response from list, matrix or projects contains any fixture value | M2 |
 | `packages/shared/test/names.test.ts` | key regex accepts/rejects table; `HUSH_` prefix rejected; slug regex | M2 |
 | `packages/shared/test/dotenv.test.ts` | parse/serialize round trip; `@next/env` `loadEnvConfig` contract for `$`, newline, `#`, `'`, `=`, spaces, unicode; values with `"` or `\` refused | M3 |
-| `apps/cli/test/precedence.test.ts` | flag > env var > `.quickie.json` > token org for api, org, project, env; missing project -> exit 2 | M3 |
+| `apps/cli/test/precedence.test.ts` | flag > env var > `.hush.json` > token org for api, org, project, env; missing project -> exit 2 | M3 |
 | `apps/cli/test/run.test.ts` | quickie value overrides shell value and stderr lists the key name only; `--preserve-env` and `--preserve-env=K`; `HUSH_TOKEN` absent in child; `required` missing -> exit 1; child `exit 42` -> 42; SIGTERM to quickie reaches child and exit is 143; unknown command -> 127; API down with `--no-cache` -> 4 | M3 |
 | `apps/cli/test/cache.test.ts` | seal/open round trip; file moved to another entry or token directory -> AEAD failure, treated as miss and deleted; truncated, bad-magic, garbage and `v: 2` files -> deleted, miss, no throw; looser file mode -> deleted; lock held -> write skipped, stale lock (> 30 s) removed; keychain failure -> cache disabled, no file written, notice printed, `.nokeychain` back-off honoured | M3 |
 | `apps/cli/test/cache-run.test.ts` | second `run` within TTL makes zero export requests (server counter); TTL expiry sends `If-None-Match` and a 304 refreshes `validatedAt`; offline inside `maxStale` prints the warning and injects secrets; offline beyond `maxStale`, or with `--no-stale` or `--refresh` -> exit 4; server stopped with a fresh, valid cache entry: `-e prod` -> exit 5 and no child process, `-e dev` -> exit 0 with secrets injected; `-e prod --no-stale` -> exit 5, not 2; prod within TTL still makes one request (counter); 401 deletes the token's cache directory and exits 3; 404 deletes the entry; `--no-cache` sends no `If-None-Match` and leaves the cache directory untouched; `set`/`rm`/`import` and `logout` invalidate | M3 |

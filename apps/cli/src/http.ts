@@ -24,14 +24,14 @@ export type RequestOpts = {
 };
 
 /**
- * `fetch` with a 10 s timeout, `User-Agent: quickie-cli/<v>` and one retry on
+ * `fetch` with a 10 s timeout, `User-Agent: hush-cli/<v>` and one retry on
  * network error for GET. Network failures surface as `api_unreachable`.
  */
 export async function request(apiUrl: string, token: string, path: string, opts: RequestOpts = {}): Promise<Response> {
   const method = opts.method ?? "GET";
   const headers: Record<string, string> = {
     authorization: `Bearer ${token}`,
-    "user-agent": `quickie-cli/${VERSION}`,
+    "user-agent": `hush-cli/${VERSION}`,
     accept: "application/json",
     ...opts.headers,
   };

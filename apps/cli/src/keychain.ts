@@ -14,10 +14,10 @@ import { dirname, join } from "node:path";
 
 declare const HUSH_RELEASE: boolean | undefined;
 
-export const KEYCHAIN_SERVICE = "quickie-cache";
+export const KEYCHAIN_SERVICE = "hush-cache";
 export const KEYCHAIN_TIMEOUT_MS = 2_000;
 export const NO_KEYCHAIN_BACKOFF_MS = 3_600_000; // 1 hour
-export const NO_KEYCHAIN_NOTICE = "quickie: no OS keychain available; cache and offline use disabled\n";
+export const NO_KEYCHAIN_NOTICE = "hush: no OS keychain available; cache and offline use disabled\n";
 
 export class KeychainUnavailableError extends Error {
   constructor(message: string) {
@@ -138,7 +138,7 @@ function linuxBackend(env: NodeJS.ProcessEnv): KeychainBackend {
     async set(account, value) {
       ensureDbus();
       const res = await execTool(
-        ["secret-tool", "store", "--label", "quickie cache key", "service", KEYCHAIN_SERVICE, "account", account],
+        ["secret-tool", "store", "--label", "hush cache key", "service", KEYCHAIN_SERVICE, "account", account],
         { stdin: value, env },
       );
       if (res.timedOut) throw new KeychainUnavailableError("secret-tool store timed out");

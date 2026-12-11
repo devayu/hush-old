@@ -21,7 +21,7 @@ import { CliError, EXIT } from "../src/errors";
 const CLI = join(import.meta.dir, "../src/index.ts");
 
 const temps: string[] = [];
-function makeTemp(prefix = "quickie-prec-"): string {
+function makeTemp(prefix = "hush-prec-"): string {
   const d = mkdtempSync(join(tmpdir(), prefix));
   temps.push(d);
   return d;
@@ -43,7 +43,7 @@ const stubMe = (orgSlug: string): (() => Promise<MeResponse>) => {
 };
 
 describe("D2 resolution precedence", () => {
-  test("API URL: --api > HUSH_API_URL > .quickie.json > only host in credentials", () => {
+  test("API URL: --api > HUSH_API_URL > .hush.json > only host in credentials", () => {
     const cfgDir = makeTemp();
     const env = { HUSH_CONFIG_DIR: cfgDir } as NodeJS.ProcessEnv;
     writeCredentials(
@@ -115,7 +115,7 @@ describe("D2 resolution precedence", () => {
     }
   });
 
-  test("Org: --org > HUSH_ORG > .quickie.json > token org (credentials or /v1/me)", async () => {
+  test("Org: --org > HUSH_ORG > .hush.json > token org (credentials or /v1/me)", async () => {
     const pf = { org: "pf-org" };
     const envTok = { token: "qkt_env", fromEnv: true };
     const credTok = { token: "qkt_cred", tokenId: "t1", credOrgSlug: "cred-org", fromEnv: false };
@@ -163,7 +163,7 @@ describe("D2 resolution precedence", () => {
     ).toBe("me-org");
   });
 
-  test("Project and Env: flag > env var > .quickie.json > exit 2", () => {
+  test("Project and Env: flag > env var > .hush.json > exit 2", () => {
     const pf = { project: "pf-proj", environment: "pf-env" };
 
     expect(resolveProject("flag-p", pf, { HUSH_PROJECT: "env-p" })).toBe("flag-p");
@@ -189,7 +189,7 @@ describe("D2 resolution precedence", () => {
     }
   });
 
-  test("findProjectFile walks up to .quickie.json and stops at .git boundary", () => {
+  test("findProjectFile walks up to .hush.json and stops at .git boundary", () => {
     const root = makeTemp();
     writeFileSync(join(root, PROJECT_FILE), JSON.stringify({ project: "outer" }));
     const repo = join(root, "repo");
@@ -197,10 +197,10 @@ describe("D2 resolution precedence", () => {
     mkdirSync(join(repo, ".git"), { recursive: true });
     mkdirSync(sub, { recursive: true });
 
-    // Stopped at repo/.git, so outer .quickie.json is not picked up
+    // Stopped at repo/.git, so outer .hush.json is not picked up
     expect(findProjectFile(sub)).toBeNull();
 
-    // Once repo/.quickie.json exists, nested dirs find it
+    // Once repo/.hush.json exists, nested dirs find it
     writeFileSync(join(repo, PROJECT_FILE), JSON.stringify({ project: "inner", environment: "dev" }));
     const found = findProjectFile(sub);
     expect(found?.data.project).toBe("inner");

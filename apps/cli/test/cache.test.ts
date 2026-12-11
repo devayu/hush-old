@@ -58,7 +58,7 @@ describe("D6 encrypted cache unit tests", () => {
   let rootDir = "";
 
   beforeAll(() => {
-    rootDir = mkdtempSync(join(tmpdir(), "quickie-cache-unit-"));
+    rootDir = mkdtempSync(join(tmpdir(), "hush-cache-unit-"));
   });
 
   afterAll(() => {

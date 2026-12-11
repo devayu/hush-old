@@ -200,7 +200,7 @@ Entry `apps/cli/src/index.ts` (`node:util` `parseArgs`, `strict: true`). Every t
 | `login` | `--api` | Token from a hidden prompt, or all of stdin when not a TTY. Validated with `GET /v1/me`. |
 | `logout` | `--keep-token` | Self-revokes the token on the server unless `--keep-token`, deletes its cache dir and host entry. |
 | `whoami` | `--json` | |
-| `init` | `--force` | Writes `.quickie.json` in cwd (`api`, `org`, `project`, `environment`). Interactive picker without `-p`; env defaults to `dev`. |
+| `init` | `--force` | Writes `.hush.json` in cwd (`api`, `org`, `project`, `environment`). Interactive picker without `-p`; env defaults to `dev`. |
 | `run` | `--preserve-env[=K1,K2]`, `--command`, `--no-cache`, `--refresh`, `--no-stale` | Section 7.2. |
 | `pull` | `--format dotenv\|shell\|json`, `-o/--out`, `--add-gitignore`, `--force` | Never uses the cache. |
 | `ls` | `--reveal`, `--json` | `--reveal` reads export (audited `secrets.export`). |
@@ -217,17 +217,17 @@ Entry `apps/cli/src/index.ts` (`node:util` `parseArgs`, `strict: true`). Every t
 
 | value | order (first wins) |
 |---|---|
-| API URL | `--api` > `HUSH_API_URL` > `.quickie.json api` > the only host in credentials (two or more = exit 2) |
+| API URL | `--api` > `HUSH_API_URL` > `.hush.json api` > the only host in credentials (two or more = exit 2) |
 | token | `HUSH_TOKEN` > credentials entry for the resolved API URL. There is no `--token` flag. |
-| org | `--org` > `HUSH_ORG` > `.quickie.json org` > credentials `orgSlug` > first org from `GET /v1/me` |
-| project | `-p/--project` > `HUSH_PROJECT` > `.quickie.json project` > exit 2 |
-| env | `-e/--env` > `HUSH_ENV` > `.quickie.json environment` > exit 2 |
+| org | `--org` > `HUSH_ORG` > `.hush.json org` > credentials `orgSlug` > first org from `GET /v1/me` |
+| project | `-p/--project` > `HUSH_PROJECT` > `.hush.json project` > exit 2 |
+| env | `-e/--env` > `HUSH_ENV` > `.hush.json environment` > exit 2 |
 
-`.quickie.json` is found by walking up from cwd, stopping at a directory that contains `.git`. Credentials: `${HUSH_CONFIG_DIR:-${XDG_CONFIG_HOME:-~/.config}/quickie}/credentials.json`, mode 0600 in a 0700 dir, refused (exit 2) if group- or world-readable. One entry per API URL: `{token, tokenId, orgSlug}`.
+`.hush.json` is found by walking up from cwd, stopping at a directory that contains `.git`. Credentials: `${HUSH_CONFIG_DIR:-${XDG_CONFIG_HOME:-~/.config}/quickie}/credentials.json`, mode 0600 in a 0700 dir, refused (exit 2) if group- or world-readable. One entry per API URL: `{token, tokenId, orgSlug}`.
 
 ### 7.2 `run` and the cache
 
-Child env = `process.env` minus `HUSH_TOKEN`, then secrets applied on top. quickie wins; overridden names (never values) go to stderr. `--preserve-env` keeps every existing var; `--preserve-env=A,B` keeps only those. Keys in `.quickie.json required` that are missing: exit 1. No shell unless `--command`. SIGTERM, SIGHUP, SIGUSR1, SIGUSR2 are forwarded; SIGINT and SIGQUIT are left to the terminal on a TTY and forwarded otherwise. Exit = child's code, `128 + signal`, or 127 if not found.
+Child env = `process.env` minus `HUSH_TOKEN`, then secrets applied on top. quickie wins; overridden names (never values) go to stderr. `--preserve-env` keeps every existing var; `--preserve-env=A,B` keeps only those. Keys in `.hush.json required` that are missing: exit 1. No shell unless `--command`. SIGTERM, SIGHUP, SIGUSR1, SIGUSR2 are forwarded; SIGINT and SIGQUIT are left to the terminal on a TTY and forwarded otherwise. Exit = child's code, `128 + signal`, or 127 if not found.
 
 Cache (`cache.ts`, `keychain.ts`), used only by `run`:
 - Entry per (apiUrl, token, org, project, env) at `<configDir>/cache/<tokenFp>/<entryId>.qkc`. `tokenFp = sha256("quickie-cache|"+token)[:32]`. Dirs 0700, files 0600, tmp-file + rename, `.lock` with 30 s staleness.

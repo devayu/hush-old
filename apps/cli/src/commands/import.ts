@@ -14,7 +14,7 @@ import { envPath, requestJson } from "../http";
 import { readAllStdin } from "../prompt";
 
 /**
- * `quickie import FILE [--overwrite] [-p] [-e]` (PLAN D3, D6).
+ * `hush import FILE [--overwrite] [-p] [-e]` (PLAN D3, D6).
  * Parses with shared `parseDotenv`; without `--overwrite`, existing keys are skipped.
  * Invalidates cache on success. Prints created/updated/skipped counts.
  */
@@ -22,7 +22,7 @@ export async function importSecrets(
   opts: CommonFlags & { overwrite?: boolean },
   file: string | undefined,
 ): Promise<number> {
-  if (!file) throw new CliError("usage: quickie import <FILE> [--overwrite] [-p project] [-e env]", EXIT.usage);
+  if (!file) throw new CliError("usage: hush import <FILE> [--overwrite] [-p project] [-e env]", EXIT.usage);
 
   let text: string;
   if (file === "-") {

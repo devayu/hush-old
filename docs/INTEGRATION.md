@@ -46,10 +46,10 @@ quickie login --api https://api.example.com          # paste the qkt_ token at t
 
 ```sh
 cd ~/code/my-app
-quickie init -p my-app -e dev                        # writes .quickie.json: api, org, project, environment
+quickie init -p my-app -e dev                        # writes .hush.json: api, org, project, environment
 ```
 
-Optional: add `"required": ["DATABASE_URL"]` to `.quickie.json`. `quickie run` then exits 1 and names any listed key that is missing.
+Optional: add `"required": ["DATABASE_URL"]` to `.hush.json`. `quickie run` then exits 1 and names any listed key that is missing.
 
 Then pick a consumption shape below.
 
@@ -95,7 +95,7 @@ Acceptable: a tool that only reads a file, a short-lived container build, or an 
 
 ## Shape C: CI/CD
 
-In CI, configure quickie with env vars only. Nothing needs `login` or `.quickie.json`:
+In CI, configure quickie with env vars only. Nothing needs `login` or `.hush.json`:
 
 | var | value |
 |---|---|
@@ -190,7 +190,7 @@ quickie run -- docker compose up                     # list keys under environme
 
 `-e NAME` with no value, and Compose `environment: [NAME]`, copy the value from the calling environment. That environment is the one `quickie run` built, so no file is involved. Avoid `docker run --env-file` with `pull` output: Docker reads env-file values literally, so the quotes in `KEY="value"` become part of the value, and multi-line values break. Never `COPY` a pulled file into an image.
 
-Monorepos: one quickie project per deployable. Put a `.quickie.json` in each app directory; the lookup walks up from the current directory and stops at the directory containing `.git`. Run quickie per app (`cd apps/api && quickie run -- bun run dev`), not once around a task runner that starts every app with one project's values.
+Monorepos: one quickie project per deployable. Put a `.hush.json` in each app directory; the lookup walks up from the current directory and stops at the directory containing `.git`. Run quickie per app (`cd apps/api && quickie run -- bun run dev`), not once around a task runner that starts every app with one project's values.
 
 Two apps, one shared key: copy it into each project. Use the dashboard's copy-from-project, or:
 
@@ -203,7 +203,7 @@ The `get` is audited as a reveal. When you rotate the key, update every copy.
 ## Several hosts or accounts
 
 - Credentials keep one token per API URL. `quickie login --api <url>` for each host.
-- With two or more hosts logged in, every command needs `--api`, `HUSH_API_URL`, or the `api` field in `.quickie.json` (`init` writes it). Otherwise it exits 2 with `more than one API host is logged in`.
+- With two or more hosts logged in, every command needs `--api`, `HUSH_API_URL`, or the `api` field in `.hush.json` (`init` writes it). Otherwise it exits 2 with `more than one API host is logged in`.
 - Local API against a hosted one: `quickie run --api http://localhost:8787 -p my-app -e dev -- bun run dev`.
 - Two accounts on the same host: give each its own config dir. That separates credentials, cache files and the keychain item.
 
@@ -226,18 +226,18 @@ HUSH_CONFIG_DIR=~/.config/quickie-work quickie run -- bun run dev
 | `API unreachable (The API cannot decrypt secrets...)` | The API is in locked mode (`kek_unavailable`): the server's master key does not match the DB. Operator problem; `/healthz` shows `kek:false`. Non-prod runs may continue from cache with a warning. |
 | `refusing to run ... without a live check (prod never uses cached secrets)`, exit 5 | API unreachable or 5xx on a prod env. By design; fix the API. |
 | `API unreachable (...)`, exit 4 | Non-prod, API down, and no cache entry from the last 72 h (or `--no-stale`, `--refresh`, `--no-cache`). |
-| `not found: check the org, project and environment`, exit 1 | Wrong slug, deleted project, wrong org (`--org`, `HUSH_ORG`, `.quickie.json`), or a token restricted to a different project or env. Restriction mismatches return 404, not 403. Check `quickie whoami`. |
+| `not found: check the org, project and environment`, exit 1 | Wrong slug, deleted project, wrong org (`--org`, `HUSH_ORG`, `.hush.json`), or a token restricted to a different project or env. Restriction mismatches return 404, not 403. Check `quickie whoami`. |
 | 412 `precondition_failed` | `quickie set` never sends `If-Match` (last write wins), so it never hits this. The dashboard's create-only add sends `If-Match: "0"` and gets 412 when the key already exists; edit it instead. A batch with `createOnly` gets 409. |
 | `is not gitignored` on `pull`, exit 1 | Add the path to `.gitignore` or pass `--add-gitignore`. |
 | `cannot serialize KEY as dotenv` | The value contains `"` or `\`. Use `quickie run` or `--format json`. |
 | `credentials.json is readable by other users`, exit 2 | `chmod 600` the file named in the message. |
-| `required keys missing from ...`, exit 1 | A key in `.quickie.json` `required` is not set in that env. |
+| `required keys missing from ...`, exit 1 | A key in `.hush.json` `required` is not set in that env. |
 
 Exit codes: 0 ok, 1 general, 2 usage/config, 3 auth, 4 API unreachable (non-prod), 5 API unreachable (prod), 127 command not found, otherwise the child's code. Details in [ARCHITECTURE.md](ARCHITECTURE.md#73-exit-codes).
 
 ## Security notes
 
-- `.quickie.json` holds no secrets: `api`, `org`, `project`, `environment`, optional `required`. `init` suggests committing it, which suits a solo repo with one hosted API. If the API URL or org differs between machines (local API, a second account), do not commit it. Gitignore it and use `--api`/`HUSH_*` vars instead.
+- `.hush.json` holds no secrets: `api`, `org`, `project`, `environment`, optional `required`. `init` suggests committing it, which suits a solo repo with one hosted API. If the API URL or org differs between machines (local API, a second account), do not commit it. Gitignore it and use `--api`/`HUSH_*` vars instead.
 - Never commit, sync or bake in a pulled file. Prefer `run`.
 - Never log the environment of a process started by `quickie run`.
 - A leaked value: rotate it at the provider first, then `quickie set KEY`. Other machines pick up the change at their next revalidation, within 60 s. `quickie run --refresh` forces it now.

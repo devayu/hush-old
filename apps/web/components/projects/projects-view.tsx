@@ -185,7 +185,7 @@ export function ProjectsView({ org, projects }: { org: Org; projects: ProjectLis
           }
           caption={
             <>
-              Then run <code className="type-mono-sm text-foreground-2">quickie init</code> in the repo.
+              Then run <code className="type-mono-sm text-foreground-2">hush init</code> in the repo.
             </>
           }
         />

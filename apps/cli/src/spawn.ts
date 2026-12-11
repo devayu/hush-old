@@ -37,10 +37,10 @@ export function runChild(argv: string[], env: NodeJS.ProcessEnv): Promise<number
     child.on("error", (err: NodeJS.ErrnoException) => {
       cleanup();
       if (err.code === "ENOENT") {
-        process.stderr.write(`quickie: command not found: ${cmd}\n`);
+        process.stderr.write(`hush: command not found: ${cmd}\n`);
         resolve(127);
       } else {
-        process.stderr.write(`quickie: could not start ${cmd}: ${err.message}\n`);
+        process.stderr.write(`hush: could not start ${cmd}: ${err.message}\n`);
         resolve(1);
       }
     });

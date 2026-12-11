@@ -79,7 +79,7 @@ describe("CLI token create|ls|revoke and logout against real in-process API (M4)
 
     server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: t.app.fetch });
     apiUrl = `http://127.0.0.1:${server.port}`;
-    rootDir = mkdtempSync(join(tmpdir(), "quickie-cli-token-test-"));
+    rootDir = mkdtempSync(join(tmpdir(), "hush-cli-token-test-"));
   });
 
   afterAll(() => {

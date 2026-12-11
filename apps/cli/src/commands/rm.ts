@@ -6,11 +6,11 @@ import { envPath, requestNoContent } from "../http";
 import { readLine } from "../prompt";
 
 /**
- * `quickie rm KEY [-y] [-p] [-e]` (PLAN D3, D6).
+ * `hush rm KEY [-y] [-p] [-e]` (PLAN D3, D6).
  * Confirms in a TTY unless `-y`. Invalidates cache on success.
  */
 export async function rm(opts: CommonFlags & { yes?: boolean }, key: string | undefined): Promise<number> {
-  if (!key) throw new CliError("usage: quickie rm <KEY> [-y] [-p project] [-e env]", EXIT.usage);
+  if (!key) throw new CliError("usage: hush rm <KEY> [-y] [-p project] [-e env]", EXIT.usage);
   if (!isValidSecretKey(key)) throw new CliError(`invalid secret key: ${key}`, EXIT.usage);
 
   const target = await resolveTarget(opts);

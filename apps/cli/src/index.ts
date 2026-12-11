@@ -16,24 +16,24 @@ import { whoami } from "./commands/whoami";
 import { CliError, EXIT } from "./errors";
 import { VERSION } from "./http";
 
-const HELP = `quickie ${VERSION} - developer secrets
+const HELP = `hush ${VERSION} - developer secrets
 
 usage:
-  quickie login [--api URL]                                      store an API token
-  quickie logout [--keep-token]                                  revoke current token, clear its cache and host entry
-  quickie whoami [--json]                                        show current user, org, token and resolved target
-  quickie init [-p P] [-e E] [--org O] [--force]                 write .quickie.json (interactive picker without -p)
-  quickie run [options] -- <cmd> [args...]                       run <cmd> with secrets injected
-  quickie pull [-p P] [-e E] [--format dotenv|shell|json] [-o F] export secrets to file or pipe (never cached)
-  quickie ls [-p P] [-e E] [--reveal] [--json]                   list secrets
-  quickie get <KEY> [-p P] [-e E]                                print one secret value
-  quickie set <KEY> | <KEY=VALUE> [-p P] [-e E]                  create or update a secret
-  quickie rm <KEY> [-y] [-p P] [-e E]                            delete a secret
-  quickie import <FILE> [--overwrite] [-p P] [-e E]              import secrets from a .env file
-  quickie token create --name N [-p P] [-e E] [--read-only] [--expires-days D]
-  quickie token ls [--json]                                      list org tokens
-  quickie token revoke <ID>                                      revoke token and drop its local cache
-  quickie cache clear                                            delete local cache and keychain item
+  hush login [--api URL]                                      store an API token
+  hush logout [--keep-token]                                  revoke current token, clear its cache and host entry
+  hush whoami [--json]                                        show current user, org, token and resolved target
+  hush init [-p P] [-e E] [--org O] [--force]                 write .hush.json (interactive picker without -p)
+  hush run [options] -- <cmd> [args...]                       run <cmd> with secrets injected
+  hush pull [-p P] [-e E] [--format dotenv|shell|json] [-o F] export secrets to file or pipe (never cached)
+  hush ls [-p P] [-e E] [--reveal] [--json]                   list secrets
+  hush get <KEY> [-p P] [-e E]                                print one secret value
+  hush set <KEY> | <KEY=VALUE> [-p P] [-e E]                  create or update a secret
+  hush rm <KEY> [-y] [-p P] [-e E]                            delete a secret
+  hush import <FILE> [--overwrite] [-p P] [-e E]              import secrets from a .env file
+  hush token create --name N [-p P] [-e E] [--read-only] [--expires-days D]
+  hush token ls [--json]                                      list org tokens
+  hush token revoke <ID>                                      revoke token and drop its local cache
+  hush cache clear                                            delete local cache and keychain item
 
 run options:
   --preserve-env[=K1,K2]  keep existing shell env vars (all, or listed keys)
@@ -150,7 +150,7 @@ async function main(argv: string[]): Promise<number> {
         process.stdout.write(HELP);
         return 0;
       }
-      if (positionals.length > 1) throw new CliError("usage: quickie login [--api URL]", EXIT.usage);
+      if (positionals.length > 1) throw new CliError("usage: hush login [--api URL]", EXIT.usage);
       return await login({ api: values.api });
     }
 
@@ -163,7 +163,7 @@ async function main(argv: string[]): Promise<number> {
         process.stdout.write(HELP);
         return 0;
       }
-      if (positionals.length > 1) throw new CliError("usage: quickie logout [--keep-token]", EXIT.usage);
+      if (positionals.length > 1) throw new CliError("usage: hush logout [--keep-token]", EXIT.usage);
       return await logout({ api: values.api, org: values.org, keepToken: values["keep-token"] });
     }
 
@@ -176,7 +176,7 @@ async function main(argv: string[]): Promise<number> {
         process.stdout.write(HELP);
         return 0;
       }
-      if (positionals.length > 1) throw new CliError("usage: quickie whoami [--json]", EXIT.usage);
+      if (positionals.length > 1) throw new CliError("usage: hush whoami [--json]", EXIT.usage);
       return await whoami({
         api: values.api,
         org: values.org,
@@ -196,7 +196,7 @@ async function main(argv: string[]): Promise<number> {
         return 0;
       }
       if (positionals.length > 1) {
-        throw new CliError("usage: quickie init [-p project] [-e env] [--org org] [--force]", EXIT.usage);
+        throw new CliError("usage: hush init [-p project] [-e env] [--org org] [--force]", EXIT.usage);
       }
       return await init({
         api: values.api,
@@ -222,13 +222,13 @@ async function main(argv: string[]): Promise<number> {
       }
       if (positionals.length > 1) {
         throw new CliError(
-          'usage: quickie run [-p project] [-e env] [--command "<sh>"] -- <command> [args...]',
+          'usage: hush run [-p project] [-e env] [--command "<sh>"] -- <command> [args...]',
           EXIT.usage,
         );
       }
       if (dash === -1 && values.command === undefined) {
         throw new CliError(
-          'usage: quickie run [-p project] [-e env] [--command "<sh>"] -- <command> [args...]',
+          'usage: hush run [-p project] [-e env] [--command "<sh>"] -- <command> [args...]',
           EXIT.usage,
         );
       }
@@ -262,7 +262,7 @@ async function main(argv: string[]): Promise<number> {
       }
       if (positionals.length > 1) {
         throw new CliError(
-          "usage: quickie pull [-p project] [-e env] [--format dotenv|shell|json] [-o FILE] [--add-gitignore] [--force]",
+          "usage: hush pull [-p project] [-e env] [--format dotenv|shell|json] [-o FILE] [--add-gitignore] [--force]",
           EXIT.usage,
         );
       }
@@ -289,7 +289,7 @@ async function main(argv: string[]): Promise<number> {
         return 0;
       }
       if (positionals.length > 1)
-        throw new CliError("usage: quickie ls [-p project] [-e env] [--reveal] [--json]", EXIT.usage);
+        throw new CliError("usage: hush ls [-p project] [-e env] [--reveal] [--json]", EXIT.usage);
       return await ls({
         api: values.api,
         org: values.org,
@@ -306,7 +306,7 @@ async function main(argv: string[]): Promise<number> {
         process.stdout.write(HELP);
         return 0;
       }
-      if (positionals.length !== 2) throw new CliError("usage: quickie get <KEY> [-p project] [-e env]", EXIT.usage);
+      if (positionals.length !== 2) throw new CliError("usage: hush get <KEY> [-p project] [-e env]", EXIT.usage);
       return await get({ api: values.api, org: values.org, project: values.project, env: values.env }, positionals[1]);
     }
 
@@ -317,7 +317,7 @@ async function main(argv: string[]): Promise<number> {
         return 0;
       }
       if (positionals.length !== 2) {
-        throw new CliError("usage: quickie set <KEY> | <KEY=VALUE> [-p project] [-e env]", EXIT.usage);
+        throw new CliError("usage: hush set <KEY> | <KEY=VALUE> [-p project] [-e env]", EXIT.usage);
       }
       return await set({ api: values.api, org: values.org, project: values.project, env: values.env }, positionals[1]);
     }
@@ -332,7 +332,7 @@ async function main(argv: string[]): Promise<number> {
         return 0;
       }
       if (positionals.length !== 2) {
-        throw new CliError("usage: quickie rm <KEY> [-y] [-p project] [-e env]", EXIT.usage);
+        throw new CliError("usage: hush rm <KEY> [-y] [-p project] [-e env]", EXIT.usage);
       }
       return await rm(
         { api: values.api, org: values.org, project: values.project, env: values.env, yes: values.yes },
@@ -350,7 +350,7 @@ async function main(argv: string[]): Promise<number> {
         return 0;
       }
       if (positionals.length !== 2) {
-        throw new CliError("usage: quickie import <FILE> [--overwrite] [-p project] [-e env]", EXIT.usage);
+        throw new CliError("usage: hush import <FILE> [--overwrite] [-p project] [-e env]", EXIT.usage);
       }
       return await importSecrets(
         { api: values.api, org: values.org, project: values.project, env: values.env, overwrite: values.overwrite },
@@ -374,7 +374,7 @@ async function main(argv: string[]): Promise<number> {
       if (sub === "create") {
         if (positionals.length > 2) {
           throw new CliError(
-            "usage: quickie token create --name <N> [-p P] [-e E] [--read-only] [--expires-days D]",
+            "usage: hush token create --name <N> [-p P] [-e E] [--read-only] [--expires-days D]",
             EXIT.usage,
           );
         }
@@ -389,14 +389,14 @@ async function main(argv: string[]): Promise<number> {
         });
       }
       if (sub === "ls") {
-        if (positionals.length > 2) throw new CliError("usage: quickie token ls [--json]", EXIT.usage);
+        if (positionals.length > 2) throw new CliError("usage: hush token ls [--json]", EXIT.usage);
         return await tokenLs({ api: values.api, org: values.org, json: values.json });
       }
       if (sub === "revoke") {
-        if (positionals.length !== 3) throw new CliError("usage: quickie token revoke <ID>", EXIT.usage);
+        if (positionals.length !== 3) throw new CliError("usage: hush token revoke <ID>", EXIT.usage);
         return await tokenRevoke({ api: values.api, org: values.org }, positionals[2]);
       }
-      throw new CliError("usage: quickie token <create|ls|revoke> ...", EXIT.usage);
+      throw new CliError("usage: hush token <create|ls|revoke> ...", EXIT.usage);
     }
 
     case "cache": {
@@ -408,11 +408,11 @@ async function main(argv: string[]): Promise<number> {
       if (positionals[1] === "clear" && positionals.length === 2) {
         return await cacheClear();
       }
-      throw new CliError("usage: quickie cache clear", EXIT.usage);
+      throw new CliError("usage: hush cache clear", EXIT.usage);
     }
 
     default:
-      throw new CliError(`unknown command: ${cmd} (see quickie --help)`, EXIT.usage);
+      throw new CliError(`unknown command: ${cmd} (see hush --help)`, EXIT.usage);
   }
 }
 
@@ -420,13 +420,13 @@ try {
   process.exitCode = await main(process.argv.slice(2));
 } catch (e) {
   if (e instanceof CliError) {
-    process.stderr.write(`quickie: ${e.message}\n`);
+    process.stderr.write(`hush: ${e.message}\n`);
     process.exitCode = e.exitCode;
   } else if (e instanceof TypeError && "code" in e && String(e.code).startsWith("ERR_PARSE_ARGS")) {
-    process.stderr.write(`quickie: ${e.message}\n`);
+    process.stderr.write(`hush: ${e.message}\n`);
     process.exitCode = EXIT.usage;
   } else {
-    process.stderr.write(`quickie: ${e instanceof Error ? e.message : String(e)}\n`);
+    process.stderr.write(`hush: ${e instanceof Error ? e.message : String(e)}\n`);
     process.exitCode = EXIT.general;
   }
 }
