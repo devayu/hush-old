@@ -11,7 +11,7 @@ export async function login(opts: { api?: string }): Promise<number> {
   const apiUrl = normalizeApiUrl(raw);
 
   const token = (await readHidden("API token (create one on the dashboard Tokens page): ")).trim();
-  if (!token.startsWith("qkt_")) throw new CliError("that is not a hush token (expected qkt_…)", EXIT.usage);
+  if (!token.startsWith("hush_")) throw new CliError("that is not a hush token (expected hush_…)", EXIT.usage);
 
   const me = await getMe(apiUrl, token);
   const org = me.orgs[0];

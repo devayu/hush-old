@@ -295,7 +295,7 @@ The value cell:
   - The warning line in warning-text, then a "Close" button.
   - Closing before copying opens an AlertDialog.
   - **Signature:** this panel is the only place accent dither appears. On mount the frame steps in 12% → 25% → 50% (150ms).
-- **List (table) columns:** Name; Token (mono-sm `qkt_ab12cd…`); Access; Limited to ("All projects" / "demo" / "demo · prod"); Last used ("Never" or relative); Expires ("Never" / "in 12 days" / "Expired" in warning-text plus an icon); Created; Revoke (destructive ghost button).
+- **List (table) columns:** Name; Token (mono-sm `hush_ab12cd…`); Access; Limited to ("All projects" / "demo" / "demo · prod"); Last used ("Never" or relative); Expires ("Never" / "in 12 days" / "Expired" in warning-text plus an icon); Created; Revoke (destructive ghost button).
 - **Revoked tokens:** collapsed under a "Revoked (4)" disclosure, in foreground-3, showing "Revoked 3 Dec 2026".
 - **Empty state:** pixel-22 "No API tokens".
 
@@ -305,7 +305,7 @@ The value cell:
 - **Row anatomy (32px):**
   - A 1px `--line` timeline rail with a 4×4 tick: accent = write, warning = reveal or export, destructive = delete, revoke or failed sign-in, frame = other. Colour always sits next to the action text.
   - Time: mono-sm `14:02:37`, tabular.
-  - Actor: an email, `ci-deploy (qkt_ab12cd)`, or "system".
+  - Actor: an email, `ci-deploy (hush_ab12cd)`, or "system".
   - Action: mono-sm `secret.reveal`.
   - Target: mono-sm `demo / prod / STRIPE_KEY`.
   - IP: mono-sm, right-aligned.
@@ -377,7 +377,7 @@ CSS keyframes on Radix `data-state` / `data-side`, all in `app/motion.css` (impo
 - **Delete secret:** title "Delete STRIPE_KEY from prod?" / body "Apps reading prod lose this value on their next `quickie run`. The last version is kept and can be restored." / buttons "Delete from prod", "Cancel" / toast "Deleted STRIPE_KEY from prod. Undo". Undo restores the last version through the restore endpoint, using the version number from the list.
 - **Version conflict:** "STRIPE_KEY changed since you opened it (now v4). Reload to see the latest version."
 - **Token once:** "Copy this token now. You won't see it again." Close-without-copy dialog: title "Close without copying the token?" / body "It can't be shown again. You can revoke it and create a new one." / buttons "Close without copying", "Go back".
-- **Revoke token:** title "Revoke ci-deploy?" / body "Anything using qkt_ab12cd… stops working on its next request. This can't be undone." / buttons "Revoke token", "Cancel".
+- **Revoke token:** title "Revoke ci-deploy?" / body "Anything using hush_ab12cd… stops working on its next request. This can't be undone." / buttons "Revoke token", "Cancel".
 - **API down banner:** "The quickie API is not responding. Secrets can't be loaded or changed until it's back. Checking again in 30 s." Button: "Retry now".
 - **Key check failed:** "The API is running but can't decrypt secrets. Reads and writes are blocked until the key check passes."
 - **Empty and error panels:** `border-line`. `ApiErrorPanel` has no band; a hollow destructive 8px square sits before its pixel-22 title.

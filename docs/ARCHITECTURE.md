@@ -17,7 +17,7 @@ Reference for how quickie is built at HEAD on `feat/m0-skeleton`. The spec is [P
                      ├─ server components   lib/api.ts apiFetch ──────────┤  + X-Quickie-Proxy-Secret
                      └─ /api/health        GET /healthz ──────────────────┤  + X-Quickie-Client-IP
                                                                          │  + quickie.* cookies only
- CLI (apps/cli) ──https, Authorization: Bearer qkt_…──────────────────────┤
+ CLI (apps/cli) ──https, Authorization: Bearer hush_…──────────────────────┤
                                                                          ▼
                                      [TLS reverse proxy: planned, not shipped]
                                                                          │
@@ -121,8 +121,8 @@ API tokens (`auth/api-token.ts`, no Better Auth import):
 
 | property | value |
 |---|---|
-| format | `qkt_` + base64url(32 random bytes) = 47 chars; checked against `^qkt_[A-Za-z0-9_-]{43}$` before any DB read |
-| storage | sha256 hex in `token_hash`; first 6 chars after `qkt_` in `display_prefix` |
+| format | `hush_` + base64url(32 random bytes) = 47 chars; checked against `^hush_[A-Za-z0-9_-]{43}$` before any DB read |
+| storage | sha256 hex in `token_hash`; first 6 chars after `hush_` in `display_prefix` |
 | scope | `read` or `write` |
 | restriction | optional project; optional environment (needs the project) |
 | expiry | optional, `expiresInDays` 1 to 3650; checked against the API server clock |

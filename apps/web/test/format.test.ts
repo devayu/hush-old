@@ -124,8 +124,8 @@ describe("validation", () => {
 });
 
 describe("tokenPrefix", () => {
-  test("adds qkt_ only when missing", () => {
-    expect(tokenPrefix({ displayPrefix: "ab12cd" })).toBe("qkt_ab12cd…");
-    expect(tokenPrefix({ displayPrefix: "qkt_ab12cd" })).toBe("qkt_ab12cd…");
+  test("adds hush_ only when missing", () => {
+    expect(tokenPrefix({ displayPrefix: "ab12cd" })).toBe("hush_ab12cd…");
+    expect(tokenPrefix({ displayPrefix: "hush_ab12cd" })).toBe("hush_ab12cd…");
   });
 });

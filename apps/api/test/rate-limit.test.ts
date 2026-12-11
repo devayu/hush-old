@@ -51,7 +51,7 @@ describe("rate limits (C7)", () => {
     const t = makeTestApp();
     const ipA = randomIp();
     const ipB = randomIp();
-    const badBearer = `Bearer qkt_${"A".repeat(43)}`;
+    const badBearer = `Bearer hush_${"A".repeat(43)}`;
 
     for (let i = 1; i <= 30; i++) {
       const res = await t.app.request("/v1/me", {
@@ -86,7 +86,7 @@ describe("rate limits (C7)", () => {
     const t = makeTestApp();
     const s = await seedUser(t, "valid@x.dev");
     const ip = randomIp();
-    const badBearer = `Bearer qkt_${"C".repeat(43)}`;
+    const badBearer = `Bearer hush_${"C".repeat(43)}`;
 
     for (let i = 1; i <= 30; i++) {
       const res = await t.app.request("/v1/me", {
@@ -121,7 +121,7 @@ describe("rate limits (C7)", () => {
 
   test("spoofed x-quickie-client-ip without proxy secret cannot bypass failed-token limit", async () => {
     const t = makeTestApp();
-    const badBearer = `Bearer qkt_${"B".repeat(43)}`;
+    const badBearer = `Bearer hush_${"B".repeat(43)}`;
 
     // Rotate x-quickie-client-ip on every request WITHOUT the proxy secret: all share the same untrusted bucket.
     for (let i = 1; i <= 30; i++) {

@@ -9,14 +9,14 @@ import { HttpError } from "../errors";
 import { newId } from "../ids";
 import type { Principal } from "./principal";
 
-export const TOKEN_PREFIX = "qkt_";
-const TOKEN_RE = /^qkt_[A-Za-z0-9_-]{43}$/;
+export const TOKEN_PREFIX = "hush_";
+const TOKEN_RE = /^hush_[A-Za-z0-9_-]{43}$/;
 
 export function hashToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 
-/** `qkt_` + base64url(32 random bytes). */
+/** `hush_` + base64url(32 random bytes). */
 export function generateToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return TOKEN_PREFIX + Buffer.from(bytes).toString("base64url");

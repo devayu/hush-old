@@ -96,9 +96,9 @@ export function tokenStatus(t: Pick<TokenMeta, "expiresAt" | "revokedAt">, now: 
   return { kind: "expiring", days, soon: days <= 7 };
 }
 
-/** "qkt_ab12cd…": the API's displayPrefix may or may not carry the `qkt_` marker. */
+/** "hush_ab12cd…": the API's displayPrefix may or may not carry the `hush_` marker. */
 export function tokenPrefix(t: Pick<TokenMeta, "displayPrefix">): string {
-  const p = t.displayPrefix.startsWith("qkt_") ? t.displayPrefix : `qkt_${t.displayPrefix}`;
+  const p = t.displayPrefix.startsWith("hush_") ? t.displayPrefix : `hush_${t.displayPrefix}`;
   return `${p}…`;
 }
 

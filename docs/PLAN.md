@@ -13,7 +13,7 @@ quickie is a personal-first developer secrets manager. You create a project in t
 | 5 | Dashboard | Next.js 16 App Router on Vercel, Tailwind, shadcn/ui | Boring, native on Vercel, server components keep API calls server-side |
 | 6 | Human auth | Better Auth, mounted inside the Hono API process | Users and sessions in our own DB, self-hostable, no second user store |
 | 7 | Browser to API | Browser talks only to the Vercel origin; Next server code calls the VPS | First-party cookie, no CORS, no SameSite=None, works on `*.vercel.app` |
-| 8 | CLI / machine auth | First-party `api_tokens` rows, `qkt_` prefix, sha256-hashed | Independent of the auth library; 256-bit tokens need no slow hash |
+| 8 | CLI / machine auth | First-party `api_tokens` rows, `hush_` prefix, sha256-hashed | Independent of the auth library; 256-bit tokens need no slow hash |
 | 9 | Secret encryption | Envelope: XChaCha20-Poly1305 via `@noble/ciphers`, one DEK per secret version, DEK wrapped by master key | Audited pure JS, 192-bit random nonces, cheap key rotation, no cloud KMS |
 | 10 | Master key custody | Keyring file on VPS, injected via systemd `LoadCredential=` | Not in env or `/proc/*/environ`; losing it means all secrets are lost |
 | 11 | CLI runtime | TypeScript compiled with `bun build --compile` to 4 static binaries | Fast startup, no Node version coupling, one-line install |
@@ -99,9 +99,9 @@ Generate the reference shape with `bunx @better-auth/cli generate` and reconcile
 
 `secret_versions`: id text pk; secret_id text (no fk, survives delete); org_id; project_id; environment_id text fk environments cascade; key; version integer; ciphertext blob; wrapped_dek blob; kek_id text; enc_alg integer; deleted integer not null default 0 (1 = this row captured a delete); created_by_type, created_by_id, created_by_name (same snapshot rules as `secrets`); created_at ts. Index `(environment_id, key, version)`. Before every update or delete of a `secrets` row, its current row is copied here. Retention: after insert, delete all but the 10 newest rows for `(environment_id, key)`.
 
-`api_tokens`: id text pk; org_id text fk orgs cascade; user_id text fk users cascade; name text not null; token_hash text not null unique (hex sha256); display_prefix text not null (first 6 chars after `qkt_`); scope text not null check in (`read`,`write`); project_id text null fk projects cascade; environment_id text null fk environments cascade; expires_at ts null; last_used_at ts null; last_used_ip text null; created_at ts; revoked_at ts null.
+`api_tokens`: id text pk; org_id text fk orgs cascade; user_id text fk users cascade; name text not null; token_hash text not null unique (hex sha256); display_prefix text not null (first 6 chars after `hush_`); scope text not null check in (`read`,`write`); project_id text null fk projects cascade; environment_id text null fk environments cascade; expires_at ts null; last_used_at ts null; last_used_ip text null; created_at ts; revoked_at ts null.
 
-`audit_log`: id text pk (UUIDv7); org_id text not null (`"-"` when no org is known); actor_type text check in (`user`,`token`,`system`,`anonymous`); actor_id text null; actor_name text null (email, token name, `admin`); actor_token_prefix text null (`qkt_` + display_prefix); action text not null; action_group text not null; project_id, environment_id text null; project_slug, environment_slug, secret_key text null (snapshots); target text null (token id or email for auth/token events); ip, user_agent, request_id text null; metadata text null (JSON); created_at ts. Indexes `(org_id, id DESC)` and `(org_id, action_group, id DESC)`.
+`audit_log`: id text pk (UUIDv7); org_id text not null (`"-"` when no org is known); actor_type text check in (`user`,`token`,`system`,`anonymous`); actor_id text null; actor_name text null (email, token name, `admin`); actor_token_prefix text null (`hush_` + display_prefix); action text not null; action_group text not null; project_id, environment_id text null; project_slug, environment_slug, secret_key text null (snapshots); target text null (token id or email for auth/token events); ip, user_agent, request_id text null; metadata text null (JSON); created_at ts. Indexes `(org_id, id DESC)` and `(org_id, action_group, id DESC)`.
 Action vocabulary (closed enum `AuditAction` in `packages/shared/src/types.ts`), with its `action_group`:
 - `writes`: `project.create project.update project.delete env.create env.delete secret.create secret.update secret.delete secret.restore secrets.batch secrets.copy kek.rotate`
 - `reveals`: `secret.reveal` (one value shown in the dashboard or `quickie get`) and `secrets.export` (bulk fetch by CLI/dashboard). Listing keys is not audited.
@@ -205,8 +205,8 @@ Custom domain: not required. UI on `https://<proj>.vercel.app` and API on `https
 
 ### C4. Two auth paths, separate code
 - `apps/api/src/auth/web-session.ts`: imports only `./better-auth`. `verifyWebSession(c): Promise<Principal | null>`. Considered only when `X-Quickie-Proxy-Secret` is valid. Calls `auth.api.getSession({ headers })`; rejects if `user.disabledAt` is set.
-- `apps/api/src/auth/api-token.ts`: must not import `better-auth`. `verifyApiToken(c, bearer: string): Promise<Principal>`. Token format `qkt_` + base64url(32 random bytes) (43 chars). Looks up `sha256(token)` hex in `api_tokens.token_hash`; rejects revoked, expired, or owner disabled; updates `last_used_at` and `last_used_ip` only if the stored value is older than 60 s. sha256 is enough because the token has 256 bits of entropy (brute force infeasible) and the hot path needs a fast hash; a DB leak still yields no usable token.
-- `apps/api/src/auth/principal.ts`: `authenticate` middleware. If `Authorization` is present, use the token path only (non-`qkt_` or invalid = 401; never fall back to session). Otherwise use the session path. Neither = 401 `unauthenticated`. Failed token auth writes `token.auth_failed` (no org; stored with org_id `"-"`) at most once per IP per minute.
+- `apps/api/src/auth/api-token.ts`: must not import `better-auth`. `verifyApiToken(c, bearer: string): Promise<Principal>`. Token format `hush_` + base64url(32 random bytes) (43 chars). Looks up `sha256(token)` hex in `api_tokens.token_hash`; rejects revoked, expired, or owner disabled; updates `last_used_at` and `last_used_ip` only if the stored value is older than 60 s. sha256 is enough because the token has 256 bits of entropy (brute force infeasible) and the hot path needs a fast hash; a DB leak still yields no usable token.
+- `apps/api/src/auth/principal.ts`: `authenticate` middleware. If `Authorization` is present, use the token path only (non-`hush_` or invalid = 401; never fall back to session). Otherwise use the session path. Neither = 401 `unauthenticated`. Failed token auth writes `token.auth_failed` (no org; stored with org_id `"-"`) at most once per IP per minute.
 - `Principal = { kind: "session"; userId: string; sessionId: string } | { kind: "token"; userId: string; tokenId: string; orgId: string; scope: "read" | "write"; projectId: string | null; environmentId: string | null }`.
 - `biome.json` `noRestrictedImports`: `better-auth` and `better-auth/*` are forbidden in `apps/api/**` except `src/auth/better-auth.ts`, `src/auth/web-session.ts`, `src/app.ts`, `src/admin.ts`.
 - CLI tokens are always `api_tokens` rows, never Better Auth sessions.
@@ -250,7 +250,7 @@ No redirect loops: `/login` never redirects based on cookie presence; it always 
 - `.hush.json` (committed; no secrets), found by walking up from cwd until a `.git` directory or the filesystem root:
   `{ "api": "https://api.example.com", "org": "personal-ab12", "project": "my-app", "environment": "dev", "required": ["DATABASE_URL"] }` - `required` is optional.
 - Credentials: `${HUSH_CONFIG_DIR ?? (XDG_CONFIG_HOME ?? ~/.config) + "/quickie"}/credentials.json`, file mode 0600, directory 0700, refused if the file is group- or world-readable:
-  `{ "version": 1, "hosts": { "<apiUrl>": { "token": "qkt_...", "tokenId": "...", "orgSlug": "..." } } }`.
+  `{ "version": 1, "hosts": { "<apiUrl>": { "token": "hush_...", "tokenId": "...", "orgSlug": "..." } } }`.
 
 ### D2. Resolution precedence (first match wins)
 - API URL: `--api` > `HUSH_API_URL` > `.hush.json api` > the only host in credentials (more than one host = error).
@@ -356,7 +356,7 @@ Auth: S = web session via proxy, T = API token; scope column lists the policy ac
 | POST | `E/secrets/copy` | S, T(write) | secret.write + secret.read on source | `{fromProject,fromEnv,overwrite}` | `{copied,skipped,revision}` |
 | GET | `E/export` | S, T | secret.export | optional `If-None-Match` | 200 flat `{"KEY":"value"}` + `ETag: W/"<envId>:<revision>"`; or 304 (empty body) + same `ETag` |
 | GET | `/v1/orgs/:org/tokens` | S, T(write, unrestricted) | token.read | - | `{tokens:[{id,name,displayPrefix,scope,projectSlug,envSlug,expiresAt,lastUsedAt,lastUsedIp,createdAt,revokedAt}]}`; `lastUsedAt`/`lastUsedIp` are written at most once per 60 s per token (C4), so `lastUsedAt` is accurate to one minute |
-| POST | `/v1/orgs/:org/tokens` | S, T(write, unrestricted) | token.manage | `{name,scope,project?,env?,expiresInDays?}` | 201 `{token:"qkt_...", meta}` (plaintext shown once) |
+| POST | `/v1/orgs/:org/tokens` | S, T(write, unrestricted) | token.manage | `{name,scope,project?,env?,expiresInDays?}` | 201 `{token:"hush_...", meta}` (plaintext shown once) |
 | DELETE | `/v1/orgs/:org/tokens/:id` | S, T (self or token.manage) | token.manage | - | 204 |
 | GET | `/v1/orgs/:org/audit` | S, T(write, unrestricted) | audit.read | `?group=writes|reveals|auth|tokens&project=<slug>&cursor=<id>&limit=1..100(50)` (all optional) | `{events:[AuditEvent], nextCursor: string or null}` ordered by id desc |
 

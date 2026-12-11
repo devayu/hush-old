@@ -50,7 +50,7 @@ describe("D2 resolution precedence", () => {
       {
         version: 1,
         hosts: {
-          "https://cred.example.com": { token: "qkt_cred", tokenId: "t1", orgSlug: "cred-org" },
+          "https://cred.example.com": { token: "hush_cred", tokenId: "t1", orgSlug: "cred-org" },
         },
       },
       env,
@@ -71,8 +71,8 @@ describe("D2 resolution precedence", () => {
       {
         version: 1,
         hosts: {
-          "https://a.example.com": { token: "qkt_a", tokenId: "t1", orgSlug: "o1" },
-          "https://b.example.com": { token: "qkt_b", tokenId: "t2", orgSlug: "o2" },
+          "https://a.example.com": { token: "hush_a", tokenId: "t1", orgSlug: "o1" },
+          "https://b.example.com": { token: "hush_b", tokenId: "t2", orgSlug: "o2" },
         },
       },
       env,
@@ -92,17 +92,17 @@ describe("D2 resolution precedence", () => {
     writeCredentials(
       {
         version: 1,
-        hosts: { "https://a.example.com": { token: "qkt_stored", tokenId: "tid-1", orgSlug: "org-a" } },
+        hosts: { "https://a.example.com": { token: "hush_stored", tokenId: "tid-1", orgSlug: "org-a" } },
       },
       env,
     );
 
-    const fromEnv = resolveTokenInfo("https://a.example.com", { ...env, HUSH_TOKEN: "qkt_env" });
-    expect(fromEnv.token).toBe("qkt_env");
+    const fromEnv = resolveTokenInfo("https://a.example.com", { ...env, HUSH_TOKEN: "hush_env" });
+    expect(fromEnv.token).toBe("hush_env");
     expect(fromEnv.fromEnv).toBe(true);
 
     const fromCreds = resolveTokenInfo("https://a.example.com", env);
-    expect(fromCreds.token).toBe("qkt_stored");
+    expect(fromCreds.token).toBe("hush_stored");
     expect(fromCreds.tokenId).toBe("tid-1");
     expect(fromCreds.fromEnv).toBe(false);
 
@@ -117,8 +117,8 @@ describe("D2 resolution precedence", () => {
 
   test("Org: --org > HUSH_ORG > .hush.json > token org (credentials or /v1/me)", async () => {
     const pf = { org: "pf-org" };
-    const envTok = { token: "qkt_env", fromEnv: true };
-    const credTok = { token: "qkt_cred", tokenId: "t1", credOrgSlug: "cred-org", fromEnv: false };
+    const envTok = { token: "hush_env", fromEnv: true };
+    const credTok = { token: "hush_cred", tokenId: "t1", credOrgSlug: "cred-org", fromEnv: false };
 
     expect(
       await resolveOrg("flag-org", pf, "https://a.example.com", envTok, {
@@ -231,7 +231,7 @@ describe("D2 resolution precedence", () => {
       { env: "dev" },
       {
         cwd: workDir,
-        env: { HUSH_CONFIG_DIR: cfgDir, HUSH_TOKEN: "qkt_test", HUSH_PROJECT: "env-proj" },
+        env: { HUSH_CONFIG_DIR: cfgDir, HUSH_TOKEN: "hush_test", HUSH_PROJECT: "env-proj" },
         fetchMe: stubMe("me-org"),
       },
     );
@@ -251,7 +251,7 @@ describe("D2 resolution precedence", () => {
         NODE_ENV: "test",
         HUSH_CONFIG_DIR: cfgDir,
         HUSH_API_URL: "http://127.0.0.1:1",
-        HUSH_TOKEN: "qkt_test",
+        HUSH_TOKEN: "hush_test",
       },
       stdout: "pipe",
       stderr: "pipe",

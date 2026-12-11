@@ -71,7 +71,7 @@ describe("D6 encrypted cache unit tests", () => {
 
   const baseId: CacheIdentity = {
     apiUrl: "https://api.example.com",
-    token: "qkt_test_token_1",
+    token: "hush_test_token_1",
     org: "acme",
     project: "web",
     env: "dev",
@@ -134,7 +134,7 @@ describe("D6 encrypted cache unit tests", () => {
     expect(existsSync(otherEnvPath)).toBe(false);
 
     // Move to another token directory
-    const otherTokenId: CacheIdentity = { ...baseId, token: "qkt_other_token_2" };
+    const otherTokenId: CacheIdentity = { ...baseId, token: "hush_other_token_2" };
     writeCacheEntry(cfg, otherTokenId, makePayload(otherTokenId), key); // ensure dir exists
     const otherTokenPath = entryCachePath(cfg, otherTokenId);
     writeFileSync(otherTokenPath, bytes, { mode: 0o600 });

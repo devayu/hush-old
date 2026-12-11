@@ -98,14 +98,14 @@ export function startMockApi(opts: { orgSlug?: string } = {}): MockApiServer {
   };
   projects.set("demo", demo);
 
-  const primaryToken = `qkt_${randomBytes(32).toString("base64url")}`;
+  const primaryToken = `hush_${randomBytes(32).toString("base64url")}`;
   const primaryTokenId = "tok-primary-1";
   tokens.set(primaryToken, {
     token: primaryToken,
     meta: {
       id: primaryTokenId,
       name: "primary",
-      displayPrefix: primaryToken.slice(4, 10),
+      displayPrefix: primaryToken.slice(5, 11),
       scope: "write",
       projectSlug: null,
       envSlug: null,
@@ -179,12 +179,12 @@ export function startMockApi(opts: { orgSlug?: string } = {}): MockApiServer {
           env?: string;
           expiresInDays?: number;
         };
-        const raw = `qkt_${randomBytes(32).toString("base64url")}`;
+        const raw = `hush_${randomBytes(32).toString("base64url")}`;
         const id = `tok-${tokens.size + 1}`;
         const meta: TokenMeta = {
           id,
           name: input.name,
-          displayPrefix: raw.slice(4, 10),
+          displayPrefix: raw.slice(5, 11),
           scope: input.scope,
           projectSlug: input.project ?? null,
           envSlug: input.env ?? null,

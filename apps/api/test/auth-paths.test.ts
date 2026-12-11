@@ -14,20 +14,20 @@ describe("auth paths (C4)", () => {
     const ok = await t.app.request("/v1/me", { headers: proxyHeaders({ cookie: s.cookie }) });
     expect(ok.status).toBe(200);
 
-    // Invalid qkt_ bearer + valid session cookie -> 401.
+    // Invalid hush_ bearer + valid session cookie -> 401.
     const badBearer = await t.app.request("/v1/me", {
       headers: proxyHeaders({
         cookie: s.cookie,
-        authorization: `Bearer qkt_${"A".repeat(43)}`,
+        authorization: `Bearer hush_${"A".repeat(43)}`,
       }),
     });
     expect(badBearer.status).toBe(401);
 
-    // Non-qkt_ bearer + valid session cookie -> 401.
+    // Non-hush_ bearer + valid session cookie -> 401.
     const nonQkt = await t.app.request("/v1/me", {
       headers: proxyHeaders({
         cookie: s.cookie,
-        authorization: "Bearer not-a-quickie-token",
+        authorization: "Bearer not-a-hush-token",
       }),
     });
     expect(nonQkt.status).toBe(401);
@@ -141,7 +141,7 @@ describe("auth paths (C4)", () => {
   test("failed token auth writes token.auth_failed (org_id '-') at most once per IP per minute", async () => {
     const t = makeTestApp();
     const ip = randomIp();
-    const bad = `qkt_${"Z".repeat(43)}`;
+    const bad = `hush_${"Z".repeat(43)}`;
 
     for (let i = 0; i < 3; i++) {
       const res = await t.app.request("/v1/me", {

@@ -39,7 +39,7 @@ quickie import .env.example -p my-app -e dev         # existing keys skipped; ad
 3. Log in once per machine with a token from the dashboard Tokens page:
 
 ```sh
-quickie login --api https://api.example.com          # paste the qkt_ token at the hidden prompt
+quickie login --api https://api.example.com          # paste the hush_ token at the hidden prompt
 ```
 
 4. In your app's repo, pin the target:
@@ -150,7 +150,7 @@ quickie run --no-cache -- ./scripts/deploy.sh
 Rules for jobs:
 - Do not use `quickie get` in a job. It prints the value to stdout, where it lands in the job log, and each call is audited as a single reveal. Use `run` and let the child read its environment.
 - CI log masking only covers values the CI knows are secret. Values injected by quickie are not masked, so never echo them, `printenv`, or dump `process.env`.
-- Each 200 export writes a `secrets.export` audit row with the token name and `qkt_` prefix. Name tokens after the pipeline so the log reads clearly.
+- Each 200 export writes a `secrets.export` audit row with the token name and `hush_` prefix. Name tokens after the pipeline so the log reads clearly.
 - A prod job fails closed: API down = exit 5, before your command starts.
 - Rotate: create the new token, update the CI secret, then revoke the old one. Revocation applies on the next request.
 

@@ -28,7 +28,7 @@ describe("/healthz", () => {
     expect(Object.keys(hb).sort()).toEqual(SHAPE);
     expect(hb).toMatchObject({ ok: false, db: true, kek: false });
 
-    const me = await app.request("/v1/me", { headers: { authorization: "Bearer qkt_x" } });
+    const me = await app.request("/v1/me", { headers: { authorization: "Bearer hush_x" } });
     expect(me.status).toBe(503);
     expect(((await me.json()) as { error: { code: string } }).error.code).toBe("kek_unavailable");
 

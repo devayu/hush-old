@@ -120,7 +120,7 @@ export function audit(db: DbOrTx, c: Context<AppEnv>, action: AuditAction, f: Au
       .where(eq(apiTokens.id, p.tokenId))
       .get();
     actorName = t?.name ?? null;
-    actorTokenPrefix = t ? `qkt_${t.prefix}` : null;
+    actorTokenPrefix = t ? `hush_${t.prefix}` : null;
   } else {
     actorName = db.select({ email: users.email }).from(users).where(eq(users.id, p.userId)).get()?.email ?? null;
   }

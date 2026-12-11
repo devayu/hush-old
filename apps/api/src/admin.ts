@@ -308,7 +308,7 @@ async function main() {
         projectId,
         environmentId,
       });
-      process.stderr.write(`created token ${t.id} (qkt_${t.displayPrefix}…); shown once:\n`);
+      process.stderr.write(`created token ${t.id} (hush_${t.displayPrefix}…); shown once:\n`);
       process.stdout.write(`${t.token}\n`);
       return;
     }

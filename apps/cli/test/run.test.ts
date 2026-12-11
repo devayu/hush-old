@@ -345,7 +345,7 @@ describe("CLI run (D4) and commands (D3)", () => {
     );
     expect(created.exitCode).toBe(0);
     const newTok = created.stdout.trim();
-    expect(newTok.startsWith("qkt_")).toBe(true);
+    expect(newTok.startsWith("hush_")).toBe(true);
     expect(created.stdout).toBe(`${newTok}\n`);
     expect(created.stderr).toContain("ci-ro");
     expect(created.stderr).toContain("scope=read");

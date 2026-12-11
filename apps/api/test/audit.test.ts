@@ -115,7 +115,7 @@ describe("audit read API & event coverage (M4)", () => {
     const botHash = hashToken(bot.token);
 
     // Failed token auth -> stored under org_id "-" (actionGroup = "tokens"), must not leak into owner's org audit
-    const badBearer = `qkt_${"X".repeat(43)}`;
+    const badBearer = `hush_${"X".repeat(43)}`;
     expect(
       (
         await t.app.request("/v1/me", {
@@ -349,7 +349,7 @@ describe("audit read API & event coverage (M4)", () => {
     expect(botWrite).toMatchObject({
       actorType: "token",
       actorName: "deploy-bot",
-      actorTokenPrefix: `qkt_${bot.meta.displayPrefix}`,
+      actorTokenPrefix: `hush_${bot.meta.displayPrefix}`,
       projectSlug: "alpha",
       environmentSlug: "dev",
       secretKey: "API_KEY",

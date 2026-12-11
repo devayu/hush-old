@@ -398,6 +398,6 @@ describe("projects list stats, matrix, union missing rule, sorting & actor snaps
     const tokAudit = t.db.select().from(auditLog).where(eq(auditLog.actorId, writerTok.id)).all();
     expect(tokAudit.length).toBeGreaterThanOrEqual(2);
     expect(tokAudit[0]?.actorName).toBe("deploy-bot");
-    expect(tokAudit[0]?.actorTokenPrefix).toBe(`qkt_${writerTok.displayPrefix}`);
+    expect(tokAudit[0]?.actorTokenPrefix).toBe(`hush_${writerTok.displayPrefix}`);
   });
 });

@@ -104,7 +104,7 @@ describe("e2e: hush run injects secrets", () => {
   });
 
   test("bad token -> exit 3; env-restricted token on another env -> 404 exit 1; missing -- -> exit 2", async () => {
-    const bad = await runCli(["run", "-p", "demo", "-e", "dev", "--", "true"], `qkt_${"A".repeat(43)}`);
+    const bad = await runCli(["run", "-p", "demo", "-e", "dev", "--", "true"], `hush_${"A".repeat(43)}`);
     expect(bad.exitCode).toBe(3);
     const restricted = await runCli(["run", "-p", "demo", "-e", "dev", "--", "true"], readToken);
     expect(restricted.exitCode).toBe(1);

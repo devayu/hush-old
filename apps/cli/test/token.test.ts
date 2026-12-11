@@ -111,7 +111,7 @@ describe("CLI token create|ls|revoke and logout against real in-process API (M4)
 
     // stdout MUST contain ONLY the raw token (+ trailing newline)
     const token = created.stdout.trim();
-    expect(token).toMatch(/^qkt_[A-Za-z0-9_-]{43}$/);
+    expect(token).toMatch(/^hush_[A-Za-z0-9_-]{43}$/);
     expect(created.stdout).toBe(`${token}\n`);
 
     // Metadata goes to stderr, and stderr never leaks the raw token
@@ -149,7 +149,7 @@ describe("CLI token create|ls|revoke and logout against real in-process API (M4)
     const meta = parsed.tokens.find((tok) => tok.name === "prod-ro");
     expect(meta).toMatchObject({
       name: "prod-ro",
-      displayPrefix: token.slice(4, 10),
+      displayPrefix: token.slice(5, 11),
       scope: "read",
       projectSlug: "demo",
       envSlug: "prod",

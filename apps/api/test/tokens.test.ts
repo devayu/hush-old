@@ -36,10 +36,10 @@ describe("token management API & policy enforcement (M4)", () => {
     expect(createRes.status).toBe(201);
     expect(createRes.headers.get("cache-control")).toBe("private, no-store");
     const created = (await createRes.json()) as TokenCreateResponse;
-    expect(created.token).toMatch(/^qkt_[A-Za-z0-9_-]{43}$/);
+    expect(created.token).toMatch(/^hush_[A-Za-z0-9_-]{43}$/);
     expect(created.meta).toMatchObject({
       name: "ci-prod-ro",
-      displayPrefix: created.token.slice(4, 10),
+      displayPrefix: created.token.slice(5, 11),
       scope: "read",
       projectSlug: "demo",
       envSlug: "prod",
