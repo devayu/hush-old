@@ -229,3 +229,26 @@ export type SecretCopyResponse = {
   skipped: string[];
   revision: number;
 };
+
+export type TokenMeta = {
+  id: string;
+  name: string;
+  displayPrefix: string;
+  scope: "read" | "write";
+  projectSlug: string | null;
+  envSlug: string | null;
+  expiresAt: string | null;
+  lastUsedAt: string | null;
+  lastUsedIp: string | null;
+  createdAt: string;
+  revokedAt: string | null;
+};
+
+export type TokensListResponse = {
+  tokens: TokenMeta[];
+};
+
+export type TokenCreateResponse = {
+  token: string;
+  meta: TokenMeta;
+};

@@ -1,14 +1,16 @@
 import { spawn } from "node:child_process";
 import { constants } from "node:os";
 
-const FORWARDED = ["SIGTERM", "SIGHUP", "SIGUSR1", "SIGUSR2"] as const;
-const IGNORED = ["SIGINT", "SIGQUIT"] as const;
+const ALWAYS_FORWARDED = ["SIGTERM", "SIGHUP", "SIGUSR1", "SIGUSR2"] as const;
+const TTY_IGNORED = ["SIGINT", "SIGQUIT"] as const;
 
 /**
- * D4 spawn: no shell, stdio inherited. SIGINT/SIGQUIT are ignored by the
- * parent (the terminal already sends them to the child's process group);
- * SIGTERM/SIGHUP/SIGUSR1/SIGUSR2 are forwarded. Resolves to the child's exit
- * code, `128 + signal` when killed, or 127 when the command is not found.
+ * D4 spawn: no shell, stdio inherited.
+ * On a TTY, SIGINT/SIGQUIT are ignored by the parent (the terminal delivers them
+ * to the child's process group); without a TTY, they are forwarded so direct
+ * signals to the CLI reach the child. SIGTERM/SIGHUP/SIGUSR1/SIGUSR2 are always
+ * forwarded. Resolves to the child's exit code, `128 + signal` when killed, or
+ * 127 when the command is not found.
  */
 export function runChild(argv: string[], env: NodeJS.ProcessEnv): Promise<number> {
   const [cmd, ...args] = argv;
@@ -19,13 +21,19 @@ export function runChild(argv: string[], env: NodeJS.ProcessEnv): Promise<number
     const forward = (sig: NodeJS.Signals) => () => {
       child.kill(sig);
     };
-    const handlers = FORWARDED.map((s) => [s, forward(s)] as const);
-    for (const s of IGNORED) process.on(s, noop);
+    const isTty = Boolean(process.stdin.isTTY);
+    const forwarded: readonly NodeJS.Signals[] = isTty ? ALWAYS_FORWARDED : [...ALWAYS_FORWARDED, ...TTY_IGNORED];
+    const ignored: readonly NodeJS.Signals[] = isTty ? TTY_IGNORED : [];
+
+    const handlers = forwarded.map((s) => [s, forward(s)] as const);
+    for (const s of ignored) process.on(s, noop);
     for (const [s, h] of handlers) process.on(s, h);
+
     const cleanup = () => {
-      for (const s of IGNORED) process.off(s, noop);
+      for (const s of ignored) process.off(s, noop);
       for (const [s, h] of handlers) process.off(s, h);
     };
+
     child.on("error", (err: NodeJS.ErrnoException) => {
       cleanup();
       if (err.code === "ENOENT") {

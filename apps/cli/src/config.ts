@@ -1,7 +1,10 @@
+import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import type { MeResponse } from "@quickie/shared";
 import { CliError, EXIT } from "./errors";
+import { getMe } from "./http";
 
 export type ProjectFile = {
   api?: string;
@@ -14,11 +17,52 @@ export type ProjectFile = {
 export type HostEntry = { token: string; tokenId: string; orgSlug: string };
 export type Credentials = { version: 1; hosts: Record<string, HostEntry> };
 
+export type TokenInfo = {
+  token: string;
+  tokenId?: string;
+  credOrgSlug?: string;
+  fromEnv: boolean;
+};
+
+export type CommonFlags = {
+  api?: string;
+  org?: string;
+  project?: string;
+  env?: string;
+};
+
+export type ResolvedTarget = {
+  apiUrl: string;
+  token: string;
+  tokenId?: string;
+  org: string;
+  project: string;
+  env: string;
+  projectFile?: ProjectFile;
+};
+
+export type ResolvedOrgContext = {
+  apiUrl: string;
+  token: string;
+  tokenId?: string;
+  org: string;
+  projectFile?: ProjectFile;
+};
+
 export const PROJECT_FILE = ".quickie.json";
 
+export function nonEmpty(v: string | undefined): string | undefined {
+  return v !== undefined && v.length > 0 ? v : undefined;
+}
+
+export function isProdEnv(slug: string): boolean {
+  return slug === "prod" || slug === "production" || slug.startsWith("prod-");
+}
+
 export function configDir(env = process.env): string {
-  if (env.QUICKIE_CONFIG_DIR) return env.QUICKIE_CONFIG_DIR;
-  const base = env.XDG_CONFIG_HOME ?? join(homedir(), ".config");
+  const override = nonEmpty(env.QUICKIE_CONFIG_DIR);
+  if (override) return override;
+  const base = nonEmpty(env.XDG_CONFIG_HOME) ?? join(homedir(), ".config");
   return join(base, "quickie");
 }
 
@@ -54,7 +98,7 @@ export function readCredentials(env = process.env): Credentials {
   }
   try {
     const c = JSON.parse(readFileSync(p, "utf8")) as Credentials;
-    if (c.version !== 1 || typeof c.hosts !== "object") throw new Error();
+    if (c.version !== 1 || typeof c.hosts !== "object" || c.hosts === null) throw new Error();
     return c;
   } catch {
     throw new CliError(`${p} is not a valid credentials file`, EXIT.usage);
@@ -67,7 +111,7 @@ export function writeCredentials(c: Credentials, env = process.env): void {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   chmodSync(dir, 0o700);
   const p = credentialsPath(env);
-  const tmp = `${p}.${process.pid}.tmp`;
+  const tmp = `${p}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   writeFileSync(tmp, `${JSON.stringify(c, null, 2)}\n`, { mode: 0o600 });
   chmodSync(tmp, 0o600);
   renameSync(tmp, p);
@@ -85,7 +129,7 @@ export function normalizeApiUrl(url: string): string {
 
 /** D2: `--api` > `QUICKIE_API_URL` > `.quickie.json api` > the only host in credentials. */
 export function resolveApiUrl(flag: string | undefined, pf: ProjectFile | undefined, env = process.env): string {
-  const direct = flag ?? env.QUICKIE_API_URL ?? pf?.api;
+  const direct = nonEmpty(flag) ?? nonEmpty(env.QUICKIE_API_URL) ?? nonEmpty(pf?.api);
   if (direct) return normalizeApiUrl(direct);
   const hosts = Object.keys(readCredentials(env).hosts);
   if (hosts.length === 1 && hosts[0]) return hosts[0];
@@ -94,9 +138,98 @@ export function resolveApiUrl(flag: string | undefined, pf: ProjectFile | undefi
 }
 
 /** D2: `QUICKIE_TOKEN` > credentials for the resolved API URL. */
-export function resolveToken(apiUrl: string, env = process.env): string {
-  if (env.QUICKIE_TOKEN) return env.QUICKIE_TOKEN;
+export function resolveTokenInfo(apiUrl: string, env = process.env): TokenInfo {
+  const envTok = nonEmpty(env.QUICKIE_TOKEN);
+  if (envTok) return { token: envTok, fromEnv: true };
   const entry = readCredentials(env).hosts[apiUrl];
-  if (entry) return entry.token;
+  if (entry) {
+    return { token: entry.token, tokenId: entry.tokenId, credOrgSlug: entry.orgSlug, fromEnv: false };
+  }
   throw new CliError(`not logged in to ${apiUrl}; run: quickie login --api ${apiUrl}`, EXIT.auth);
+}
+
+export function resolveToken(apiUrl: string, env = process.env): string {
+  return resolveTokenInfo(apiUrl, env).token;
+}
+
+/** D2: `-p/--project` > `QUICKIE_PROJECT` > `.quickie.json project` > error exit 2. */
+export function resolveProject(flag: string | undefined, pf: ProjectFile | undefined, env = process.env): string {
+  const project = nonEmpty(flag) ?? nonEmpty(env.QUICKIE_PROJECT) ?? nonEmpty(pf?.project);
+  if (!project) throw new CliError("no project: pass -p, set QUICKIE_PROJECT, or run quickie init", EXIT.usage);
+  return project;
+}
+
+/** D2: `-e/--env` > `QUICKIE_ENV` > `.quickie.json environment` > error exit 2. */
+export function resolveEnv(flag: string | undefined, pf: ProjectFile | undefined, env = process.env): string {
+  const envSlug = nonEmpty(flag) ?? nonEmpty(env.QUICKIE_ENV) ?? nonEmpty(pf?.environment);
+  if (!envSlug) throw new CliError("no environment: pass -e, set QUICKIE_ENV, or run quickie init", EXIT.usage);
+  return envSlug;
+}
+
+/** D2: `--org` > `QUICKIE_ORG` > `.quickie.json org` > the token's org (from credentials or `GET /v1/me`). */
+export async function resolveOrg(
+  flag: string | undefined,
+  pf: ProjectFile | undefined,
+  apiUrl: string,
+  tokenInfo: TokenInfo,
+  opts: { env?: NodeJS.ProcessEnv; fetchMe?: (apiUrl: string, token: string) => Promise<MeResponse> } = {},
+): Promise<string> {
+  const env = opts.env ?? process.env;
+  const direct = nonEmpty(flag) ?? nonEmpty(env.QUICKIE_ORG) ?? nonEmpty(pf?.org);
+  if (direct) return direct;
+  if (!tokenInfo.fromEnv && nonEmpty(tokenInfo.credOrgSlug)) return tokenInfo.credOrgSlug as string;
+  const me = await (opts.fetchMe ?? getMe)(apiUrl, tokenInfo.token);
+  const slug = me.orgs[0]?.slug;
+  if (!slug) throw new CliError("no org for this token", EXIT.auth);
+  return slug;
+}
+
+/** Resolves full D2 target (apiUrl, token, org, project, env). */
+export async function resolveTarget(
+  flags: CommonFlags,
+  opts: {
+    cwd?: string;
+    env?: NodeJS.ProcessEnv;
+    fetchMe?: (apiUrl: string, token: string) => Promise<MeResponse>;
+  } = {},
+): Promise<ResolvedTarget> {
+  const env = opts.env ?? process.env;
+  const pf = findProjectFile(opts.cwd)?.data;
+  const apiUrl = resolveApiUrl(flags.api, pf, env);
+  const tokenInfo = resolveTokenInfo(apiUrl, env);
+  const project = resolveProject(flags.project, pf, env);
+  const envSlug = resolveEnv(flags.env, pf, env);
+  const org = await resolveOrg(flags.org, pf, apiUrl, tokenInfo, { env, fetchMe: opts.fetchMe });
+  return {
+    apiUrl,
+    token: tokenInfo.token,
+    tokenId: tokenInfo.tokenId,
+    org,
+    project,
+    env: envSlug,
+    projectFile: pf,
+  };
+}
+
+/** Resolves org-level D2 context (apiUrl, token, org) without requiring project or env. */
+export async function resolveOrgContext(
+  flags: Pick<CommonFlags, "api" | "org">,
+  opts: {
+    cwd?: string;
+    env?: NodeJS.ProcessEnv;
+    fetchMe?: (apiUrl: string, token: string) => Promise<MeResponse>;
+  } = {},
+): Promise<ResolvedOrgContext> {
+  const env = opts.env ?? process.env;
+  const pf = findProjectFile(opts.cwd)?.data;
+  const apiUrl = resolveApiUrl(flags.api, pf, env);
+  const tokenInfo = resolveTokenInfo(apiUrl, env);
+  const org = await resolveOrg(flags.org, pf, apiUrl, tokenInfo, { env, fetchMe: opts.fetchMe });
+  return {
+    apiUrl,
+    token: tokenInfo.token,
+    tokenId: tokenInfo.tokenId,
+    org,
+    projectFile: pf,
+  };
 }

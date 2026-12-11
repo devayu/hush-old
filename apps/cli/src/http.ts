@@ -15,29 +15,43 @@ export class HttpFailure extends Error {
   }
 }
 
-type Opts = { method?: string; headers?: Record<string, string>; timeoutMs?: number };
+export type RequestOpts = {
+  method?: string;
+  headers?: Record<string, string>;
+  body?: unknown;
+  timeoutMs?: number;
+  retry?: boolean;
+};
 
 /**
  * `fetch` with a 10 s timeout, `User-Agent: quickie-cli/<v>` and one retry on
  * network error for GET. Network failures surface as `api_unreachable`.
  */
-export async function request(apiUrl: string, token: string, path: string, opts: Opts = {}): Promise<Response> {
+export async function request(apiUrl: string, token: string, path: string, opts: RequestOpts = {}): Promise<Response> {
   const method = opts.method ?? "GET";
+  const headers: Record<string, string> = {
+    authorization: `Bearer ${token}`,
+    "user-agent": `quickie-cli/${VERSION}`,
+    accept: "application/json",
+    ...opts.headers,
+  };
+  let body: string | undefined;
+  if (opts.body !== undefined) {
+    headers["content-type"] = "application/json";
+    body = JSON.stringify(opts.body);
+  }
+  const timeoutMs = opts.timeoutMs ?? 10_000;
   const attempt = () =>
     fetch(`${apiUrl}${path}`, {
       method,
-      headers: {
-        authorization: `Bearer ${token}`,
-        "user-agent": `quickie-cli/${VERSION}`,
-        accept: "application/json",
-        ...opts.headers,
-      },
-      signal: AbortSignal.timeout(opts.timeoutMs ?? 10_000),
+      headers,
+      body,
+      signal: AbortSignal.timeout(timeoutMs),
     });
   try {
     return await attempt();
   } catch (e) {
-    if (method === "GET") {
+    if (method === "GET" && opts.retry !== false) {
       try {
         return await attempt();
       } catch {
@@ -58,13 +72,38 @@ export async function ensureOk(res: Response): Promise<Response> {
   throw new HttpFailure(res.status, "internal", `HTTP ${res.status}`);
 }
 
-export async function getMe(apiUrl: string, token: string): Promise<MeResponse> {
+export async function requestJson<T>(apiUrl: string, token: string, path: string, opts: RequestOpts = {}): Promise<T> {
   try {
-    const res = await ensureOk(await request(apiUrl, token, "/v1/me"));
-    return (await res.json()) as MeResponse;
+    const res = await ensureOk(await request(apiUrl, token, path, opts));
+    return (await res.json()) as T;
   } catch (e) {
     throw toCliError(e);
   }
+}
+
+export async function requestNoContent(
+  apiUrl: string,
+  token: string,
+  path: string,
+  opts: RequestOpts = {},
+): Promise<void> {
+  try {
+    await ensureOk(await request(apiUrl, token, path, opts));
+  } catch (e) {
+    throw toCliError(e);
+  }
+}
+
+export async function getMe(apiUrl: string, token: string): Promise<MeResponse> {
+  return await requestJson<MeResponse>(apiUrl, token, "/v1/me");
+}
+
+export function orgPath(org: string, suffix = ""): string {
+  return `/v1/orgs/${encodeURIComponent(org)}${suffix}`;
+}
+
+export function envPath(org: string, project: string, env: string, suffix = ""): string {
+  return `/v1/orgs/${encodeURIComponent(org)}/projects/${encodeURIComponent(project)}/envs/${encodeURIComponent(env)}${suffix}`;
 }
 
 export function toCliError(e: unknown): Error {

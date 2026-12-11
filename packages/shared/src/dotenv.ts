@@ -1,5 +1,15 @@
 export type DotenvEntry = { key: string; value: string; line: number };
 
+export class DotenvSerializeError extends Error {
+  constructor(
+    readonly key: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "DotenvSerializeError";
+  }
+}
+
 /**
  * Parse a .env file into ordered entries. Supports `KEY=value`, `export KEY=value`,
  * single quotes (literal), double quotes (with \n, \r, \t, \", \\ and \$ escapes,
@@ -82,4 +92,41 @@ export function parseDotenv(text: string): DotenvEntry[] {
     if (key) out.push({ key, value, line: startLine });
   }
   return out;
+}
+
+/**
+ * Serialize a KEY->value map to dotenv format (PLAN D5).
+ * Keys are sorted; values are double-quoted with `\n` as `\\n`, `\r` as `\\r` and `$` as `\\$`.
+ * Refuses values containing `"` or `\\` so `@next/env` round-trips unambiguously.
+ */
+export function serializeDotenv(map: Record<string, string>, opts: { header?: string } = {}): string {
+  const lines: string[] = [];
+  if (opts.header) lines.push(opts.header);
+  for (const key of Object.keys(map).sort()) {
+    const value = map[key] ?? "";
+    if (value.includes('"') || value.includes("\\")) {
+      throw new DotenvSerializeError(
+        key,
+        `cannot serialize ${key} as dotenv (value contains '"' or '\\\\'); use 'quickie run' or '--format json'`,
+      );
+    }
+    const escaped = value.replace(/\r/g, "\\r").replace(/\n/g, "\\n").replace(/\$/g, "\\$");
+    lines.push(`${key}="${escaped}"`);
+  }
+  return lines.length > 0 ? `${lines.join("\n")}\n` : "";
+}
+
+/**
+ * Serialize a KEY->value map to POSIX shell `export KEY='value'` lines (PLAN D5).
+ * Keys are sorted; single quotes are escaped as `'\\''`.
+ */
+export function serializeShell(map: Record<string, string>, opts: { header?: string } = {}): string {
+  const lines: string[] = [];
+  if (opts.header) lines.push(opts.header);
+  for (const key of Object.keys(map).sort()) {
+    const value = map[key] ?? "";
+    const escaped = value.replace(/'/g, "'\\''");
+    lines.push(`export ${key}='${escaped}'`);
+  }
+  return lines.length > 0 ? `${lines.join("\n")}\n` : "";
 }

@@ -34,3 +34,33 @@ export async function readHidden(prompt: string): Promise<string> {
     stdin.on("data", onData);
   });
 }
+
+/** Reads a single line from stdin (echoed on TTY), prompting on stderr. */
+export async function readLine(prompt: string): Promise<string> {
+  process.stderr.write(prompt);
+  if (!process.stdin.isTTY) {
+    const all = await readAllStdin();
+    const nl = all.indexOf("\n");
+    return (nl === -1 ? all : all.slice(0, nl)).replace(/\r$/, "");
+  }
+  return await new Promise<string>((resolve) => {
+    let buf = "";
+    const stdin = process.stdin;
+    stdin.resume();
+    stdin.setEncoding("utf8");
+    const finish = (v: string) => {
+      stdin.pause();
+      stdin.off("data", onData);
+      stdin.off("end", onEnd);
+      resolve(v);
+    };
+    const onData = (chunk: string) => {
+      buf += chunk;
+      const nl = buf.indexOf("\n");
+      if (nl !== -1) finish(buf.slice(0, nl).replace(/\r$/, ""));
+    };
+    const onEnd = () => finish(buf.replace(/\r?\n$/, ""));
+    stdin.on("data", onData);
+    stdin.on("end", onEnd);
+  });
+}

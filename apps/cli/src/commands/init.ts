@@ -1,14 +1,16 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isValidSlug } from "@quickie/shared";
-import { PROJECT_FILE, type ProjectFile, resolveApiUrl, resolveToken } from "../config";
+import { isValidSlug, type ProjectDetailResponse, type ProjectsListResponse } from "@quickie/shared";
+import { nonEmpty, PROJECT_FILE, type ProjectFile, resolveOrgContext } from "../config";
 import { CliError, EXIT } from "../errors";
-import { getMe } from "../http";
+import { orgPath, requestJson } from "../http";
+import { readLine } from "../prompt";
 
 /**
- * `quickie init -p <project> [-e <env>] [--org <org>] [--force]` writes
- * `.quickie.json` in cwd. It never contains secrets or tokens.
- * M0: requires `-p` (the interactive project picker needs the projects list, M2).
+ * `quickie init [-p] [-e] [--org] [--force]` (PLAN D3).
+ * Without `-p`, lists projects and prompts for a number. Verifies project and
+ * environment exist, then writes `.quickie.json` in cwd (refuses to overwrite
+ * without `--force`).
  */
 export async function init(opts: {
   api?: string;
@@ -21,23 +23,56 @@ export async function init(opts: {
   if (existsSync(path) && !opts.force) {
     throw new CliError(`${PROJECT_FILE} already exists; pass --force to overwrite`, EXIT.usage);
   }
-  const project = opts.project ?? process.env.QUICKIE_PROJECT;
-  if (!project) throw new CliError("pass -p <project>", EXIT.usage);
-  const environment = opts.env ?? process.env.QUICKIE_ENV ?? "dev";
-  for (const s of [project, environment]) {
-    if (!isValidSlug(s)) throw new CliError(`invalid slug: ${s}`, EXIT.usage);
+
+  const ctx = await resolveOrgContext({ api: opts.api, org: opts.org });
+
+  let project = nonEmpty(opts.project) ?? nonEmpty(process.env.QUICKIE_PROJECT);
+  if (!project) {
+    const list = await requestJson<ProjectsListResponse>(ctx.apiUrl, ctx.token, orgPath(ctx.org, "/projects"));
+    if (list.projects.length === 0) {
+      throw new CliError(`no projects found in org "${ctx.org}"; create one in the dashboard first`, EXIT.general);
+    }
+    process.stderr.write("Select a project:\n");
+    for (let i = 0; i < list.projects.length; i++) {
+      const p = list.projects[i];
+      if (!p) continue;
+      const label = p.name && p.name !== p.slug ? `${p.slug} (${p.name})` : p.slug;
+      process.stderr.write(`  ${i + 1}) ${label}\n`);
+    }
+    const answer = (await readLine("Project number [1]: ")).trim();
+    const idx = answer === "" ? 1 : Number(answer);
+    if (!Number.isInteger(idx) || idx < 1 || idx > list.projects.length) {
+      throw new CliError(`invalid selection: ${answer || "(empty)"}`, EXIT.usage);
+    }
+    const chosen = list.projects[idx - 1];
+    if (!chosen) throw new CliError("invalid selection", EXIT.usage);
+    project = chosen.slug;
   }
 
-  const api = resolveApiUrl(opts.api, undefined);
-  let org = opts.org ?? process.env.QUICKIE_ORG;
-  if (!org) {
-    const me = await getMe(api, resolveToken(api));
-    org = me.orgs[0]?.slug;
-    if (!org) throw new CliError("this token has no org", EXIT.auth);
+  if (!isValidSlug(project)) throw new CliError(`invalid slug: ${project}`, EXIT.usage);
+
+  const detail = await requestJson<ProjectDetailResponse>(
+    ctx.apiUrl,
+    ctx.token,
+    orgPath(ctx.org, `/projects/${encodeURIComponent(project)}`),
+  );
+
+  const environment = nonEmpty(opts.env) ?? nonEmpty(process.env.QUICKIE_ENV) ?? "dev";
+  if (!isValidSlug(environment)) throw new CliError(`invalid slug: ${environment}`, EXIT.usage);
+
+  const envExists = detail.environments.some((e) => e.slug === environment);
+  if (!envExists) {
+    const available = detail.environments.map((e) => e.slug).join(", ") || "(none)";
+    throw new CliError(
+      `environment "${environment}" does not exist in project "${project}" (available: ${available})`,
+      EXIT.general,
+    );
   }
 
-  const data: ProjectFile = { api, org, project, environment };
+  const data: ProjectFile = { api: ctx.apiUrl, org: ctx.org, project, environment };
   writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`);
-  process.stderr.write(`Wrote ${PROJECT_FILE} (${org}/${project}/${environment}). Commit it; it holds no secrets.\n`);
+  process.stderr.write(
+    `Wrote ${PROJECT_FILE} (${ctx.org}/${project}/${environment}). Commit it; it holds no secrets.\n`,
+  );
   return 0;
 }
