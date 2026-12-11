@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { createApp } from "../src/app";
+import { type AppDeps, createApp } from "../src/app";
 import { createApiToken } from "../src/auth/api-token";
 import { createAuth } from "../src/auth/better-auth";
 import type { Config } from "../src/config";
@@ -7,6 +7,7 @@ import { generateKeyLine, type Keyring, parseKeyring } from "../src/crypto/keyri
 import { createDb, type Db } from "../src/db/client";
 import { runMigrations } from "../src/db/migrate";
 import { orgMembers, orgs } from "../src/db/schema";
+import type { Logger } from "../src/log";
 
 export const PROXY_SECRET = "test-proxy-secret";
 export const UI_ORIGIN = "http://localhost:3000";
@@ -31,12 +32,14 @@ export function testConfig(over: Partial<Config> = {}): Config {
   };
 }
 
-export function makeTestApp(opts: { db?: Db; config?: Partial<Config> } = {}) {
+export function makeTestApp(
+  opts: { db?: Db; config?: Partial<Config>; log?: Logger; rateLimits?: AppDeps["rateLimits"] } = {},
+) {
   const config = testConfig(opts.config);
   const db = opts.db ?? createDb(":memory:");
   runMigrations(db);
   const auth = createAuth(db, config);
-  const app = createApp({ db, auth, config });
+  const app = createApp({ db, auth, config, log: opts.log, rateLimits: opts.rateLimits });
   return { app, db, auth, config };
 }
 
@@ -84,6 +87,6 @@ export async function seedUser(t: TestApp, email: string) {
     .where(eq(orgMembers.userId, userId))
     .get();
   if (!org) throw new Error("no personal org");
-  const { token } = createApiToken(t.db, { orgId: org.id, userId, name: "test", scope: "write" });
-  return { userId, orgId: org.id, orgSlug: org.slug, cookie, token };
+  const { token, id: tokenId } = createApiToken(t.db, { orgId: org.id, userId, name: "test", scope: "write" });
+  return { userId, orgId: org.id, orgSlug: org.slug, cookie, token, tokenId };
 }

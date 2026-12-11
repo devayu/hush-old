@@ -16,7 +16,8 @@ const REDACT = new Set([
 ]);
 
 function redact(v: unknown, depth = 0): unknown {
-  if (depth > 6 || v === null || typeof v !== "object") return v;
+  if (v === null || typeof v !== "object") return v;
+  if (depth > 12) return "[truncated]";
   if (Array.isArray(v)) return v.map((x) => redact(x, depth + 1));
   const out: Record<string, unknown> = {};
   for (const [k, val] of Object.entries(v as Record<string, unknown>)) {

@@ -13,6 +13,7 @@ export const proxyGate = createMiddleware<AppEnv>(async (c, next) => {
   const headers = new Headers(raw.headers);
   headers.delete("x-quickie-proxy-secret");
   headers.set("x-quickie-client-ip", c.get("clientIp"));
+  headers.set("x-request-id", c.get("requestId"));
   const hasBody = raw.method !== "GET" && raw.method !== "HEAD";
   const init: RequestInit & { duplex?: "half" } = {
     method: raw.method,

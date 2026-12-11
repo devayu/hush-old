@@ -24,6 +24,45 @@ export function resolveOrg(db: Db) {
   });
 }
 
+/** C6 step 7a: project by slug, scoped to the resolved org. */
+export function resolveProject(db: Db) {
+  return createMiddleware<AppEnv>(async (c, next) => {
+    const org = c.get("org");
+    const project = db
+      .select()
+      .from(projects)
+      .where(
+        and(eq(projects.orgId, org.id), eq(projects.slug, c.req.param("project") ?? ""), isNull(projects.deletedAt)),
+      )
+      .get();
+    if (!project) throw notFound();
+    c.set("project", project);
+    await next();
+  });
+}
+
+/** C6 step 7b: environment by slug, scoped to the resolved org and project. */
+export function resolveEnv(db: Db) {
+  return createMiddleware<AppEnv>(async (c, next) => {
+    const org = c.get("org");
+    const project = c.get("project");
+    const env = db
+      .select()
+      .from(environments)
+      .where(
+        and(
+          eq(environments.orgId, org.id),
+          eq(environments.projectId, project.id),
+          eq(environments.slug, c.req.param("env") ?? ""),
+        ),
+      )
+      .get();
+    if (!env) throw notFound();
+    c.set("environment", env);
+    await next();
+  });
+}
+
 /** C6 step 7: project then environment, scoped to the resolved org. */
 export function resolveProjectEnv(db: Db) {
   return createMiddleware<AppEnv>(async (c, next) => {
@@ -39,7 +78,13 @@ export function resolveProjectEnv(db: Db) {
     const env = db
       .select()
       .from(environments)
-      .where(and(eq(environments.projectId, project.id), eq(environments.slug, c.req.param("env") ?? "")))
+      .where(
+        and(
+          eq(environments.orgId, org.id),
+          eq(environments.projectId, project.id),
+          eq(environments.slug, c.req.param("env") ?? ""),
+        ),
+      )
       .get();
     if (!env) throw notFound();
     c.set("project", project);

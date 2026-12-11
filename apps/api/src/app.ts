@@ -12,13 +12,23 @@ import { errorBody, errorResponse, HttpError } from "./errors";
 import { type Logger, silentLogger } from "./log";
 import { clientIp } from "./middleware/clientIp";
 import { proxyGate } from "./middleware/proxyGate";
+import { principalRateLimit, TokenBucketLimiter } from "./middleware/rateLimit";
 import { requestId } from "./middleware/requestId";
 import { resolveOrg, resolveProjectEnv } from "./middleware/resolve";
 import { exportRoutes } from "./routes/export";
 import { healthRoutes } from "./routes/health";
 import { meRoutes } from "./routes/me";
 
-export type AppDeps = { db: Db; auth: Auth; config: Config; log?: Logger };
+export type AppDeps = {
+  db: Db;
+  auth: Auth;
+  config: Config;
+  log?: Logger;
+  rateLimits?: {
+    failedToken?: TokenBucketLimiter;
+    principal?: TokenBucketLimiter;
+  };
+};
 
 /**
  * Rewrites Better Auth's 429 and `user_disabled` 403 into our error shape;
@@ -36,6 +46,7 @@ export async function normalizeAuthResponse(res: Response, requestId: string): P
           "content-type": "application/json",
           "retry-after": String(retryAfterSeconds),
           "x-retry-after": String(retryAfterSeconds),
+          "x-request-id": requestId,
           "cache-control": "no-store",
         },
       },
@@ -49,14 +60,20 @@ export async function normalizeAuthResponse(res: Response, requestId: string): P
     if (body?.code === "user_disabled" || body?.code === "USER_DISABLED") {
       return new Response(JSON.stringify(errorBody("user_disabled", "This account is disabled.", requestId)), {
         status: 403,
-        headers: { "content-type": "application/json", "cache-control": "no-store" },
+        headers: {
+          "content-type": "application/json",
+          "x-request-id": requestId,
+          "cache-control": "no-store",
+        },
       });
     }
   }
   return res;
 }
 
-export function createApp({ db, auth, config, log = silentLogger }: AppDeps): Hono<AppEnv> {
+export function createApp({ db, auth, config, log = silentLogger, rateLimits }: AppDeps): Hono<AppEnv> {
+  const failedTokenLimiter = rateLimits?.failedToken ?? new TokenBucketLimiter(30, 60);
+  const principalLimiter = rateLimits?.principal ?? new TokenBucketLimiter(600, 60);
   let locked = false;
   try {
     checkCanaries(db, config.masterKeys);
@@ -109,7 +126,8 @@ export function createApp({ db, auth, config, log = silentLogger }: AppDeps): Ho
       onError: (c) => errorResponse(c, 400, "validation_failed", "Request body is larger than 1 MiB."),
     }),
   );
-  v1.use(authenticate(db, (c) => verifyWebSession(c, auth, db)));
+  v1.use(authenticate(db, (c) => verifyWebSession(c, auth, db), { failedTokenLimiter }));
+  v1.use(principalRateLimit(principalLimiter));
   v1.route("/", meRoutes(db));
   v1.use("/orgs/:org/*", resolveOrg(db));
   v1.use("/orgs/:org/projects/:project/envs/:env/*", resolveProjectEnv(db));
