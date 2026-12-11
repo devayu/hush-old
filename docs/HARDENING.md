@@ -27,6 +27,10 @@ This is the work that stands between the current build and handing it real side-
    redirect writes 0644 under the default umask and the gitignore check never runs.
 6. **Tokens never expire by default.** Web `create-token-panel.tsx:52` defaults to "never"; CLI
    `token.ts:39-46` has no default.
+7. **`quickie run` leaks the server's own secrets into the child.** Bun auto-loads `.env.local` from the
+   working directory, so running the CLI from the repo root hands the child `QUICKIE_MASTER_KEYS`,
+   `QUICKIE_PROXY_SECRET` and `BETTER_AUTH_SECRET`. Confirmed with `bun -e`. Any app launched this way
+   inherits the master key.
 
 ## LOSS
 
@@ -56,6 +60,7 @@ This is the work that stands between the current build and handing it real side-
 | Error pages | `app.ts:153-161` returns a generic 500. Nothing to add. | none |
 | Backups in a bucket | Ciphertext + metadata (emails, key names). Doc: private bucket, scoped R2 key, never put `master_keys` in it. | doc |
 | Master key in an env var (blocker 3) | IN H1 | code |
+| Server keys leaking into a `run` child via Bun's `.env.local` (blocker 7) | IN H4 | code |
 
 ## Milestones, ordered by risk reduction per hour
 
@@ -120,6 +125,9 @@ The master-key answer is documentation, a checklist and a check. There is no esc
   refuse unless `--force` (its path cannot be gitignore-checked).
 - On 401 from any command, `http.ts` deletes that token's cache directory (today only `run` does).
 - `DEFAULT_MAX_STALE_SEC` (`cache.ts:33`): 259200 -> 86400. Update PLAN D6.
+- Strip inherited server secrets from the child (blocker 7): `run` deletes any key matching
+  `/^(QUICKIE_|BETTER_AUTH_)/` that it did not itself inject, unless `--preserve-env KEY` names it.
+  Same for `pull`'s shell output? No: `pull` writes only the fetched keys.
 - Tests: extend `pull.test.ts`, `precedence.test.ts`.
 - Verify: `bun test apps/cli` -> `0 fail`; `umask 022; bun run cli pull -p demo -e dev > /tmp/x.env;
   echo $?` -> `2`.
