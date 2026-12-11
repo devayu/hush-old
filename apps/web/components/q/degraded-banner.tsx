@@ -5,7 +5,7 @@ import { BlockLoader } from "./block-loader";
 import { useHealth } from "./health-provider";
 
 const COPY = {
-  down: "The quickie API is not responding. Secrets can't be loaded or changed until it's back. Checking again in 30 s.",
+  down: "The hush API is not responding. Secrets can't be loaded or changed until it's back. Checking again in 30 s.",
   degraded: "The API is running but can't decrypt secrets. Reads and writes are blocked until the key check passes.",
 } as const;
 

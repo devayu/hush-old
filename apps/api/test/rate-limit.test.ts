@@ -14,7 +14,7 @@ describe("rate limits (C7)", () => {
     for (let i = 1; i <= 5; i++) {
       const res = await t.app.request("/api/auth/sign-in/email", {
         method: "POST",
-        headers: proxyHeaders({ "x-quickie-client-ip": ipA }),
+        headers: proxyHeaders({ "x-hush-client-ip": ipA }),
         body: JSON.stringify({ email: "me@x.dev", password: "wrong-password-123" }),
       });
       expect(res.status).toBe(401);
@@ -22,7 +22,7 @@ describe("rate limits (C7)", () => {
 
     const sixth = await t.app.request("/api/auth/sign-in/email", {
       method: "POST",
-      headers: proxyHeaders({ "x-quickie-client-ip": ipA }),
+      headers: proxyHeaders({ "x-hush-client-ip": ipA }),
       body: JSON.stringify({ email: "me@x.dev", password: TEST_PASSWORD }),
     });
     expect(sixth.status).toBe(429);
@@ -41,7 +41,7 @@ describe("rate limits (C7)", () => {
     // A different trusted IP is not affected.
     const otherIp = await t.app.request("/api/auth/sign-in/email", {
       method: "POST",
-      headers: proxyHeaders({ "x-quickie-client-ip": ipB }),
+      headers: proxyHeaders({ "x-hush-client-ip": ipB }),
       body: JSON.stringify({ email: "me@x.dev", password: TEST_PASSWORD }),
     });
     expect(otherIp.status).toBe(200);
@@ -55,13 +55,13 @@ describe("rate limits (C7)", () => {
 
     for (let i = 1; i <= 30; i++) {
       const res = await t.app.request("/v1/me", {
-        headers: proxyHeaders({ "x-quickie-client-ip": ipA, authorization: badBearer }),
+        headers: proxyHeaders({ "x-hush-client-ip": ipA, authorization: badBearer }),
       });
       expect(res.status).toBe(401);
     }
 
     const res31 = await t.app.request("/v1/me", {
-      headers: proxyHeaders({ "x-quickie-client-ip": ipA, authorization: badBearer }),
+      headers: proxyHeaders({ "x-hush-client-ip": ipA, authorization: badBearer }),
     });
     expect(res31.status).toBe(429);
     const retryAfter = Number(res31.headers.get("retry-after"));
@@ -77,7 +77,7 @@ describe("rate limits (C7)", () => {
 
     // Different trusted IP still gets 401 (not 429).
     const other = await t.app.request("/v1/me", {
-      headers: proxyHeaders({ "x-quickie-client-ip": ipB, authorization: badBearer }),
+      headers: proxyHeaders({ "x-hush-client-ip": ipB, authorization: badBearer }),
     });
     expect(other.status).toBe(401);
   });
@@ -90,19 +90,19 @@ describe("rate limits (C7)", () => {
 
     for (let i = 1; i <= 30; i++) {
       const res = await t.app.request("/v1/me", {
-        headers: proxyHeaders({ "x-quickie-client-ip": ip, authorization: badBearer }),
+        headers: proxyHeaders({ "x-hush-client-ip": ip, authorization: badBearer }),
       });
       expect(res.status).toBe(401);
     }
 
     // The bucket is empty, but a valid token is verified first and never touches it.
     const valid = await t.app.request("/v1/me", {
-      headers: proxyHeaders({ "x-quickie-client-ip": ip, authorization: `Bearer ${s.token}` }),
+      headers: proxyHeaders({ "x-hush-client-ip": ip, authorization: `Bearer ${s.token}` }),
     });
     expect(valid.status).toBe(200);
 
     const blocked = await t.app.request("/v1/me", {
-      headers: proxyHeaders({ "x-quickie-client-ip": ip, authorization: badBearer }),
+      headers: proxyHeaders({ "x-hush-client-ip": ip, authorization: badBearer }),
     });
     expect(blocked.status).toBe(429);
     const retryAfter = Number(blocked.headers.get("retry-after"));
@@ -119,16 +119,16 @@ describe("rate limits (C7)", () => {
     expect(rows).toHaveLength(1);
   });
 
-  test("spoofed x-quickie-client-ip without proxy secret cannot bypass failed-token limit", async () => {
+  test("spoofed x-hush-client-ip without proxy secret cannot bypass failed-token limit", async () => {
     const t = makeTestApp();
     const badBearer = `Bearer hush_${"B".repeat(43)}`;
 
-    // Rotate x-quickie-client-ip on every request WITHOUT the proxy secret: all share the same untrusted bucket.
+    // Rotate x-hush-client-ip on every request WITHOUT the proxy secret: all share the same untrusted bucket.
     for (let i = 1; i <= 30; i++) {
       const res = await t.app.request("/v1/me", {
         headers: {
           authorization: badBearer,
-          "x-quickie-client-ip": `198.51.100.${i}`,
+          "x-hush-client-ip": `198.51.100.${i}`,
         },
       });
       expect(res.status).toBe(401);
@@ -137,7 +137,7 @@ describe("rate limits (C7)", () => {
     const res31 = await t.app.request("/v1/me", {
       headers: {
         authorization: badBearer,
-        "x-quickie-client-ip": "198.51.100.99",
+        "x-hush-client-ip": "198.51.100.99",
       },
     });
     expect(res31.status).toBe(429);

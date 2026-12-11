@@ -211,7 +211,7 @@ export function ChangePasswordDialog({
 
         {apiDown ? (
           <div role="alert" className="border border-warning bg-warning-subtle p-3 type-body text-foreground">
-            Can&apos;t change your password while the quickie API is not responding.
+            Can&apos;t change your password while the hush API is not responding.
           </div>
         ) : null}
 

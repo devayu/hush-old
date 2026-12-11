@@ -19,7 +19,7 @@ describe("proxyGate on /api/auth/*", () => {
     const { app } = makeTestApp();
     const res = await app.request("/api/auth/sign-in/email", {
       method: "POST",
-      headers: proxyHeaders({ "x-quickie-proxy-secret": `${PROXY_SECRET}x` }),
+      headers: proxyHeaders({ "x-hush-proxy-secret": `${PROXY_SECRET}x` }),
       body,
     });
     expect(res.status).toBe(404);
@@ -32,7 +32,7 @@ describe("proxyGate on /api/auth/*", () => {
     await seedUser(t, "me@x.dev");
     const ok = await t.app.request("/api/auth/sign-in/email", { method: "POST", headers: proxyHeaders(), body });
     expect(ok.status).toBe(200);
-    expect(ok.headers.getSetCookie().some((c) => c.startsWith("quickie.session_token="))).toBe(true);
+    expect(ok.headers.getSetCookie().some((c) => c.startsWith("hush.session_token="))).toBe(true);
 
     const bad = await t.app.request("/api/auth/sign-in/email", {
       method: "POST",
@@ -42,12 +42,12 @@ describe("proxyGate on /api/auth/*", () => {
     expect(bad.status).toBe(401);
   });
 
-  test("spoofed x-quickie-client-ip without the secret is ignored", async () => {
+  test("spoofed x-hush-client-ip without the secret is ignored", async () => {
     const t = makeTestApp();
     const { token } = await seedUser(t, "me@x.dev");
     // a token request (no proxy secret) cannot choose the IP recorded for the token
     const res = await t.app.request("/v1/me", {
-      headers: { authorization: `Bearer ${token}`, "x-quickie-client-ip": "6.6.6.6" },
+      headers: { authorization: `Bearer ${token}`, "x-hush-client-ip": "6.6.6.6" },
     });
     expect(res.status).toBe(200);
     const row = t.db.$client.query("select last_used_ip as ip from api_tokens").get() as { ip: string | null };

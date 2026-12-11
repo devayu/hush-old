@@ -13,7 +13,7 @@ type Search = { [key: string]: string | string[] | undefined };
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { project, env } = await params;
-  return { title: `${env} · ${project} · quickie` };
+  return { title: `${env} · ${project} · hush` };
 }
 
 function first(v: string | string[] | undefined): string | undefined {

@@ -22,7 +22,7 @@ type Status =
 const COPY = {
   invalid: "Email or password is incorrect.",
   disabled: "This account is disabled. Ask the server administrator to re-enable it.",
-  down: "Sign-in is unavailable because the quickie API is not responding. Try again in a minute.",
+  down: "Sign-in is unavailable because the hush API is not responding. Try again in a minute.",
   degraded: "The API is running but can't decrypt secrets. Reads and writes are blocked until the key check passes.",
   error: "Something went wrong. Try again.",
 } as const;

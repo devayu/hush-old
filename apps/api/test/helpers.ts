@@ -60,10 +60,10 @@ export function randomIp(): string {
 /** Headers the Next proxy sends to the API. */
 export function proxyHeaders(extra: Record<string, string> = {}): Record<string, string> {
   return {
-    "x-quickie-proxy-secret": PROXY_SECRET,
+    "x-hush-proxy-secret": PROXY_SECRET,
     origin: UI_ORIGIN,
     "content-type": "application/json",
-    "x-quickie-client-ip": randomIp(),
+    "x-hush-client-ip": randomIp(),
     ...extra,
   };
 }

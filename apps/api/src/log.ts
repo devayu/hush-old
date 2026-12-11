@@ -12,7 +12,7 @@ const REDACT = new Set([
   "authorization",
   "cookie",
   "set-cookie",
-  "x-quickie-proxy-secret",
+  "x-hush-proxy-secret",
 ]);
 
 function redact(v: unknown, depth = 0): unknown {

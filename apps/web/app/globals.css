@@ -85,7 +85,7 @@
   --color-card-foreground: var(--foreground);
   --color-ring: var(--ring);
 
-  /* quickie semantic tokens */
+  /* hush semantic tokens */
   --color-sidebar: var(--sidebar);
   --color-surface: var(--surface);
   --color-elevated: var(--elevated);

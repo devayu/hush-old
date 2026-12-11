@@ -18,10 +18,10 @@ export async function forwardAuth(req: Request, deps: ForwardAuthDeps): Promise<
     const v = req.headers.get(name);
     if (v !== null) headers.set(name, v);
   }
-  // Incoming x-quickie-* headers are never forwarded; only ours are set.
-  headers.set("x-quickie-proxy-secret", deps.proxySecret);
+  // Incoming x-hush-* headers are never forwarded; only ours are set.
+  headers.set("x-hush-proxy-secret", deps.proxySecret);
   const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  if (ip) headers.set("x-quickie-client-ip", ip);
+  if (ip) headers.set("x-hush-client-ip", ip);
 
   const hasBody = req.method !== "GET" && req.method !== "HEAD";
   let upstream: Response;
@@ -36,7 +36,7 @@ export async function forwardAuth(req: Request, deps: ForwardAuthDeps): Promise<
     });
   } catch {
     return Response.json(
-      { error: { code: "api_unreachable", message: "The quickie API is not responding.", requestId: "" } },
+      { error: { code: "api_unreachable", message: "The hush API is not responding.", requestId: "" } },
       { status: 503, headers: { "cache-control": "no-store" } },
     );
   }

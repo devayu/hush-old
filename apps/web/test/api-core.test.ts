@@ -98,14 +98,14 @@ describe("createApiFetch", () => {
     const out = await client("http://api.test", { fetch: spy })<{ ok: number }>("/v1/me", {
       method: "POST",
       body: { a: 1 },
-      headers: { cookie: "quickie.session_token=x", "x-quickie-proxy-secret": "spoofed" },
+      headers: { cookie: "hush.session_token=x", "x-hush-proxy-secret": "spoofed" },
     });
     expect(out).toEqual({ ok: 1 });
     expect(seen.url).toBe("http://api.test/v1/me");
     expect(seen.init?.cache).toBe("no-store");
     const h = seen.init?.headers as Record<string, string>;
-    expect(h["x-quickie-proxy-secret"]).toBe("s3cret");
-    expect(h.cookie).toBe("quickie.session_token=x");
+    expect(h["x-hush-proxy-secret"]).toBe("s3cret");
+    expect(h.cookie).toBe("hush.session_token=x");
     expect(h["content-type"]).toBe("application/json");
     expect(seen.init?.body).toBe('{"a":1}');
     expect(seen.init?.signal).toBeInstanceOf(AbortSignal);

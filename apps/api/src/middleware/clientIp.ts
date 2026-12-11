@@ -24,18 +24,18 @@ function socketAddress(c: Parameters<typeof getConnInfo>[0]): string {
 }
 
 /**
- * C6 step 2. Trusted proxy secret -> `x-quickie-client-ip`; else rightmost
+ * C6 step 2. Trusted proxy secret -> `x-hush-client-ip`; else rightmost
  * `X-Forwarded-For` when the peer is loopback (Caddy); else the socket address.
  */
 export function clientIp(proxySecret: string) {
   return createMiddleware<AppEnv>(async (c, next) => {
-    const presented = c.req.header("x-quickie-proxy-secret");
+    const presented = c.req.header("x-hush-proxy-secret");
     const trusted = presented !== undefined && safeEqual(presented, proxySecret);
     c.set("proxyTrusted", trusted);
 
     const peer = socketAddress(c);
     let ip = peer;
-    const forwardedClient = c.req.header("x-quickie-client-ip");
+    const forwardedClient = c.req.header("x-hush-client-ip");
     if (trusted && forwardedClient) {
       ip = forwardedClient.trim();
     } else if (peer === "127.0.0.1" || peer === "::1" || peer === "::ffff:127.0.0.1") {

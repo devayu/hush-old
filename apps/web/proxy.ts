@@ -6,7 +6,7 @@ import { type NextRequest, NextResponse } from "next/server";
  * exists; the API does every real check. Never redirects on `user_disabled`.
  */
 export function proxy(request: NextRequest) {
-  if (getSessionCookie(request, { cookiePrefix: "quickie" })) return NextResponse.next();
+  if (getSessionCookie(request, { cookiePrefix: "hush" })) return NextResponse.next();
   const url = request.nextUrl.clone();
   const next = request.nextUrl.pathname + request.nextUrl.search;
   url.pathname = "/login";

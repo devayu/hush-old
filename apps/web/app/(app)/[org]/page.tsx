@@ -5,7 +5,7 @@ import { ProjectsView } from "@/components/projects/projects-view";
 import { ApiError, apiFetch } from "@/lib/api";
 import { requireOrg } from "@/lib/session";
 
-export const metadata: Metadata = { title: "Projects · quickie" };
+export const metadata: Metadata = { title: "Projects · hush" };
 
 export default async function ProjectsPage({ params }: { params: Promise<{ org: string }> }) {
   const { org: slug } = await params;

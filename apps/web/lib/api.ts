@@ -6,9 +6,9 @@ import { serverEnv } from "./env";
 export { ApiError } from "./api-core";
 
 /** Only our own session cookies are forwarded to the API. */
-export function filterQuickieCookies(all: { name: string; value: string }[]): string {
+export function filterHushCookies(all: { name: string; value: string }[]): string {
   return all
-    .filter((c) => c.name.startsWith("quickie.") || c.name.startsWith("__Secure-quickie."))
+    .filter((c) => c.name.startsWith("hush.") || c.name.startsWith("__Secure-hush."))
     .map((c) => `${c.name}=${c.value}`)
     .join("; ");
 }
@@ -19,7 +19,7 @@ export function firstForwardedFor(value: string | null): string {
 
 /**
  * Server components and actions call the API through this (PLAN C2 item 2):
- * forwards quickie cookies, the proxy secret, the client IP and a request id.
+ * forwards hush cookies, the proxy secret, the client IP and a request id.
  */
 export async function apiFetch<T>(
   path: string,
@@ -28,10 +28,10 @@ export async function apiFetch<T>(
   const { apiUrl, proxySecret } = serverEnv();
   const [jar, h] = await Promise.all([cookies(), headers()]);
   const forward: Record<string, string> = { "x-request-id": crypto.randomUUID() };
-  const cookie = filterQuickieCookies(jar.getAll());
+  const cookie = filterHushCookies(jar.getAll());
   if (cookie) forward.cookie = cookie;
   const ip = firstForwardedFor(h.get("x-forwarded-for"));
-  if (ip) forward["x-quickie-client-ip"] = ip;
+  if (ip) forward["x-hush-client-ip"] = ip;
   const ua = h.get("user-agent");
   if (ua) forward["user-agent"] = ua;
   // Optimistic concurrency for secret writes (PUT E/secrets/:key answers 412 on mismatch).

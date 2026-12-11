@@ -10,7 +10,7 @@ import { PixelHeading } from "./pixel-heading";
 const READINGS = {
   unreachable: {
     title: "API unreachable",
-    body: "The quickie API is not responding. Secrets can't be loaded or changed until it's back.",
+    body: "The hush API is not responding. Secrets can't be loaded or changed until it's back.",
   },
   locked: {
     title: "Secrets are locked",

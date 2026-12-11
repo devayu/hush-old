@@ -4,7 +4,7 @@ export const SECRET_KEY_RE = /^[A-Z_][A-Z0-9_]{0,255}$/;
 /** Slugs for orgs, projects and environments. */
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 
-/** Keys with this prefix are reserved for quickie itself. */
+/** Keys with this prefix are reserved for hush itself. */
 export const RESERVED_KEY_PREFIX = "HUSH_";
 
 export const LIMITS = {

@@ -7,7 +7,7 @@ import { type ActionError, isUnreachable } from "@/lib/action-result";
 import { useHealth } from "./health-provider";
 
 export const UNAVAILABLE_TOOLTIP = "Unavailable while the API is down";
-export const UNREACHABLE_TOAST = "Couldn't reach the quickie API. Nothing was changed.";
+export const UNREACHABLE_TOAST = "Couldn't reach the hush API. Nothing was changed.";
 const LOCKED_TOAST = "Secrets are locked. The API can't decrypt secrets, so nothing was changed.";
 
 /** Writes are blocked while health reads down or degraded (locked). Unknown = allowed. */

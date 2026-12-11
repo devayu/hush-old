@@ -22,7 +22,7 @@ export function createAuth(db: Db, config: AuthConfig) {
   const signOutUserByRequest = new WeakMap<Request, string>();
 
   return betterAuth({
-    appName: "quickie",
+    appName: "hush",
     baseURL: config.uiOrigin,
     basePath: "/api/auth",
     trustedOrigins: [config.uiOrigin],
@@ -40,9 +40,9 @@ export function createAuth(db: Db, config: AuthConfig) {
     },
     emailAndPassword: { enabled: true, minPasswordLength: 12 },
     advanced: {
-      cookiePrefix: "quickie",
+      cookiePrefix: "hush",
       database: { generateId: () => newId() },
-      ipAddress: { ipAddressHeaders: ["x-quickie-client-ip"] },
+      ipAddress: { ipAddressHeaders: ["x-hush-client-ip"] },
     },
     session: {
       expiresIn: 60 * 60 * 24 * 14,
@@ -94,7 +94,7 @@ export function createAuth(db: Db, config: AuthConfig) {
     },
     hooks: {
       after: createAuthMiddleware(async (ctx) => {
-        const ip = ctx.headers?.get("x-quickie-client-ip") || null;
+        const ip = ctx.headers?.get("x-hush-client-ip") || null;
         const userAgent = ctx.headers?.get("user-agent") || null;
         const requestId = ctx.headers?.get("x-request-id") || null;
         const returned = ctx.context.returned;

@@ -7,7 +7,7 @@ import "./globals.css";
 import "./motion.css";
 
 export const metadata: Metadata = {
-  title: "quickie",
+  title: "hush",
   description: "Developer secrets manager",
 };
 

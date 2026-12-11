@@ -65,7 +65,7 @@ describe("audit read API & event coverage (M4)", () => {
       (
         await t.app.request("/api/auth/sign-in/email", {
           method: "POST",
-          headers: proxyHeaders({ "x-quickie-client-ip": ip }),
+          headers: proxyHeaders({ "x-hush-client-ip": ip }),
           body: JSON.stringify({ email: "owner@x.dev", password: "wrong-password-12345" }),
         })
       ).status,
@@ -73,7 +73,7 @@ describe("audit read API & event coverage (M4)", () => {
 
     const loginRes = await t.app.request("/api/auth/sign-in/email", {
       method: "POST",
-      headers: proxyHeaders({ "x-quickie-client-ip": ip }),
+      headers: proxyHeaders({ "x-hush-client-ip": ip }),
       body: JSON.stringify({ email: "owner@x.dev", password: TEST_PASSWORD }),
     });
     expect(loginRes.status).toBe(200);
@@ -84,7 +84,7 @@ describe("audit read API & event coverage (M4)", () => {
 
     const cpRes = await t.app.request("/api/auth/change-password", {
       method: "POST",
-      headers: proxyHeaders({ "x-quickie-client-ip": ip, cookie: loginCookie }),
+      headers: proxyHeaders({ "x-hush-client-ip": ip, cookie: loginCookie }),
       body: JSON.stringify({ currentPassword: TEST_PASSWORD, newPassword, revokeOtherSessions: false }),
     });
     expect(cpRes.status).toBe(200);
@@ -98,7 +98,7 @@ describe("audit read API & event coverage (M4)", () => {
       (
         await t.app.request("/api/auth/sign-out", {
           method: "POST",
-          headers: proxyHeaders({ "x-quickie-client-ip": ip, cookie: cpCookie }),
+          headers: proxyHeaders({ "x-hush-client-ip": ip, cookie: cpCookie }),
           body: JSON.stringify({}),
         })
       ).status,
@@ -119,7 +119,7 @@ describe("audit read API & event coverage (M4)", () => {
     expect(
       (
         await t.app.request("/v1/me", {
-          headers: proxyHeaders({ "x-quickie-client-ip": ip, authorization: `Bearer ${badBearer}` }),
+          headers: proxyHeaders({ "x-hush-client-ip": ip, authorization: `Bearer ${badBearer}` }),
         })
       ).status,
     ).toBe(401);
@@ -420,7 +420,7 @@ describe("audit read API & event coverage (M4)", () => {
     // Disabled login attempt with correct password -> 403 user_disabled + auth.login_disabled row
     const disRes = await t.app.request("/api/auth/sign-in/email", {
       method: "POST",
-      headers: proxyHeaders({ "x-quickie-client-ip": randomIp() }),
+      headers: proxyHeaders({ "x-hush-client-ip": randomIp() }),
       body: JSON.stringify({ email: "target@x.dev", password: pw }),
     });
     expect(disRes.status).toBe(403);
@@ -472,7 +472,7 @@ describe("audit read API & event coverage (M4)", () => {
     const longEmail = `${"e".repeat(400)}@x.dev`;
     const failed = await t.app.request("/api/auth/sign-in/email", {
       method: "POST",
-      headers: proxyHeaders({ "x-quickie-client-ip": ip, "user-agent": longUa }),
+      headers: proxyHeaders({ "x-hush-client-ip": ip, "user-agent": longUa }),
       body: JSON.stringify({ email: longEmail, password: "wrong-password-12345" }),
     });
     expect(failed.status).toBeGreaterThanOrEqual(400);

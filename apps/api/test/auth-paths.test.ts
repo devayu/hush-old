@@ -145,7 +145,7 @@ describe("auth paths (C4)", () => {
 
     for (let i = 0; i < 3; i++) {
       const res = await t.app.request("/v1/me", {
-        headers: proxyHeaders({ "x-quickie-client-ip": ip, authorization: `Bearer ${bad}` }),
+        headers: proxyHeaders({ "x-hush-client-ip": ip, authorization: `Bearer ${bad}` }),
       });
       expect(res.status).toBe(401);
     }
@@ -169,7 +169,7 @@ describe("auth paths (C4)", () => {
     // Failed login
     const failRes = await t.app.request("/api/auth/sign-in/email", {
       method: "POST",
-      headers: proxyHeaders({ "x-quickie-client-ip": ip }),
+      headers: proxyHeaders({ "x-hush-client-ip": ip }),
       body: JSON.stringify({ email: "me@x.dev", password: "wrong-password-123" }),
     });
     expect(failRes.status).toBe(401);
@@ -177,7 +177,7 @@ describe("auth paths (C4)", () => {
     // Successful login
     const okRes = await t.app.request("/api/auth/sign-in/email", {
       method: "POST",
-      headers: proxyHeaders({ "x-quickie-client-ip": ip }),
+      headers: proxyHeaders({ "x-hush-client-ip": ip }),
       body: JSON.stringify({ email: "me@x.dev", password: TEST_PASSWORD }),
     });
     expect(okRes.status).toBe(200);
@@ -190,7 +190,7 @@ describe("auth paths (C4)", () => {
     const newPw = "brand-new-password-456";
     const cpRes = await t.app.request("/api/auth/change-password", {
       method: "POST",
-      headers: proxyHeaders({ "x-quickie-client-ip": ip, cookie }),
+      headers: proxyHeaders({ "x-hush-client-ip": ip, cookie }),
       body: JSON.stringify({ currentPassword: TEST_PASSWORD, newPassword: newPw, revokeOtherSessions: true }),
     });
     expect(cpRes.status).toBe(200);
@@ -203,7 +203,7 @@ describe("auth paths (C4)", () => {
     // Sign out
     const soRes = await t.app.request("/api/auth/sign-out", {
       method: "POST",
-      headers: proxyHeaders({ "x-quickie-client-ip": ip, cookie: cookieAfterCp }),
+      headers: proxyHeaders({ "x-hush-client-ip": ip, cookie: cookieAfterCp }),
       body: JSON.stringify({}),
     });
     expect(soRes.status).toBe(200);

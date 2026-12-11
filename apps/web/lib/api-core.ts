@@ -42,7 +42,7 @@ export type ApiFetchInit = {
 export type ApiFetch = <T>(path: string, init?: ApiFetchInit) => Promise<T>;
 
 const unreachable = (message: string) =>
-  new ApiError({ status: 503, code: "api_unreachable", message: `The quickie API is not responding (${message}).` });
+  new ApiError({ status: 503, code: "api_unreachable", message: `The hush API is not responding (${message}).` });
 
 function retryAfterFrom(res: Response): number | undefined {
   const h = res.headers.get("retry-after") ?? res.headers.get("x-retry-after");
@@ -61,7 +61,7 @@ export function createApiFetch(deps: ApiFetchDeps): ApiFetch {
     const headers: Record<string, string> = {
       accept: "application/json",
       ...init.headers,
-      "x-quickie-proxy-secret": deps.proxySecret,
+      "x-hush-proxy-secret": deps.proxySecret,
     };
     let body: string | undefined;
     if (init.body !== undefined) {

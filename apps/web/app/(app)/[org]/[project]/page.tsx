@@ -10,7 +10,7 @@ type Params = { org: string; project: string };
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {
   const { project } = await params;
-  return { title: `${project} · quickie` };
+  return { title: `${project} · hush` };
 }
 
 /** `/[org]/[project]`: keys x environments comparison matrix. */

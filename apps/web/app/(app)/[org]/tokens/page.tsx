@@ -7,7 +7,7 @@ import { TokensView } from "@/components/tokens/tokens-view";
 import { ApiError, apiFetch } from "@/lib/api";
 import { requireOrg } from "@/lib/session";
 
-export const metadata: Metadata = { title: "API tokens · quickie" };
+export const metadata: Metadata = { title: "API tokens · hush" };
 
 export default async function TokensPage({ params }: { params: Promise<{ org: string }> }) {
   const { org: slug } = await params;

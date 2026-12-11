@@ -20,7 +20,7 @@ describe("disabled sign-in and admin password reset (C2/C3)", () => {
     const ip = randomIp();
     const res = await t.app.request("/api/auth/sign-in/email", {
       method: "POST",
-      headers: proxyHeaders({ "x-quickie-client-ip": ip }),
+      headers: proxyHeaders({ "x-hush-client-ip": ip }),
       body: JSON.stringify({ email: "me@x.dev", password: TEST_PASSWORD }),
     });
 
@@ -114,7 +114,7 @@ describe("disabled sign-in and admin password reset (C2/C3)", () => {
   });
 
   test("admin CLI set-password and disable-user commands work end-to-end", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "quickie-admin-test-"));
+    const dir = mkdtempSync(join(tmpdir(), "hush-admin-test-"));
     try {
       const dbPath = join(dir, "test.db");
       const env = {

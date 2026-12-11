@@ -6,7 +6,7 @@ import { getMe } from "@/lib/session";
 import { safeNext } from "@/lib/utils";
 import { LoginForm } from "./login-form";
 
-export const metadata: Metadata = { title: "Sign in · quickie" };
+export const metadata: Metadata = { title: "Sign in · hush" };
 
 /**
  * Always renders the form unless `/v1/me` proves a live session (then goes to

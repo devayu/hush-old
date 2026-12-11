@@ -24,8 +24,8 @@ describe("forwardAuth (C2 item 1)", () => {
         "x-retry-after": "42",
         "cache-control": "public, max-age=3600",
       });
-      headers.append("set-cookie", "quickie.session_token=tok1; Path=/; HttpOnly; SameSite=Lax");
-      headers.append("set-cookie", "quickie.csrf=csrf2; Path=/; HttpOnly; SameSite=Lax");
+      headers.append("set-cookie", "hush.session_token=tok1; Path=/; HttpOnly; SameSite=Lax");
+      headers.append("set-cookie", "hush.csrf=csrf2; Path=/; HttpOnly; SameSite=Lax");
       return new Response(JSON.stringify({ ok: false }), { status: 429, headers });
     });
 
@@ -46,13 +46,13 @@ describe("forwardAuth (C2 item 1)", () => {
     expect(res.headers.get("content-type")).toBe("application/json");
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.getSetCookie()).toEqual([
-      "quickie.session_token=tok1; Path=/; HttpOnly; SameSite=Lax",
-      "quickie.csrf=csrf2; Path=/; HttpOnly; SameSite=Lax",
+      "hush.session_token=tok1; Path=/; HttpOnly; SameSite=Lax",
+      "hush.csrf=csrf2; Path=/; HttpOnly; SameSite=Lax",
     ]);
     expect(await res.json()).toEqual({ ok: false });
   });
 
-  test("drops incoming x-quickie-* headers, adds proxy secret and first X-Forwarded-For client IP, forwards allowed headers and body", async () => {
+  test("drops incoming x-hush-* headers, adds proxy secret and first X-Forwarded-For client IP, forwards allowed headers and body", async () => {
     let seenUrl = "";
     let seenMethod = "";
     let seenBody = "";
@@ -63,9 +63,9 @@ describe("forwardAuth (C2 item 1)", () => {
       seenMethod = req.method;
       seenBody = await req.text();
       for (const name of [
-        "x-quickie-proxy-secret",
-        "x-quickie-client-ip",
-        "x-quickie-extra",
+        "x-hush-proxy-secret",
+        "x-hush-client-ip",
+        "x-hush-extra",
         "cookie",
         "origin",
         "content-type",
@@ -81,15 +81,15 @@ describe("forwardAuth (C2 item 1)", () => {
     const req = new Request("http://localhost:3000/api/auth/sign-in/email?next=%2F", {
       method: "POST",
       headers: {
-        cookie: "quickie.session_token=abc",
+        cookie: "hush.session_token=abc",
         origin: "http://localhost:3000",
         "content-type": "application/json",
         "user-agent": "test-browser/1.0",
         accept: "application/json",
         "x-forwarded-for": "203.0.113.5, 198.51.100.1",
-        "x-quickie-proxy-secret": "spoofed-secret",
-        "x-quickie-client-ip": "6.6.6.6",
-        "x-quickie-extra": "evil",
+        "x-hush-proxy-secret": "spoofed-secret",
+        "x-hush-client-ip": "6.6.6.6",
+        "x-hush-extra": "evil",
         "x-unlisted-header": "should-drop",
       },
       body: JSON.stringify({ email: "me@x.dev" }),
@@ -102,11 +102,11 @@ describe("forwardAuth (C2 item 1)", () => {
     expect(seenMethod).toBe("POST");
     expect(seenUrl).toBe(`${apiUrl}/api/auth/sign-in/email?next=%2F`);
     expect(seenBody).toBe('{"email":"me@x.dev"}');
-    expect(seenHeaders["x-quickie-proxy-secret"]).toBe("real-secret");
-    expect(seenHeaders["x-quickie-client-ip"]).toBe("203.0.113.5");
-    expect(seenHeaders["x-quickie-extra"]).toBeNull();
+    expect(seenHeaders["x-hush-proxy-secret"]).toBe("real-secret");
+    expect(seenHeaders["x-hush-client-ip"]).toBe("203.0.113.5");
+    expect(seenHeaders["x-hush-extra"]).toBeNull();
     expect(seenHeaders["x-unlisted-header"]).toBeNull();
-    expect(seenHeaders.cookie).toBe("quickie.session_token=abc");
+    expect(seenHeaders.cookie).toBe("hush.session_token=abc");
     expect(seenHeaders.origin).toBe("http://localhost:3000");
     expect(seenHeaders["content-type"]).toBe("application/json");
     expect(seenHeaders["user-agent"]).toBe("test-browser/1.0");
@@ -118,7 +118,7 @@ describe("forwardAuth (C2 item 1)", () => {
       () =>
         new Response(null, {
           status: 302,
-          headers: { location: "http://localhost:3000/callback", "set-cookie": "quickie.s=1; Path=/" },
+          headers: { location: "http://localhost:3000/callback", "set-cookie": "hush.s=1; Path=/" },
         }),
     );
 
@@ -130,7 +130,7 @@ describe("forwardAuth (C2 item 1)", () => {
     expect(redir.status).toBe(302);
     expect(redir.headers.get("location")).toBe("http://localhost:3000/callback");
     expect(redir.headers.get("cache-control")).toBe("no-store");
-    expect(redir.headers.getSetCookie()).toEqual(["quickie.s=1; Path=/"]);
+    expect(redir.headers.getSetCookie()).toEqual(["hush.s=1; Path=/"]);
 
     const down = await forwardAuth(new Request("http://localhost:3000/api/auth/get-session"), {
       apiUrl: "http://127.0.0.1:1",
@@ -140,7 +140,7 @@ describe("forwardAuth (C2 item 1)", () => {
     expect(down.status).toBe(503);
     expect(down.headers.get("cache-control")).toBe("no-store");
     expect(await down.json()).toEqual({
-      error: { code: "api_unreachable", message: "The quickie API is not responding.", requestId: "" },
+      error: { code: "api_unreachable", message: "The hush API is not responding.", requestId: "" },
     });
   });
 });

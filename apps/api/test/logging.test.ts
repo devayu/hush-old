@@ -77,9 +77,9 @@ describe("logging & redaction (F6)", () => {
       token: "hush_secret_token",
       password: "my-password",
       Authorization: "Bearer hush_secret_auth",
-      Cookie: "quickie.session_token=abc",
-      "Set-Cookie": "quickie.session_token=def",
-      "X-Quickie-Proxy-Secret": "my-proxy-secret",
+      Cookie: "hush.session_token=abc",
+      "Set-Cookie": "hush.session_token=def",
+      "X-Hush-Proxy-Secret": "my-proxy-secret",
       nested: {
         deep: [{ password: "nested-password", token: "nested-token", safe: "ok" }],
       },
@@ -94,8 +94,8 @@ describe("logging & redaction (F6)", () => {
       "hush_secret_token",
       "my-password",
       "hush_secret_auth",
-      "quickie.session_token=abc",
-      "quickie.session_token=def",
+      "hush.session_token=abc",
+      "hush.session_token=def",
       "my-proxy-secret",
       "nested-password",
       "nested-token",
@@ -110,7 +110,7 @@ describe("logging & redaction (F6)", () => {
     expect(parsed.Authorization).toBe("[redacted]");
     expect(parsed.Cookie).toBe("[redacted]");
     expect(parsed["Set-Cookie"]).toBe("[redacted]");
-    expect(parsed["X-Quickie-Proxy-Secret"]).toBe("[redacted]");
+    expect(parsed["X-Hush-Proxy-Secret"]).toBe("[redacted]");
     expect((parsed.nested as { deep: Array<{ safe: string; password: string; token: string }> }).deep[0]).toEqual({
       password: "[redacted]",
       token: "[redacted]",

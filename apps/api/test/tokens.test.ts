@@ -455,7 +455,7 @@ describe("token management API & policy enforcement (M4)", () => {
     // First use -> exactly 1 DB write
     const changesBefore1 = totalChanges(t.db);
     const use1 = await t.app.request("/v1/me", {
-      headers: proxyHeaders({ "x-quickie-client-ip": "198.51.100.10", authorization: `Bearer ${created.token}` }),
+      headers: proxyHeaders({ "x-hush-client-ip": "198.51.100.10", authorization: `Bearer ${created.token}` }),
     });
     expect(use1.status).toBe(200);
     expect(totalChanges(t.db) - changesBefore1).toBe(1);
@@ -473,7 +473,7 @@ describe("token management API & policy enforcement (M4)", () => {
     await Bun.sleep(10);
     const changesBefore2 = totalChanges(t.db);
     const use2 = await t.app.request("/v1/me", {
-      headers: proxyHeaders({ "x-quickie-client-ip": "198.51.100.20", authorization: `Bearer ${created.token}` }),
+      headers: proxyHeaders({ "x-hush-client-ip": "198.51.100.20", authorization: `Bearer ${created.token}` }),
     });
     expect(use2.status).toBe(200);
     expect(totalChanges(t.db) - changesBefore2).toBe(0);
@@ -492,7 +492,7 @@ describe("token management API & policy enforcement (M4)", () => {
     t.db.update(apiTokens).set({ lastUsedAt: oldTs }).where(eq(apiTokens.id, created.meta.id)).run();
     const changesBefore3 = totalChanges(t.db);
     const use3 = await t.app.request("/v1/me", {
-      headers: proxyHeaders({ "x-quickie-client-ip": "198.51.100.20", authorization: `Bearer ${created.token}` }),
+      headers: proxyHeaders({ "x-hush-client-ip": "198.51.100.20", authorization: `Bearer ${created.token}` }),
     });
     expect(use3.status).toBe(200);
     expect(totalChanges(t.db) - changesBefore3).toBe(1);
