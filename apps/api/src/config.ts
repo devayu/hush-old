@@ -51,7 +51,7 @@ export function loadConfig(env: Env = process.env): Config {
 
   return {
     port,
-    dbPath: env.HUSH_DB_PATH ?? "./data/quickie.db",
+    dbPath: env.HUSH_DB_PATH ?? "./data/hush.db",
     uiOrigin: env.HUSH_UI_ORIGIN ?? "http://localhost:3000",
     signupMode: signup,
     masterKeys: parseKeyring(readSecret(env, "HUSH_MASTER_KEYS", "master_keys")),

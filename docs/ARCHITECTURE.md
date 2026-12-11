@@ -87,14 +87,14 @@ Per secret write (create, update, restore, copy, batch, admin `set-secret`):
 | field | content |
 |---|---|
 | DEK | 32 random bytes, new for every version, zeroed after use |
-| AAD | `quickie/v1\|<orgId>\|<projectId>\|<environmentId>\|<secretId>\|<key>\|<version>` (UTF-8) |
+| AAD | `hush/v1\|<orgId>\|<projectId>\|<environmentId>\|<secretId>\|<key>\|<version>` (UTF-8) |
 | `ciphertext` | `nonce(24) \|\| XChaCha20-Poly1305(DEK, nonce, AAD).encrypt(value)` |
 | `wrapped_dek` | `nonce(24) \|\| XChaCha20-Poly1305(KEK[primary], nonce, AAD \|\| "\|dek\|<kekId>").encrypt(DEK)` |
 | `kek_id`, `enc_alg` | primary id, `1` |
 
 Effect: a row moved to another org, project, env, key, secret id or version fails to decrypt. `openSecret` throws a detail-free `DecryptError`.
 
-Canary: plaintext `quickie-kek-canary`, AAD `quickie/v1|canary|<kekId>`, sealed directly with the KEK. `createApp` runs `checkCanaries` for every keyring key at boot; a missing row is created. Any failure logs `kek_canary_mismatch` and the process runs in locked mode: `/healthz` 503 with `kek:false`, every other route 503 `kek_unavailable`. `/healthz` re-decrypts the primary canary on each call.
+Canary: plaintext `hush-kek-canary`, AAD `hush/v1|canary|<kekId>`, sealed directly with the KEK. `createApp` runs `checkCanaries` for every keyring key at boot; a missing row is created. Any failure logs `kek_canary_mismatch` and the process runs in locked mode: `/healthz` 503 with `kek:false`, every other route 503 `kek_unavailable`. `/healthz` re-decrypts the primary canary on each call.
 
 Decrypt paths (the only places `openSecret` runs):
 - `GET E/secrets/:key` (reveal), audited `secret.reveal`.
@@ -230,9 +230,9 @@ Entry `apps/cli/src/index.ts` (`node:util` `parseArgs`, `strict: true`). Every t
 Child env = `process.env` minus `HUSH_TOKEN`, then secrets applied on top. quickie wins; overridden names (never values) go to stderr. `--preserve-env` keeps every existing var; `--preserve-env=A,B` keeps only those. Keys in `.hush.json required` that are missing: exit 1. No shell unless `--command`. SIGTERM, SIGHUP, SIGUSR1, SIGUSR2 are forwarded; SIGINT and SIGQUIT are left to the terminal on a TTY and forwarded otherwise. Exit = child's code, `128 + signal`, or 127 if not found.
 
 Cache (`cache.ts`, `keychain.ts`), used only by `run`:
-- Entry per (apiUrl, token, org, project, env) at `<configDir>/cache/<tokenFp>/<entryId>.qkc`. `tokenFp = sha256("quickie-cache|"+token)[:32]`. Dirs 0700, files 0600, tmp-file + rename, `.lock` with 30 s staleness.
-- File: `"QKC1" || nonce(24) || XChaCha20-Poly1305(cacheKey, nonce, AAD).encrypt(JSON)`, AAD `quickie-cache/v1|<apiUrl>|<tokenFp>|<org>|<project>|<env>`. Any bad file is deleted and treated as a miss.
-- Cache key: 32 random bytes in the OS keychain, service `quickie-cache`, account `cache-key:<sha256(configDir)[:16]>`. macOS `/usr/bin/security` (written via `security -i` on stdin with `-T /usr/bin/security`), Linux `secret-tool` (needs `DBUS_SESSION_BUS_ADDRESS`). 2 s timeout per call.
+- Entry per (apiUrl, token, org, project, env) at `<configDir>/cache/<tokenFp>/<entryId>.qkc`. `tokenFp = sha256("hush-cache|"+token)[:32]`. Dirs 0700, files 0600, tmp-file + rename, `.lock` with 30 s staleness.
+- File: `"HSC1" || nonce(24) || XChaCha20-Poly1305(cacheKey, nonce, AAD).encrypt(JSON)`, AAD `hush-cache/v1|<apiUrl>|<tokenFp>|<org>|<project>|<env>`. Any bad file is deleted and treated as a miss.
+- Cache key: 32 random bytes in the OS keychain, service `hush-cache`, account `cache-key:<sha256(configDir)[:16]>`. macOS `/usr/bin/security` (written via `security -i` on stdin with `-T /usr/bin/security`), Linux `secret-tool` (needs `DBUS_SESSION_BUS_ADDRESS`). 2 s timeout per call.
 - No keychain: cache off for that run, `quickie: no OS keychain available; cache and offline use disabled`, and `<configDir>/cache/.nokeychain` suppresses re-probing for 1 hour. There is never a plaintext fallback.
 - Freshness: `HUSH_CACHE_TTL` (default 60 s, max 3600) and `HUSH_CACHE_MAX_STALE` (default 259200 = 72 h, max 604800), both from `validatedAt`. Within TTL: zero requests. After it: `If-None-Match`; 304 refreshes `validatedAt`.
 - Prod rule: slug `prod`, `production` or `prod-*` forces TTL and max-stale to 0. Every prod run revalidates; any network error or 5xx is exit 5. No override exists.
@@ -254,7 +254,7 @@ Cache (`cache.ts`, `keychain.ts`), used only by `run`:
 
 ## 8. Deployment, secrets, backups
 
-Planned topology (PLAN F1-F3): Vercel for `apps/web`; one small VPS running the API under systemd with Caddy terminating TLS in front of `127.0.0.1:8787`; SQLite at `/var/lib/quickie/quickie.db`; Litestream to Cloudflare R2. **Not built: there is no `deploy/` directory** (no Caddyfile, systemd unit, `litestream.yml`, `deploy.sh` or `install.sh`), no `build:cli` script, no release binaries. The API applies migrations at boot (`index.ts`); the `db:migrate` script does the same for dev.
+Planned topology (PLAN F1-F3): Vercel for `apps/web`; one small VPS running the API under systemd with Caddy terminating TLS in front of `127.0.0.1:8787`; SQLite at `/var/lib/quickie/hush.db`; Litestream to Cloudflare R2. **Not built: there is no `deploy/` directory** (no Caddyfile, systemd unit, `litestream.yml`, `deploy.sh` or `install.sh`), no `build:cli` script, no release binaries. The API applies migrations at boot (`index.ts`); the `db:migrate` script does the same for dev.
 
 API config (`apps/api/src/config.ts`). Secrets are read from `$CREDENTIALS_DIRECTORY/<cred>`, then the file named by `<NAME>_FILE`, then `<NAME>`; missing = exit 1 at boot.
 
@@ -265,7 +265,7 @@ API config (`apps/api/src/config.ts`). Secrets are read from `$CREDENTIALS_DIREC
 | `HUSH_PROXY_SECRET` | `proxy_secret` | Lost: set a new one on API and Vercel. Leaked: `/api/auth/*` reachable directly and client IP spoofable; rotate both sides. |
 | `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | planned | Backup credentials; not used by any code yet. |
 
-Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/quickie.db`), `HUSH_UI_ORIGIN` (`http://localhost:3000`), `HUSH_SIGNUP` (`first-user`), `HUSH_LOG_LEVEL` (`info`). Web env: `HUSH_API_URL`, `HUSH_PROXY_SECRET` (server-only, `lib/env.ts`).
+Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/hush.db`), `HUSH_UI_ORIGIN` (`http://localhost:3000`), `HUSH_SIGNUP` (`first-user`), `HUSH_LOG_LEVEL` (`info`). Web env: `HUSH_API_URL`, `HUSH_PROXY_SECRET` (server-only, `lib/env.ts`).
 
 Backup design (planned): the bucket holds the DB only (ciphertext, metadata, hashes). The keyring is never in the bucket; keep two copies outside the VPS and the bucket. A restore is proven only when `/healthz` shows `kek:true` and a known key decrypts.
 

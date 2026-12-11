@@ -24,7 +24,7 @@ import { CliError, EXIT } from "./errors";
 import { ensureOk, envPath, HttpFailure, request, toCliError } from "./http";
 import { deleteCacheKey, getOrCreateCacheKey, type KeychainBackend, sha256hex } from "./keychain";
 
-export const CACHE_MAGIC = new Uint8Array([0x51, 0x4b, 0x43, 0x31]); // "QKC1"
+export const CACHE_MAGIC = new Uint8Array([0x48, 0x53, 0x43, 0x31]); // "HSC1"
 const NONCE_LEN = 24;
 const TAG_LEN = 16;
 export const LOCK_STALE_MS = 30_000;
@@ -61,7 +61,7 @@ export function cacheRoot(cfgDir: string): string {
 }
 
 export function tokenFingerprint(token: string): string {
-  return sha256hex(`quickie-cache|${token}`).slice(0, 32);
+  return sha256hex(`hush-cache|${token}`).slice(0, 32);
 }
 
 export function entryIdFor(id: Pick<CacheIdentity, "apiUrl" | "org" | "project" | "env">): string {
@@ -81,9 +81,7 @@ export function entryLockPath(cfgDir: string, id: CacheIdentity): string {
 }
 
 export function cacheAad(id: CacheIdentity): Uint8Array {
-  return enc.encode(
-    `quickie-cache/v1|${[id.apiUrl, tokenFingerprint(id.token), id.org, id.project, id.env].join("|")}`,
-  );
+  return enc.encode(`hush-cache/v1|${[id.apiUrl, tokenFingerprint(id.token), id.org, id.project, id.env].join("|")}`);
 }
 
 export function sealCacheEntry(payload: CachePayload, id: CacheIdentity, key: Uint8Array): Uint8Array {

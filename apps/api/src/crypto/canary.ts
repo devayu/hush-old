@@ -4,12 +4,12 @@ import { kekCanary } from "../db/schema";
 import { DecryptError, openRaw, sealRaw } from "./envelope";
 import type { Keyring } from "./keyring";
 
-const PLAINTEXT = "quickie-kek-canary";
+const PLAINTEXT = "hush-kek-canary";
 const enc = new TextEncoder();
 const dec = new TextDecoder();
 
 function canaryAad(kekId: string): Uint8Array {
-  return enc.encode(`quickie/v1|canary|${kekId}`);
+  return enc.encode(`hush/v1|canary|${kekId}`);
 }
 
 export class CanaryMismatchError extends Error {

@@ -16,7 +16,7 @@ This is the work that stands between the current build and handing it real side-
 1. **A new key boots healthy over data it cannot decrypt.** `apps/api/src/crypto/canary.ts:34-39`
    creates a canary for any keyring id with no row. Lose `k1`, boot with only `k2`: the API does not
    lock, `/healthz` reports `kek:true`, exports 500 (`envelope.ts:77-78`), and new writes land under `k2`.
-2. **A bad DB path silently creates an empty vault.** Default `./data/quickie.db` (`config.ts:54`),
+2. **A bad DB path silently creates an empty vault.** Default `./data/hush.db` (`config.ts:54`),
    `client.ts:11-12` does `mkdir` + `create:true`. Started from the wrong directory the API serves an
    empty vault, and with `first-user` signup (`better-auth.ts:66`) the first stranger through the proxy
    becomes owner.
@@ -104,7 +104,7 @@ The master-key answer is documentation, a checklist and a check. There is no esc
 
 - `docs/RECOVERY.md`, one printable page: `master_keys`, `better_auth_secret`, `proxy_secret`, R2
   credentials; two copies (password manager + paper/USB); what losing each costs.
-- `admin key-fingerprint`: first 16 hex of `sha256("quickie-kek-fp|" + key)` per key id, so paper can be
+- `admin key-fingerprint`: first 16 hex of `sha256("hush-kek-fp|" + key)` per key id, so paper can be
   checked against the live key.
 - `admin doctor` exits 1 on any FAIL:
   credential and DB file modes; absolute DB path; canary + coverage; `quick_check`; backup age (newest

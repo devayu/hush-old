@@ -150,7 +150,7 @@ describe("D6 encrypted cache unit tests", () => {
     const p = entryCachePath(cfg, baseId);
 
     // Truncated
-    writeFileSync(p, Buffer.from("QKC1short"), { mode: 0o600 });
+    writeFileSync(p, Buffer.from("HSC1short"), { mode: 0o600 });
     expect(readCacheEntry(cfg, baseId, key)).toBeNull();
     expect(existsSync(p)).toBe(false);
 
