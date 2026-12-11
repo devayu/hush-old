@@ -98,14 +98,16 @@ export async function deleteSecretAction(t: EnvTarget, key: string): Promise<Act
   });
 }
 
+/** `createOnly`: the API answers 409 and writes nothing if any key already exists. */
 export async function batchSecretsAction(
   t: EnvTarget,
   upsert: Record<string, string>,
+  opts: { createOnly?: boolean } = {},
 ): Promise<ActionResult<SecretBatchResponse>> {
   return run(() =>
     apiFetch<SecretBatchResponse>(`${envPath(t.org, t.project, t.env)}/secrets/batch`, {
       method: "POST",
-      body: { upsert },
+      body: opts.createOnly ? { upsert, createOnly: true } : { upsert },
     }),
   );
 }

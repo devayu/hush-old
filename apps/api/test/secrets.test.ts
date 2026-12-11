@@ -475,4 +475,186 @@ describe("projects, environments and secrets routes (M2)", () => {
     ).json()) as SecretRevealResponse;
     expect(revDst.value).toBe("src-secret");
   });
+
+  test('create-only writes: PUT If-Match "0" -> 412 on an existing key; batch createOnly -> 409; nothing written', async () => {
+    const proj = (await (
+      await api(`/v1/orgs/${owner.orgSlug}/projects`, {
+        method: "POST",
+        body: JSON.stringify({ slug: "create-only", name: "Create Only" }),
+      })
+    ).json()) as ProjectDetailResponse;
+    const devId = proj.environments.find((e) => e.slug === "dev")?.id as string;
+    const envBase = `/v1/orgs/${owner.orgSlug}/projects/create-only/envs/dev`;
+    const rowOf = (key: string) =>
+      t.db
+        .select()
+        .from(secrets)
+        .where(and(eq(secrets.environmentId, devId), eq(secrets.key, key)))
+        .get();
+    const revision = () => t.db.select().from(environments).where(eq(environments.id, devId)).get()?.revision;
+
+    // Create-only on a new key -> 201
+    const created = await api(`${envBase}/secrets/TAKEN`, {
+      method: "PUT",
+      headers: { "if-match": '"0"' },
+      body: JSON.stringify({ value: "first" }),
+    });
+    expect(created.status).toBe(201);
+    expect((await created.json()) as SecretWriteResponse).toEqual({ key: "TAKEN", version: 1 });
+    const before = rowOf("TAKEN");
+    const revBefore = revision();
+
+    // Create-only on the same key -> 412, row untouched (same version, same ciphertext)
+    const again = await api(`${envBase}/secrets/TAKEN`, {
+      method: "PUT",
+      headers: { "if-match": '"0"' },
+      body: JSON.stringify({ value: "second" }),
+    });
+    expect(again.status).toBe(412);
+    expect(((await again.json()) as { error: { code: string } }).error.code).toBe("precondition_failed");
+    const after = rowOf("TAKEN");
+    expect(after?.version).toBe(1);
+    expect(Buffer.from(after?.ciphertext ?? []).equals(Buffer.from(before?.ciphertext ?? []))).toBe(true);
+    expect(revision()).toBe(revBefore);
+
+    // Other If-Match forms keep their meaning: unquoted 0, empty and * never match
+    for (const ifMatch of ["0", '""', "*", 'W/"0"']) {
+      const r = await api(`${envBase}/secrets/NEW_KEY`, {
+        method: "PUT",
+        headers: { "if-match": ifMatch },
+        body: JSON.stringify({ value: "x" }),
+      });
+      expect(r.status).toBe(412);
+    }
+    expect(rowOf("NEW_KEY")).toBeUndefined();
+
+    // Batch createOnly with one existing key -> 409, names the key, writes nothing
+    const conflict = await api(`${envBase}/secrets/batch`, {
+      method: "POST",
+      body: JSON.stringify({ upsert: { FRESH_A: "a", TAKEN: "b" }, createOnly: true }),
+    });
+    expect(conflict.status).toBe(409);
+    const body = (await conflict.json()) as { error: { code: string; details?: { path: string }[] } };
+    expect(body.error.code).toBe("conflict");
+    expect(body.error.details?.map((d) => d.path)).toEqual(["upsert.TAKEN"]);
+    expect(rowOf("FRESH_A")).toBeUndefined();
+    expect(rowOf("TAKEN")?.version).toBe(1);
+    expect(revision()).toBe(revBefore);
+
+    // Batch createOnly with only new keys -> 200, all created
+    const ok = await api(`${envBase}/secrets/batch`, {
+      method: "POST",
+      body: JSON.stringify({ upsert: { FRESH_A: "a", FRESH_B: "b" }, createOnly: true }),
+    });
+    expect(ok.status).toBe(200);
+    expect((await ok.json()) as SecretBatchResponse).toMatchObject({
+      created: ["FRESH_A", "FRESH_B"],
+      updated: [],
+      deleted: [],
+    });
+
+    // Without createOnly the batch still upserts existing keys
+    const upsert = await api(`${envBase}/secrets/batch`, {
+      method: "POST",
+      body: JSON.stringify({ upsert: { TAKEN: "c" } }),
+    });
+    expect(upsert.status).toBe(200);
+    expect(((await upsert.json()) as SecretBatchResponse).updated).toEqual(["TAKEN"]);
+  });
+
+  test("1000-secret limit: 1001st key rejected on PUT, batch, copy and restore with nothing partially written", async () => {
+    const proj = (await (
+      await api(`/v1/orgs/${owner.orgSlug}/projects`, {
+        method: "POST",
+        body: JSON.stringify({ slug: "limit-proj", name: "Limit" }),
+      })
+    ).json()) as ProjectDetailResponse;
+    const devId = proj.environments.find((e) => e.slug === "dev")?.id as string;
+    const base = `/v1/orgs/${owner.orgSlug}/projects/limit-proj/envs`;
+    const count = () => t.db.select().from(secrets).where(eq(secrets.environmentId, devId)).all().length;
+    const revision = () => t.db.select().from(environments).where(eq(environments.id, devId)).get()?.revision;
+    const expectLimit = async (res: Response) => {
+      expect(res.status).toBe(400);
+      const b = (await res.json()) as { error: { code: string; message: string } };
+      expect(b.error.code).toBe("validation_failed");
+      expect(b.error.message).toContain("1000");
+    };
+
+    // A deleted key with history, for the restore case
+    expect(
+      (await api(`${base}/dev/secrets/GONE`, { method: "PUT", body: JSON.stringify({ value: "g" }) })).status,
+    ).toBe(201);
+    expect((await api(`${base}/dev/secrets/GONE`, { method: "DELETE" })).status).toBe(204);
+    // Source for the copy case
+    expect(
+      (await api(`${base}/staging/secrets/FROM_STAGING`, { method: "PUT", body: JSON.stringify({ value: "s" }) }))
+        .status,
+    ).toBe(201);
+
+    // Fill dev to exactly 1000 in two 500-key batches
+    for (let half = 0; half < 2; half++) {
+      const upsert: Record<string, string> = {};
+      for (let i = 0; i < 500; i++) upsert[`K${half * 500 + i}`] = "v";
+      expect(
+        (await api(`${base}/dev/secrets/batch`, { method: "POST", body: JSON.stringify({ upsert }) })).status,
+      ).toBe(200);
+    }
+    expect(count()).toBe(1000);
+    const rev = revision();
+    const k1Version = t.db
+      .select()
+      .from(secrets)
+      .where(and(eq(secrets.environmentId, devId), eq(secrets.key, "K1")))
+      .get()?.version;
+
+    // PUT of a 1001st key
+    await expectLimit(
+      await api(`${base}/dev/secrets/ONE_MORE`, { method: "PUT", body: JSON.stringify({ value: "x" }) }),
+    );
+
+    // Batch that adds one key and updates another: rejected whole
+    await expectLimit(
+      await api(`${base}/dev/secrets/batch`, {
+        method: "POST",
+        body: JSON.stringify({ upsert: { ONE_MORE: "x", K1: "changed" } }),
+      }),
+    );
+    expect(
+      t.db
+        .select()
+        .from(secrets)
+        .where(and(eq(secrets.environmentId, devId), eq(secrets.key, "K1")))
+        .get()?.version,
+    ).toBe(k1Version);
+
+    // Copy that would add a key
+    await expectLimit(
+      await api(`${base}/dev/secrets/copy`, {
+        method: "POST",
+        body: JSON.stringify({ fromProject: "limit-proj", fromEnv: "staging", overwrite: false }),
+      }),
+    );
+
+    // Restore of a deleted key
+    await expectLimit(
+      await api(`${base}/dev/secrets/GONE/restore`, { method: "POST", body: JSON.stringify({ version: 1 }) }),
+    );
+
+    expect(count()).toBe(1000);
+    expect(revision()).toBe(rev);
+    const keys = new Set(
+      t.db
+        .select({ key: secrets.key })
+        .from(secrets)
+        .where(eq(secrets.environmentId, devId))
+        .all()
+        .map((r) => r.key),
+    );
+    for (const k of ["ONE_MORE", "FROM_STAGING", "GONE"]) expect(keys.has(k)).toBe(false);
+
+    // Updating an existing key at the limit still works
+    expect((await api(`${base}/dev/secrets/K0`, { method: "PUT", body: JSON.stringify({ value: "w" }) })).status).toBe(
+      200,
+    );
+  });
 });

@@ -11,6 +11,7 @@ import { eq } from "drizzle-orm";
 import { disableUser, setUserPassword } from "../src/admin";
 import { hashToken } from "../src/auth/api-token";
 import { auditLog, orgMembers } from "../src/db/schema";
+import { boundText, writeAuditRow } from "../src/services/audit";
 import { makeTestApp, proxyHeaders, randomIp, seedUser, TEST_PASSWORD } from "./helpers";
 
 const EXPECTED_KEYS_SORTED = [...AUDIT_EVENT_KEYS].sort();
@@ -438,6 +439,63 @@ describe("audit read API & event coverage (M4)", () => {
       expect(Object.keys(ev).sort()).toEqual(EXPECTED_KEYS_SORTED);
     }
     expect(JSON.stringify(body)).not.toContain(pw);
+  });
+
+  test("over-long User-Agent and sign-in email are stored truncated to 255 code points; event keeps the exact AuditEvent shape", async () => {
+    const t = makeTestApp();
+    const owner = await seedUser(t, "owner@x.dev");
+    const ip = randomIp();
+    const longUa = `UA-${"u".repeat(5_000)}`;
+
+    // Authenticated write with a huge User-Agent -> audit row's userAgent capped at 255
+    expect(
+      (
+        await t.app.request(`/v1/orgs/${owner.orgSlug}/projects`, {
+          method: "POST",
+          headers: proxyHeaders({ cookie: owner.cookie, "user-agent": longUa }),
+          body: JSON.stringify({ slug: "ua", name: "UA" }),
+        })
+      ).status,
+    ).toBe(201);
+    const list = (await (
+      await t.app.request(`/v1/orgs/${owner.orgSlug}/audit?group=writes`, {
+        headers: proxyHeaders({ cookie: owner.cookie }),
+      })
+    ).json()) as AuditListResponse;
+    const ev = list.events.find((e) => e.action === "project.create") as AuditEvent;
+    expect(ev).toBeDefined();
+    expect(Object.keys(ev).sort()).toEqual(EXPECTED_KEYS_SORTED);
+    expect(ev.userAgent).toBe(longUa.slice(0, 255));
+    expect(ev.projectSlug).toBe("ua");
+
+    // Unauthenticated failed sign-in with a huge email and User-Agent -> target and userAgent capped
+    const longEmail = `${"e".repeat(400)}@x.dev`;
+    const failed = await t.app.request("/api/auth/sign-in/email", {
+      method: "POST",
+      headers: proxyHeaders({ "x-quickie-client-ip": ip, "user-agent": longUa }),
+      body: JSON.stringify({ email: longEmail, password: "wrong-password-12345" }),
+    });
+    expect(failed.status).toBeGreaterThanOrEqual(400);
+    const row = t.db.select().from(auditLog).where(eq(auditLog.ip, ip)).get();
+    expect(row?.action).toBe("auth.login_failed");
+    expect(row?.target).toBe(longEmail.slice(0, 255));
+    expect(row?.userAgent).toBe(longUa.slice(0, 255));
+
+    // Truncation counts code points and never splits a surrogate pair
+    const emojiTarget = `${"a".repeat(254)}😀${"b".repeat(10)}`;
+    writeAuditRow(t.db, {
+      orgId: owner.orgId,
+      actorType: "system",
+      action: "user.disable",
+      target: emojiTarget,
+      userAgent: "😀".repeat(300),
+      requestId: "req-bound",
+    });
+    const bounded = t.db.select().from(auditLog).where(eq(auditLog.requestId, "req-bound")).get();
+    expect(bounded?.target).toBe(`${"a".repeat(254)}😀`);
+    expect(bounded?.userAgent).toBe("😀".repeat(255));
+    expect(boundText("short")).toBe("short");
+    expect(boundText(undefined)).toBeNull();
   });
 
   test("cursor pagination: id desc order, no duplicates/gaps, exact-boundary nextCursor=null, query validation", async () => {

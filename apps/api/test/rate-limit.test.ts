@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { and, eq } from "drizzle-orm";
+import { auditLog } from "../src/db/schema";
 import { TokenBucketLimiter } from "../src/middleware/rateLimit";
 import { makeTestApp, proxyHeaders, randomIp, seedUser, TEST_PASSWORD } from "./helpers";
 
@@ -78,6 +80,43 @@ describe("rate limits (C7)", () => {
       headers: proxyHeaders({ "x-quickie-client-ip": ipB, authorization: badBearer }),
     });
     expect(other.status).toBe(401);
+  });
+
+  test("valid token from an IP whose failed-token bucket is empty -> 200; next bad token -> 429", async () => {
+    const t = makeTestApp();
+    const s = await seedUser(t, "valid@x.dev");
+    const ip = randomIp();
+    const badBearer = `Bearer qkt_${"C".repeat(43)}`;
+
+    for (let i = 1; i <= 30; i++) {
+      const res = await t.app.request("/v1/me", {
+        headers: proxyHeaders({ "x-quickie-client-ip": ip, authorization: badBearer }),
+      });
+      expect(res.status).toBe(401);
+    }
+
+    // The bucket is empty, but a valid token is verified first and never touches it.
+    const valid = await t.app.request("/v1/me", {
+      headers: proxyHeaders({ "x-quickie-client-ip": ip, authorization: `Bearer ${s.token}` }),
+    });
+    expect(valid.status).toBe(200);
+
+    const blocked = await t.app.request("/v1/me", {
+      headers: proxyHeaders({ "x-quickie-client-ip": ip, authorization: badBearer }),
+    });
+    expect(blocked.status).toBe(429);
+    const retryAfter = Number(blocked.headers.get("retry-after"));
+    expect(retryAfter).toBeGreaterThan(0);
+    expect(Number(blocked.headers.get("x-retry-after"))).toBe(retryAfter);
+    expect(((await blocked.json()) as { error: { code: string } }).error.code).toBe("rate_limited");
+
+    // Failed attempts still write at most one throttled token.auth_failed row per IP per minute.
+    const rows = t.db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.action, "token.auth_failed"), eq(auditLog.ip, ip)))
+      .all();
+    expect(rows).toHaveLength(1);
   });
 
   test("spoofed x-quickie-client-ip without proxy secret cannot bypass failed-token limit", async () => {

@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import type { SecretsListResponse } from "@quickie/shared";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { createApiToken } from "../src/auth/api-token";
 import { authenticate } from "../src/auth/principal";
 import { verifyWebSession } from "../src/auth/web-session";
 import type { AppEnv } from "../src/context";
@@ -134,5 +136,50 @@ describe("authz matrix over app.routes (C6)", () => {
     t.db.update(projects).set({ deletedAt: null }).where(eq(projects.id, p.projectId)).run();
     t.db.update(orgs).set({ deletedAt: new Date() }).where(eq(orgs.id, alice.orgId)).run();
     expect((await mini.request(path, { headers: authHeaders })).status).toBe(404);
+  });
+
+  test("E/secrets.missing: env-restricted token gets [] on its own env; session and unrestricted token get the union list", async () => {
+    const t = makeTestApp({ config: { signupMode: "open" } });
+    const alice = await seedUser(t, "alice@a.dev");
+    const p = createProject(t.db, { orgId: alice.orgId, slug: "app2", name: "App 2", createdBy: alice.userId });
+    const actor = { type: "user" as const, id: alice.userId, name: "alice@a.dev" };
+    const ref = (env: string) => ({
+      orgId: alice.orgId,
+      projectId: p.projectId,
+      environmentId: p.environments[env] as string,
+    });
+    upsertSecrets(t.db, t.config.masterKeys, ref("dev"), { SHARED: "1" }, actor);
+    upsertSecrets(t.db, t.config.masterKeys, ref("staging"), { SHARED: "1", STAGING_ONLY_NAME: "2" }, actor);
+
+    const devOnly = createApiToken(t.db, {
+      orgId: alice.orgId,
+      userId: alice.userId,
+      name: "dev-only",
+      scope: "read",
+      projectId: p.projectId,
+      environmentId: p.environments.dev as string,
+    }).token;
+    const projectOnly = createApiToken(t.db, {
+      orgId: alice.orgId,
+      userId: alice.userId,
+      name: "project-only",
+      scope: "read",
+      projectId: p.projectId,
+    }).token;
+
+    const url = `/v1/orgs/${alice.orgSlug}/projects/app2/envs/dev/secrets`;
+    const list = async (headers: Record<string, string>) => {
+      const res = await t.app.request(url, { headers });
+      expect(res.status).toBe(200);
+      return (await res.json()) as SecretsListResponse;
+    };
+
+    const restricted = await list({ authorization: `Bearer ${devOnly}` });
+    expect(restricted.secrets.map((s) => s.key)).toEqual(["SHARED"]);
+    expect(restricted.missing).toEqual([]);
+    expect(JSON.stringify(restricted)).not.toContain("STAGING_ONLY_NAME");
+
+    expect((await list({ authorization: `Bearer ${projectOnly}` })).missing).toEqual(["STAGING_ONLY_NAME"]);
+    expect((await list(proxyHeaders({ cookie: alice.cookie }))).missing).toEqual(["STAGING_ONLY_NAME"]);
   });
 });

@@ -65,18 +65,18 @@ export function authenticate(db: Db, verifySession: SessionVerifier, opts: Authe
     const authz = c.req.header("authorization");
     if (authz !== undefined) {
       const ipKey = c.get("clientIp") || "unknown";
-      const check = failedLimiter.check(ipKey);
-      if (!check.allowed) {
-        throw new HttpError(429, "rate_limited", "Too many requests.", undefined, check.retryAfterSeconds);
-      }
+      // Verify first: a valid token is never rejected because of other failures from the same IP.
       try {
         const m = /^Bearer\s+(\S+)$/i.exec(authz.trim());
         if (!m?.[1]) throw new HttpError(401, "unauthenticated", "Invalid or expired token.");
         c.set("principal", await verifyApiToken(c, db, m[1]));
       } catch (err) {
         if (err instanceof HttpError && err.status === 401) {
-          failedLimiter.consume(ipKey);
+          const res = failedLimiter.consume(ipKey);
           recordTokenAuthFailed(c, ipKey);
+          if (!res.allowed) {
+            throw new HttpError(429, "rate_limited", "Too many requests.", undefined, res.retryAfterSeconds);
+          }
         }
         throw err;
       }

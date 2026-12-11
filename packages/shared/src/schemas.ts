@@ -45,6 +45,8 @@ export const batchSecretsSchema = z
   .object({
     upsert: z.record(secretKeySchema, secretValueSchema).optional().default({}),
     delete: z.array(secretKeySchema).optional().default([]),
+    /** Create-only: 409 and nothing written if any upsert key already exists. */
+    createOnly: z.boolean().optional(),
   })
   .superRefine((data, ctx) => {
     const upsertKeys = Object.keys(data.upsert);

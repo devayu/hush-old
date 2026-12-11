@@ -1,16 +1,20 @@
 import { describe, expect, test } from "bun:test";
 import type { MatrixKeyRow } from "@quickie/shared";
 import {
+  CREATE_ONLY_VERSION,
   cellState,
   compactAge,
   copyPreview,
+  fillResultMessage,
   filterKeys,
   importCounts,
   importPreview,
+  isAlreadyExists,
   KEY_MESSAGES,
   missingSentence,
   sortMatrixRows,
   spokenAge,
+  takenKeys,
   upperKey,
   VALUE_TOO_LARGE,
   validateKey,
@@ -137,6 +141,37 @@ describe("importPreview", () => {
     expect(importPreview(file, many, false, "staging").blocker).toBe(
       "staging can hold 1,000 secrets; this import would make 1,042.",
     );
+  });
+});
+
+describe("create-only wiring", () => {
+  test('CREATE_ONLY_VERSION becomes If-Match "0" the way apiFetch quotes it', () => {
+    expect(`"${String(CREATE_ONLY_VERSION)}"`).toBe('"0"');
+  });
+  test("isAlreadyExists: PUT 412 and batch 409 only", () => {
+    expect(isAlreadyExists({ status: 412, code: "precondition_failed" })).toBe(true);
+    expect(isAlreadyExists({ status: 409, code: "conflict" })).toBe(true);
+    expect(isAlreadyExists({ status: 400, code: "validation_failed" })).toBe(false);
+    expect(isAlreadyExists({ status: 404, code: "not_found" })).toBe(false);
+  });
+  test("takenKeys reads upsert.* detail paths", () => {
+    expect(
+      takenKeys({
+        details: [
+          { path: "upsert.A", message: "" },
+          { path: "delete", message: "" },
+          { path: "upsert.B_2", message: "" },
+        ],
+      }),
+    ).toEqual(["A", "B_2"]);
+    expect(takenKeys({})).toEqual([]);
+  });
+  test("fill toast counts server-reported updates as updated, not added", () => {
+    expect(fillResultMessage("staging", { created: ["A", "B"], updated: [] })).toBe("Added 2 secrets to staging.");
+    expect(fillResultMessage("staging", { created: ["A"], updated: ["B"] })).toBe(
+      "Added 1 and updated 1 secret in staging.",
+    );
+    expect(fillResultMessage("prod", { created: [], updated: ["B"] })).toBe("Updated 1 secret in prod.");
   });
 });
 

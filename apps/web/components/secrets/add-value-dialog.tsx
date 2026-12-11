@@ -10,7 +10,7 @@ import { GuardedButton, useActionFailure } from "@/components/q/write-guard";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
-import { validateValue } from "@/lib/secrets";
+import { CREATE_ONLY_VERSION, isAlreadyExists, validateValue } from "@/lib/secrets";
 import { ValueField } from "./value-field";
 
 /** "Add SENTRY_DSN to staging": one value for a key another environment already has. */
@@ -57,7 +57,7 @@ export function AddValueDialog({
     setPending(true);
     let result: Awaited<ReturnType<typeof putSecretAction>>;
     try {
-      result = await putSecretAction(target, secretKey, value);
+      result = await putSecretAction(target, secretKey, value, CREATE_ONLY_VERSION);
     } catch {
       setPending(false);
       fail("network");
@@ -70,6 +70,12 @@ export function AddValueDialog({
       return;
     }
     setPending(false);
+    // Someone else added this key since the matrix loaded; the server refused to overwrite it.
+    if (isAlreadyExists(result.error)) {
+      setError(`${secretKey} already exists in ${target.env}. Close this and edit it instead.`);
+      router.refresh();
+      return;
+    }
     if (fail(result.error)) return;
     setError(result.error.message || "Couldn't add the secret. Try again.");
   }

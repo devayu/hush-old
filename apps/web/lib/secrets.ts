@@ -6,6 +6,7 @@ import {
   RESERVED_KEY_PREFIX,
   SECRET_KEY_RE,
 } from "@quickie/shared";
+import type { ActionError } from "./action-result";
 import { formatDate, joinList } from "./format";
 
 export const KEY_MESSAGES = {
@@ -41,6 +42,31 @@ export function validateValue(value: string): string | undefined {
 
 export function plural(n: number, one: string, many: string): string {
   return `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+}
+
+/**
+ * `If-Match` version for create-only PUTs: the API sends 412 when the key already
+ * exists. Versions start at 1, so 0 never matches a live row.
+ */
+export const CREATE_ONLY_VERSION = 0;
+
+/** A create-only write lost the race: 412 from PUT `If-Match: "0"`, 409 from batch `createOnly`. */
+export function isAlreadyExists(e: Pick<ActionError, "status" | "code">): boolean {
+  return (e.status === 412 && e.code === "precondition_failed") || (e.status === 409 && e.code === "conflict");
+}
+
+/** Keys a create-only batch refused, from the 409's `details` (`path: "upsert.KEY"`). */
+export function takenKeys(e: Pick<ActionError, "details">): string[] {
+  return (e.details ?? []).filter((d) => d.path.startsWith("upsert.")).map((d) => d.path.slice("upsert.".length));
+}
+
+/** "Added 2 secrets to staging." or, if the server updated any, "Added 1 and updated 1 secret in staging." */
+export function fillResultMessage(env: string, res: { created: string[]; updated: string[] }): string {
+  const added = res.created.length;
+  const updated = res.updated.length;
+  if (updated === 0) return `Added ${plural(added, "secret", "secrets")} to ${env}.`;
+  if (added === 0) return `Updated ${plural(updated, "secret", "secrets")} in ${env}.`;
+  return `Added ${added.toLocaleString("en-US")} and updated ${plural(updated, "secret", "secrets")} in ${env}.`;
 }
 
 /** "staging is missing 2 keys that other environments have: A, B." Above 5 keys: "A, B, C and 9 more." */

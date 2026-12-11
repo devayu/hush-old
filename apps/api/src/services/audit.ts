@@ -50,7 +50,27 @@ type AuditFields = {
 
 export type DbOrTx = Pick<Db, "select" | "insert">;
 
-/** Lowest-level audit writer used by request handlers, Better Auth hooks, and admin commands. */
+/** Cap for caller-supplied audit strings (`target`, `userAgent`), in Unicode code points. */
+export const AUDIT_TEXT_MAX = 255;
+
+/** First `max` code points of `s`; never splits a surrogate pair. */
+export function boundText(s: string | null | undefined, max = AUDIT_TEXT_MAX): string | null {
+  if (s === null || s === undefined) return null;
+  if (s.length <= max) return s;
+  let out = "";
+  let n = 0;
+  for (const ch of s) {
+    if (n === max) break;
+    out += ch;
+    n++;
+  }
+  return out;
+}
+
+/**
+ * Lowest-level audit writer used by request handlers, Better Auth hooks, and admin commands.
+ * `target` and `userAgent` can come from unauthenticated requests, so both are bounded here.
+ */
 export function writeAuditRow(db: DbOrTx, row: AuditRowInput): void {
   db.insert(auditLog)
     .values({
@@ -67,9 +87,9 @@ export function writeAuditRow(db: DbOrTx, row: AuditRowInput): void {
       projectSlug: row.projectSlug ?? null,
       environmentSlug: row.environmentSlug ?? null,
       secretKey: row.secretKey ?? null,
-      target: row.target ?? null,
+      target: boundText(row.target),
       ip: row.ip ?? null,
-      userAgent: row.userAgent ?? null,
+      userAgent: boundText(row.userAgent),
       requestId: row.requestId ?? null,
       metadata: row.metadata ? JSON.stringify(row.metadata) : null,
       createdAt: row.createdAt ?? new Date(),

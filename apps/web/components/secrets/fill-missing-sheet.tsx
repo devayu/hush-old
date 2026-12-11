@@ -9,7 +9,7 @@ import { PendingLabel } from "@/components/q/pending-label";
 import { GuardedButton, useActionFailure } from "@/components/q/write-guard";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import { plural, validateValue } from "@/lib/secrets";
+import { fillResultMessage, isAlreadyExists, plural, takenKeys, validateValue } from "@/lib/secrets";
 import { ValueField } from "./value-field";
 
 /**
@@ -63,20 +63,30 @@ export function FillMissingSheet({
     for (const k of filled) upsert[k] = values[k] ?? "";
     let result: Awaited<ReturnType<typeof batchSecretsAction>>;
     try {
-      result = await batchSecretsAction(target, upsert);
+      result = await batchSecretsAction(target, upsert, { createOnly: true });
     } catch {
       setPending(false);
       fail("network");
       return;
     }
     if (result.ok) {
-      const n = result.data.created.length + result.data.updated.length;
-      toast(`Added ${plural(n, "secret", "secrets")} to ${env}.`);
+      toast(fillResultMessage(env, result.data));
       onOpenChange(false);
       router.refresh();
       return;
     }
     setPending(false);
+    // Someone else added some of these keys since the matrix loaded; nothing was written.
+    if (isAlreadyExists(result.error)) {
+      const taken = takenKeys(result.error);
+      const errs: Record<string, string | undefined> = {};
+      for (const k of taken) errs[k] = `${k} already exists in ${env}. Clear this value to skip it.`;
+      setErrors(errs);
+      setFormError(`Nothing was added. ${result.error.message} Edit existing keys from the secrets table.`);
+      const first = taken[0];
+      if (first) document.getElementById(`${ids}-${first}`)?.focus();
+      return;
+    }
     if (fail(result.error)) return;
     setFormError(result.error.message || "Couldn't add the secrets. Try again.");
   }

@@ -7,6 +7,7 @@ import type {
   SecretsListResponse,
 } from "@quickie/shared";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import type { Principal } from "../auth/principal";
 import type { Db } from "../db/client";
 import { environments, projects, secrets } from "../db/schema";
 
@@ -200,9 +201,12 @@ export function getProjectMatrix(db: Db, orgId: string, projectId: string): Matr
 /**
  * List secrets for one environment plus union-based `missing` keys (PLAN E).
  * Uses the same single metadata-only query on `secrets_stats_idx`. Never decrypts.
+ * The principal decides `missing`: an environment-restricted token gets `[]`, so it
+ * never learns key names from environments it cannot list.
  */
 export function listEnvironmentSecrets(
   db: Db,
+  principal: Principal,
   orgId: string,
   projectId: string,
   environmentId: string,
@@ -245,8 +249,11 @@ export function listEnvironmentSecrets(
 
   envSecrets.sort((a, b) => compareKey(a.key, b.key));
   const missing: string[] = [];
-  for (const k of allKeys) {
-    if (!envKeys.has(k)) missing.push(k);
+  const envRestricted = principal.kind === "token" && principal.environmentId !== null;
+  if (!envRestricted) {
+    for (const k of allKeys) {
+      if (!envKeys.has(k)) missing.push(k);
+    }
   }
   missing.sort(compareKey);
 

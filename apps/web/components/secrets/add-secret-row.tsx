@@ -10,7 +10,7 @@ import { GuardedButton, useActionFailure } from "@/components/q/write-guard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { upperKey, validateKey, validateValue } from "@/lib/secrets";
+import { CREATE_ONLY_VERSION, isAlreadyExists, upperKey, validateKey, validateValue } from "@/lib/secrets";
 import { ValueField } from "./value-field";
 
 type Errors = { key?: React.ReactNode; value?: string; form?: string };
@@ -83,7 +83,7 @@ export function AddSecretRow({
     setPending(true);
     let result: Awaited<ReturnType<typeof putSecretAction>>;
     try {
-      result = await putSecretAction(target, key, value);
+      result = await putSecretAction(target, key, value, CREATE_ONLY_VERSION);
     } catch {
       setPending(false);
       fail("network");
@@ -95,6 +95,12 @@ export function AddSecretRow({
       return;
     }
     setPending(false);
+    // Someone else added this key since the page loaded; the server refused to overwrite it.
+    if (isAlreadyExists(result.error)) {
+      setErrors({ key: existsError(key) });
+      keyRef.current?.focus();
+      return;
+    }
     if (fail(result.error)) return;
     setErrors({ form: result.error.message || "Couldn't add the secret. Try again." });
   }

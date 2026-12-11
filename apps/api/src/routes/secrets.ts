@@ -36,13 +36,9 @@ export function secretRoutes(db: Db, keyring: Keyring, openSecretFn?: OpenSecret
     const org = c.get("org");
     const project = c.get("project");
     const env = c.get("environment");
-    authorize(
-      c.get("principal"),
-      "secret.list",
-      { orgId: org.id, projectId: project.id, environmentId: env.id },
-      org.role,
-    );
-    return c.json(listEnvironmentSecrets(db, org.id, project.id, env.id, env.revision));
+    const principal = c.get("principal");
+    authorize(principal, "secret.list", { orgId: org.id, projectId: project.id, environmentId: env.id }, org.role);
+    return c.json(listEnvironmentSecrets(db, principal, org.id, project.id, env.id, env.revision));
   });
 
   app.post("/secrets/batch", async (c) => {

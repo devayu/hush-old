@@ -252,8 +252,11 @@ export function putSecret(
       .get();
 
     if (opts.ifMatch !== undefined) {
-      const expected = normalizeIfMatch(opts.ifMatch);
-      if (!cur || expected !== String(cur.version)) {
+      const raw = opts.ifMatch.trim();
+      // `If-Match: "0"` means create-only: the key must not exist yet.
+      if (raw === '"0"') {
+        if (cur) throw new HttpError(412, "precondition_failed", `${key} already exists in this environment.`);
+      } else if (!cur || normalizeIfMatch(raw) !== String(cur.version)) {
         throw new HttpError(412, "precondition_failed", "Secret version does not match If-Match.");
       }
     }
@@ -447,12 +450,15 @@ export function restoreSecret(
   });
 }
 
-/** POST E/secrets/batch: atomic upsert + delete in one transaction. */
+/**
+ * POST E/secrets/batch: atomic upsert + delete in one transaction.
+ * `createOnly`: 409 and no writes if any upsert key already exists.
+ */
 export function batchSecrets(
   db: Db,
   kr: Keyring,
   ref: EnvRef,
-  input: { upsert: Record<string, string>; delete: string[] },
+  input: { upsert: Record<string, string>; delete: string[]; createOnly?: boolean },
   actor: Actor,
   onTx?: (tx: DbOrTx, res: SecretBatchResponse) => void,
 ): SecretBatchResponse {
@@ -480,6 +486,20 @@ export function batchSecrets(
     const existingRows = tx.select().from(secrets).where(eq(secrets.environmentId, ref.environmentId)).all();
     const existingByKey = new Map<string, typeof secrets.$inferSelect>();
     for (const r of existingRows) existingByKey.set(r.key, r);
+
+    if (input.createOnly) {
+      const taken = upsertKeys.filter((k) => existingByKey.has(k));
+      if (taken.length > 0) {
+        throw new HttpError(
+          409,
+          "conflict",
+          taken.length === 1
+            ? `${taken[0]} already exists in this environment.`
+            : `Keys already exist in this environment: ${taken.join(", ")}.`,
+          taken.map((k) => ({ path: `upsert.${k}`, message: `${k} already exists.` })),
+        );
+      }
+    }
 
     let newAdds = 0;
     for (const k of upsertKeys) {
