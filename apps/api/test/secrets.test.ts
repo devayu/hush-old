@@ -212,14 +212,14 @@ describe("projects, environments and secrets routes (M2)", () => {
     expect(auditDump).not.toContain("postgres://v3");
   });
 
-  test("key and value validation rejects QUICKIE_ prefix, invalid key names, and > 64 KiB values", async () => {
+  test("key and value validation rejects HUSH_ prefix, invalid key names, and > 64 KiB values", async () => {
     await api(`/v1/orgs/${owner.orgSlug}/projects`, {
       method: "POST",
       body: JSON.stringify({ slug: "val-proj", name: "Validation" }),
     });
     const envBase = `/v1/orgs/${owner.orgSlug}/projects/val-proj/envs/dev`;
 
-    for (const badKey of ["QUICKIE_TOKEN", "QUICKIE_", "lowercase", "1DIGIT", "HAS-DASH", "A".repeat(257)]) {
+    for (const badKey of ["HUSH_TOKEN", "HUSH_", "lowercase", "1DIGIT", "HAS-DASH", "A".repeat(257)]) {
       const res = await api(`${envBase}/secrets/${badKey}`, {
         method: "PUT",
         body: JSON.stringify({ value: "ok" }),
@@ -319,11 +319,11 @@ describe("projects, environments and secrets routes (M2)", () => {
     await api(`${envBase}/secrets/TO_DELETE`, { method: "PUT", body: JSON.stringify({ value: "bye" }) });
     const revBeforeFail = t.db.select().from(environments).where(eq(environments.id, devId)).get()?.revision;
 
-    // Invalid batch (mix of valid + QUICKIE_ reserved key + delete) -> 400 and ZERO changes
+    // Invalid batch (mix of valid + HUSH_ reserved key + delete) -> 400 and ZERO changes
     const badBatch = await api(`${envBase}/secrets/batch`, {
       method: "POST",
       body: JSON.stringify({
-        upsert: { GOOD_NEW: "1", QUICKIE_NOPE: "2" },
+        upsert: { GOOD_NEW: "1", HUSH_NOPE: "2" },
         delete: ["TO_DELETE"],
       }),
     });

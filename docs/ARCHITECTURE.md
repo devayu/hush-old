@@ -36,7 +36,7 @@ Client IP (`middleware/clientIp.ts`): if `X-Quickie-Proxy-Secret` matches (const
 
 Browser to dashboard data:
 1. Browser hits the Vercel origin. `apps/web/proxy.ts` only checks that a `quickie` session cookie exists and redirects to `/login` if not. Real checks happen on the API.
-2. Server code calls `apiFetch` (`lib/api.ts` over `lib/api-core.ts`): `${QUICKIE_API_URL}/v1/...`, `cache: "no-store"`, 5 s timeout, forwarding only cookies named `quickie.*` / `__Secure-quickie.*`, the proxy secret, the first `X-Forwarded-For` entry as client IP, and a request id.
+2. Server code calls `apiFetch` (`lib/api.ts` over `lib/api-core.ts`): `${HUSH_API_URL}/v1/...`, `cache: "no-store"`, 5 s timeout, forwarding only cookies named `quickie.*` / `__Secure-quickie.*`, the proxy secret, the first `X-Forwarded-For` entry as client IP, and a request id.
 3. Network error, timeout, or a 502/503/504 without the API's JSON error body becomes `ApiError { status: 503, code: "api_unreachable" }`. The shell polls `/api/health` and shows a banner.
 
 Sign-in (auth proxy, `lib/auth-proxy.ts`): forwards method, body, query and `cookie`, `origin`, `content-type`, `user-agent`, `accept`. Drops incoming `x-quickie-*`, adds the proxy secret and client IP. `redirect: "manual"`, 10 s timeout. Copies every `Set-Cookie`, `location`, `retry-after`, `x-retry-after` back with `Cache-Control: no-store`. On the API, `proxyGate` returns 404 for `/api/auth/*` without a valid proxy secret, so sign-in directly against the VPS is impossible.
@@ -80,7 +80,7 @@ Snapshot columns (written once, never joined for display):
 
 Code: `apps/api/src/crypto/{keyring,envelope,canary}.ts`, cipher XChaCha20-Poly1305 from `@noble/ciphers`, 24-byte random nonces.
 
-Keyring (`QUICKIE_MASTER_KEYS`): one `<kek_id>:<base64 32 bytes>` per line. `kek_id` matches `^[a-z0-9]{1,16}$`. Blank lines and `#` lines ignored. The first line is the primary and seals all new writes. Others can only decrypt. `bun run admin gen-key --id k1` prints a line.
+Keyring (`HUSH_MASTER_KEYS`): one `<kek_id>:<base64 32 bytes>` per line. `kek_id` matches `^[a-z0-9]{1,16}$`. Blank lines and `#` lines ignored. The first line is the primary and seals all new writes. Others can only decrypt. `bun run admin gen-key --id k1` prints a line.
 
 Per secret write (create, update, restore, copy, batch, admin `set-secret`):
 
@@ -109,10 +109,10 @@ Rotation: `rewrapDek` exists in `envelope.ts`, but there is no caller. **`admin 
 ## 5. Auth
 
 Better Auth (`auth/better-auth.ts`), mounted in the API process:
-- `baseURL` and `trustedOrigins` = `QUICKIE_UI_ORIGIN`; `basePath` `/api/auth`. The Origin check on POST is the CSRF defence, which is why the proxy forwards `origin`.
+- `baseURL` and `trustedOrigins` = `HUSH_UI_ORIGIN`; `basePath` `/api/auth`. The Origin check on POST is the CSRF defence, which is why the proxy forwards `origin`.
 - Email and password only, `minPasswordLength: 12`. Cookie prefix `quickie`; session cookie `__Secure-quickie.session_token` on https, `quickie.session_token` on http. HttpOnly, SameSite=Lax, host-only on the UI origin.
 - Sessions: 14 days, refreshed after 1 day, `cookieCache` off so deleting a row revokes on the next request.
-- Signup: `QUICKIE_SIGNUP=first-user` (default) allows only the first user; `open` allows anyone. `admin create-user` always works.
+- Signup: `HUSH_SIGNUP=first-user` (default) allows only the first user; `open` allows anyone. `admin create-user` always works.
 - `session.create.before` rejects disabled users after password verification (403 `user_disabled`). A wrong password still gets the generic 401.
 - `hooks.after` writes `auth.login`, `auth.login_failed`, `auth.login_disabled`, `auth.logout`, `auth.password_change`.
 - `normalizeAuthResponse` rewrites Better Auth 429s to `rate_limited` with `retryAfterSeconds`, `Retry-After`, `X-Retry-After`.
@@ -217,27 +217,27 @@ Entry `apps/cli/src/index.ts` (`node:util` `parseArgs`, `strict: true`). Every t
 
 | value | order (first wins) |
 |---|---|
-| API URL | `--api` > `QUICKIE_API_URL` > `.quickie.json api` > the only host in credentials (two or more = exit 2) |
-| token | `QUICKIE_TOKEN` > credentials entry for the resolved API URL. There is no `--token` flag. |
-| org | `--org` > `QUICKIE_ORG` > `.quickie.json org` > credentials `orgSlug` > first org from `GET /v1/me` |
-| project | `-p/--project` > `QUICKIE_PROJECT` > `.quickie.json project` > exit 2 |
-| env | `-e/--env` > `QUICKIE_ENV` > `.quickie.json environment` > exit 2 |
+| API URL | `--api` > `HUSH_API_URL` > `.quickie.json api` > the only host in credentials (two or more = exit 2) |
+| token | `HUSH_TOKEN` > credentials entry for the resolved API URL. There is no `--token` flag. |
+| org | `--org` > `HUSH_ORG` > `.quickie.json org` > credentials `orgSlug` > first org from `GET /v1/me` |
+| project | `-p/--project` > `HUSH_PROJECT` > `.quickie.json project` > exit 2 |
+| env | `-e/--env` > `HUSH_ENV` > `.quickie.json environment` > exit 2 |
 
-`.quickie.json` is found by walking up from cwd, stopping at a directory that contains `.git`. Credentials: `${QUICKIE_CONFIG_DIR:-${XDG_CONFIG_HOME:-~/.config}/quickie}/credentials.json`, mode 0600 in a 0700 dir, refused (exit 2) if group- or world-readable. One entry per API URL: `{token, tokenId, orgSlug}`.
+`.quickie.json` is found by walking up from cwd, stopping at a directory that contains `.git`. Credentials: `${HUSH_CONFIG_DIR:-${XDG_CONFIG_HOME:-~/.config}/quickie}/credentials.json`, mode 0600 in a 0700 dir, refused (exit 2) if group- or world-readable. One entry per API URL: `{token, tokenId, orgSlug}`.
 
 ### 7.2 `run` and the cache
 
-Child env = `process.env` minus `QUICKIE_TOKEN`, then secrets applied on top. quickie wins; overridden names (never values) go to stderr. `--preserve-env` keeps every existing var; `--preserve-env=A,B` keeps only those. Keys in `.quickie.json required` that are missing: exit 1. No shell unless `--command`. SIGTERM, SIGHUP, SIGUSR1, SIGUSR2 are forwarded; SIGINT and SIGQUIT are left to the terminal on a TTY and forwarded otherwise. Exit = child's code, `128 + signal`, or 127 if not found.
+Child env = `process.env` minus `HUSH_TOKEN`, then secrets applied on top. quickie wins; overridden names (never values) go to stderr. `--preserve-env` keeps every existing var; `--preserve-env=A,B` keeps only those. Keys in `.quickie.json required` that are missing: exit 1. No shell unless `--command`. SIGTERM, SIGHUP, SIGUSR1, SIGUSR2 are forwarded; SIGINT and SIGQUIT are left to the terminal on a TTY and forwarded otherwise. Exit = child's code, `128 + signal`, or 127 if not found.
 
 Cache (`cache.ts`, `keychain.ts`), used only by `run`:
 - Entry per (apiUrl, token, org, project, env) at `<configDir>/cache/<tokenFp>/<entryId>.qkc`. `tokenFp = sha256("quickie-cache|"+token)[:32]`. Dirs 0700, files 0600, tmp-file + rename, `.lock` with 30 s staleness.
 - File: `"QKC1" || nonce(24) || XChaCha20-Poly1305(cacheKey, nonce, AAD).encrypt(JSON)`, AAD `quickie-cache/v1|<apiUrl>|<tokenFp>|<org>|<project>|<env>`. Any bad file is deleted and treated as a miss.
 - Cache key: 32 random bytes in the OS keychain, service `quickie-cache`, account `cache-key:<sha256(configDir)[:16]>`. macOS `/usr/bin/security` (written via `security -i` on stdin with `-T /usr/bin/security`), Linux `secret-tool` (needs `DBUS_SESSION_BUS_ADDRESS`). 2 s timeout per call.
 - No keychain: cache off for that run, `quickie: no OS keychain available; cache and offline use disabled`, and `<configDir>/cache/.nokeychain` suppresses re-probing for 1 hour. There is never a plaintext fallback.
-- Freshness: `QUICKIE_CACHE_TTL` (default 60 s, max 3600) and `QUICKIE_CACHE_MAX_STALE` (default 259200 = 72 h, max 604800), both from `validatedAt`. Within TTL: zero requests. After it: `If-None-Match`; 304 refreshes `validatedAt`.
+- Freshness: `HUSH_CACHE_TTL` (default 60 s, max 3600) and `HUSH_CACHE_MAX_STALE` (default 259200 = 72 h, max 604800), both from `validatedAt`. Within TTL: zero requests. After it: `If-None-Match`; 304 refreshes `validatedAt`.
 - Prod rule: slug `prod`, `production` or `prod-*` forces TTL and max-stale to 0. Every prod run revalidates; any network error or 5xx is exit 5. No override exists.
-- Non-prod outage: entry younger than max-stale and no `--refresh`/`--no-stale`/`QUICKIE_NO_STALE=1` -> served with a `WARNING API unreachable` line. Otherwise exit 4.
-- 401/403 deletes the token's cache dir; 404 deletes the entry. `set`, `rm`, `import` delete the matching entry. `--no-cache` or `QUICKIE_NO_CACHE=1` skips cache and keychain entirely.
+- Non-prod outage: entry younger than max-stale and no `--refresh`/`--no-stale`/`HUSH_NO_STALE=1` -> served with a `WARNING API unreachable` line. Otherwise exit 4.
+- 401/403 deletes the token's cache dir; 404 deletes the entry. `set`, `rm`, `import` delete the matching entry. `--no-cache` or `HUSH_NO_CACHE=1` skips cache and keychain entirely.
 
 ### 7.3 Exit codes
 
@@ -260,12 +260,12 @@ API config (`apps/api/src/config.ts`). Secrets are read from `$CREDENTIALS_DIREC
 
 | name | credential | lost or leaked |
 |---|---|---|
-| `QUICKIE_MASTER_KEYS` | `master_keys` | Lost: every secret value is unrecoverable; boot goes to locked mode. No escrow. Leaked with a DB copy: all values readable. |
+| `HUSH_MASTER_KEYS` | `master_keys` | Lost: every secret value is unrecoverable; boot goes to locked mode. No escrow. Leaked with a DB copy: all values readable. |
 | `BETTER_AUTH_SECRET` | `better_auth_secret` | Lost or rotated: every dashboard session is invalid; sign in again. CLI tokens unaffected. |
-| `QUICKIE_PROXY_SECRET` | `proxy_secret` | Lost: set a new one on API and Vercel. Leaked: `/api/auth/*` reachable directly and client IP spoofable; rotate both sides. |
+| `HUSH_PROXY_SECRET` | `proxy_secret` | Lost: set a new one on API and Vercel. Leaked: `/api/auth/*` reachable directly and client IP spoofable; rotate both sides. |
 | `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | planned | Backup credentials; not used by any code yet. |
 
-Non-secret API env: `PORT` (8787), `QUICKIE_DB_PATH` (`./data/quickie.db`), `QUICKIE_UI_ORIGIN` (`http://localhost:3000`), `QUICKIE_SIGNUP` (`first-user`), `QUICKIE_LOG_LEVEL` (`info`). Web env: `QUICKIE_API_URL`, `QUICKIE_PROXY_SECRET` (server-only, `lib/env.ts`).
+Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/quickie.db`), `HUSH_UI_ORIGIN` (`http://localhost:3000`), `HUSH_SIGNUP` (`first-user`), `HUSH_LOG_LEVEL` (`info`). Web env: `HUSH_API_URL`, `HUSH_PROXY_SECRET` (server-only, `lib/env.ts`).
 
 Backup design (planned): the bucket holds the DB only (ciphertext, metadata, hashes). The keyring is never in the bucket; keep two copies outside the VPS and the bucket. A restore is proven only when `/healthz` shows `kek:true` and a known key decrypts.
 

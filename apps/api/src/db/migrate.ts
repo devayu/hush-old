@@ -9,7 +9,7 @@ export function runMigrations(db: Db): void {
 }
 
 if (import.meta.main) {
-  const path = process.env.QUICKIE_DB_PATH ?? "./data/quickie.db";
+  const path = process.env.HUSH_DB_PATH ?? "./data/quickie.db";
   const db = createDb(path);
   runMigrations(db);
   db.$client.close();

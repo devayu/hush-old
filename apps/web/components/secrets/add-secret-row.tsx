@@ -17,7 +17,7 @@ type Errors = { key?: React.ReactNode; value?: string; form?: string };
 
 /**
  * Inline add row at the top of the secrets table. KEY uppercases as you type and is
- * checked like the API (pattern, QUICKIE_ prefix, 256 chars); the value is capped at 64 KB.
+ * checked like the API (pattern, HUSH_ prefix, 256 chars); the value is capped at 64 KB.
  */
 export function AddSecretRow({
   target,

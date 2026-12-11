@@ -12,7 +12,7 @@ Docs: [architecture reference](docs/ARCHITECTURE.md), [using quickie from your a
 # 1. install
 bun install
 
-# 2. master key — copy the printed line into .env.local as QUICKIE_MASTER_KEYS=<line>
+# 2. master key — copy the printed line into .env.local as HUSH_MASTER_KEYS=<line>
 bun run admin gen-key --id k1
 
 # 3. finish .env.local (repo root) from .env.example, then migrate
@@ -37,7 +37,7 @@ bun run cli run -p demo -e dev -- printenv HELLO
 
 `bun run cli` loads the repo's `.env.local` into the CLI, so a `run` child sees the master keys too. That is fine for this demo. Outside it, use `bun --no-env-file apps/cli/src/index.ts` (see [INTEGRATION.md](docs/INTEGRATION.md#getting-the-quickie-command)).
 
-`.env.local` (repo root) needs: `QUICKIE_MASTER_KEYS`, `QUICKIE_PROXY_SECRET`, `BETTER_AUTH_SECRET` (32 random bytes base64), `QUICKIE_UI_ORIGIN=http://localhost:3000`, `QUICKIE_DB_PATH=./data/quickie.db`, `QUICKIE_SIGNUP=first-user`. `apps/web/.env.local` needs `QUICKIE_API_URL=http://localhost:8787` and the same `QUICKIE_PROXY_SECRET`. Both files are gitignored; see the two `.env.example` files.
+`.env.local` (repo root) needs: `HUSH_MASTER_KEYS`, `HUSH_PROXY_SECRET`, `BETTER_AUTH_SECRET` (32 random bytes base64), `HUSH_UI_ORIGIN=http://localhost:3000`, `HUSH_DB_PATH=./data/quickie.db`, `HUSH_SIGNUP=first-user`. `apps/web/.env.local` needs `HUSH_API_URL=http://localhost:8787` and the same `HUSH_PROXY_SECRET`. Both files are gitignored; see the two `.env.example` files.
 
 ## Scripts
 

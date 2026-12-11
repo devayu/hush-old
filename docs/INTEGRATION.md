@@ -6,7 +6,7 @@ How to get secrets from quickie into your other projects: local dev, files, CI a
 
 - A project is one app or deployable (`my-api`, `my-site`).
 - An environment is one copy of its config: every project starts with `dev`, `staging`, `prod`; you can add more.
-- A key is one env var name: uppercase `A-Z 0-9 _`, not starting with `QUICKIE_`. Values are up to 64 KiB.
+- A key is one env var name: uppercase `A-Z 0-9 _`, not starting with `HUSH_`. Values are up to 64 KiB.
 - Projects do not inherit from each other. A key shared by two apps is copied, not linked.
 - `quickie run` puts values into a child process's environment. Nothing is written to disk unless you ask for a file.
 
@@ -62,14 +62,14 @@ quickie run --command 'npm run migrate && npm start'  # needs a shell
 ```
 
 What the child process gets:
-- Your current environment, minus `QUICKIE_TOKEN`, with every quickie value set on top.
+- Your current environment, minus `HUSH_TOKEN`, with every quickie value set on top.
 - quickie wins over the shell. Keys it overrides are named on stderr (`quickie: overriding PORT from shell`), never their values.
 - `--preserve-env` keeps every var already in your shell; `--preserve-env=PORT,DEBUG` keeps only those.
 - No shell unless you use `--command`. The exit code is the child's.
 
 Values never touch disk in plaintext. Repeat runs use an encrypted cache whose key lives in your OS keychain (macOS Keychain, or libsecret on Linux):
-- Within 60 s (`QUICKIE_CACHE_TTL`) a run makes no request. After that it revalidates with an ETag; a 304 is cheap and is not audited.
-- If the API is down, `dev` and `staging` runs fall back to the last verified values for up to 72 h (`QUICKIE_CACHE_MAX_STALE`), with a `WARNING API unreachable` line. Pass `--no-stale` to fail instead, or `--refresh` to force a live fetch.
+- Within 60 s (`HUSH_CACHE_TTL`) a run makes no request. After that it revalidates with an ETag; a 304 is cheap and is not audited.
+- If the API is down, `dev` and `staging` runs fall back to the last verified values for up to 72 h (`HUSH_CACHE_MAX_STALE`), with a `WARNING API unreachable` line. Pass `--no-stale` to fail instead, or `--refresh` to force a live fetch.
 - Environments named `prod`, `production` or `prod-*` always revalidate and exit 5 if the API cannot be reached. There is no override.
 - No keychain means no cache: every run is online-only, and nothing is ever written in plaintext.
 
@@ -99,11 +99,11 @@ In CI, configure quickie with env vars only. Nothing needs `login` or `.quickie.
 
 | var | value |
 |---|---|
-| `QUICKIE_API_URL` | your API base URL |
-| `QUICKIE_TOKEN` | a per-environment token from the CI secret store |
-| `QUICKIE_ORG` | your org slug (skips a `/v1/me` lookup) |
-| `QUICKIE_PROJECT`, `QUICKIE_ENV` | target |
-| `QUICKIE_NO_CACHE` | `1`: no keychain probe, no cache files |
+| `HUSH_API_URL` | your API base URL |
+| `HUSH_TOKEN` | a per-environment token from the CI secret store |
+| `HUSH_ORG` | your org slug (skips a `/v1/me` lookup) |
+| `HUSH_PROJECT`, `HUSH_ENV` | target |
+| `HUSH_NO_CACHE` | `1`: no keychain probe, no cache files |
 
 Create one read-only token per project and environment, with an expiry:
 
@@ -120,12 +120,12 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      QUICKIE_API_URL: https://api.example.com
-      QUICKIE_TOKEN: ${{ secrets.QUICKIE_TOKEN_PROD }}
-      QUICKIE_ORG: personal-ab12
-      QUICKIE_PROJECT: my-app
-      QUICKIE_ENV: prod
-      QUICKIE_NO_CACHE: "1"
+      HUSH_API_URL: https://api.example.com
+      HUSH_TOKEN: ${{ secrets.HUSH_TOKEN_PROD }}
+      HUSH_ORG: personal-ab12
+      HUSH_PROJECT: my-app
+      HUSH_ENV: prod
+      HUSH_NO_CACHE: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -141,9 +141,9 @@ jobs:
 Any other CI or shell (assumes the alias):
 
 ```sh
-export QUICKIE_API_URL=https://api.example.com
-export QUICKIE_TOKEN="$CI_QUICKIE_TOKEN_STAGING"
-export QUICKIE_ORG=personal-ab12 QUICKIE_PROJECT=my-app QUICKIE_ENV=staging
+export HUSH_API_URL=https://api.example.com
+export HUSH_TOKEN="$CI_HUSH_TOKEN_STAGING"
+export HUSH_ORG=personal-ab12 HUSH_PROJECT=my-app HUSH_ENV=staging
 quickie run --no-cache -- ./scripts/deploy.sh
 ```
 
@@ -203,13 +203,13 @@ The `get` is audited as a reveal. When you rotate the key, update every copy.
 ## Several hosts or accounts
 
 - Credentials keep one token per API URL. `quickie login --api <url>` for each host.
-- With two or more hosts logged in, every command needs `--api`, `QUICKIE_API_URL`, or the `api` field in `.quickie.json` (`init` writes it). Otherwise it exits 2 with `more than one API host is logged in`.
+- With two or more hosts logged in, every command needs `--api`, `HUSH_API_URL`, or the `api` field in `.quickie.json` (`init` writes it). Otherwise it exits 2 with `more than one API host is logged in`.
 - Local API against a hosted one: `quickie run --api http://localhost:8787 -p my-app -e dev -- bun run dev`.
 - Two accounts on the same host: give each its own config dir. That separates credentials, cache files and the keychain item.
 
 ```sh
-QUICKIE_CONFIG_DIR=~/.config/quickie-work quickie login --api https://api.example.com
-QUICKIE_CONFIG_DIR=~/.config/quickie-work quickie run -- bun run dev
+HUSH_CONFIG_DIR=~/.config/quickie-work quickie login --api https://api.example.com
+HUSH_CONFIG_DIR=~/.config/quickie-work quickie run -- bun run dev
 ```
 
 - `quickie whoami` prints the user, org, token restriction, API URL and resolved project/env.
@@ -221,12 +221,12 @@ QUICKIE_CONFIG_DIR=~/.config/quickie-work quickie run -- bun run dev
 | macOS asks "security wants to access..." | The cache key item was created before the CLI added `-T /usr/bin/security` to its ACL. Run `quickie cache clear` once; the next `run` recreates it. Over SSH with a locked keychain the probe times out after 2 s and the cache turns off. |
 | `no OS keychain available; cache and offline use disabled` | No macOS Keychain, no `secret-tool`, or `DBUS_SESSION_BUS_ADDRESS` unset on Linux. Runs still work online. After a failed probe, `<config dir>/cache/.nokeychain` stops retries for 1 h; `quickie cache clear` removes it. |
 | `Too many requests. (rate_limited)`, exit 1 | 600 requests/min per token, or 30 failed token attempts/min per IP. Check for a loop calling `quickie` per request; wait `Retry-After` seconds. |
-| `Invalid or expired token. (unauthenticated)`, exit 3 | Token revoked, expired, or its user disabled. Create a new token and `quickie login` again (or update `QUICKIE_TOKEN`). A `run` that gets the 401 deletes that token's cache. |
-| `not logged in to <url>`, exit 3 | No credentials for that API URL and no `QUICKIE_TOKEN`. |
+| `Invalid or expired token. (unauthenticated)`, exit 3 | Token revoked, expired, or its user disabled. Create a new token and `quickie login` again (or update `HUSH_TOKEN`). A `run` that gets the 401 deletes that token's cache. |
+| `not logged in to <url>`, exit 3 | No credentials for that API URL and no `HUSH_TOKEN`. |
 | `API unreachable (The API cannot decrypt secrets...)` | The API is in locked mode (`kek_unavailable`): the server's master key does not match the DB. Operator problem; `/healthz` shows `kek:false`. Non-prod runs may continue from cache with a warning. |
 | `refusing to run ... without a live check (prod never uses cached secrets)`, exit 5 | API unreachable or 5xx on a prod env. By design; fix the API. |
 | `API unreachable (...)`, exit 4 | Non-prod, API down, and no cache entry from the last 72 h (or `--no-stale`, `--refresh`, `--no-cache`). |
-| `not found: check the org, project and environment`, exit 1 | Wrong slug, deleted project, wrong org (`--org`, `QUICKIE_ORG`, `.quickie.json`), or a token restricted to a different project or env. Restriction mismatches return 404, not 403. Check `quickie whoami`. |
+| `not found: check the org, project and environment`, exit 1 | Wrong slug, deleted project, wrong org (`--org`, `HUSH_ORG`, `.quickie.json`), or a token restricted to a different project or env. Restriction mismatches return 404, not 403. Check `quickie whoami`. |
 | 412 `precondition_failed` | `quickie set` never sends `If-Match` (last write wins), so it never hits this. The dashboard's create-only add sends `If-Match: "0"` and gets 412 when the key already exists; edit it instead. A batch with `createOnly` gets 409. |
 | `is not gitignored` on `pull`, exit 1 | Add the path to `.gitignore` or pass `--add-gitignore`. |
 | `cannot serialize KEY as dotenv` | The value contains `"` or `\`. Use `quickie run` or `--format json`. |
@@ -237,7 +237,7 @@ Exit codes: 0 ok, 1 general, 2 usage/config, 3 auth, 4 API unreachable (non-prod
 
 ## Security notes
 
-- `.quickie.json` holds no secrets: `api`, `org`, `project`, `environment`, optional `required`. `init` suggests committing it, which suits a solo repo with one hosted API. If the API URL or org differs between machines (local API, a second account), do not commit it. Gitignore it and use `--api`/`QUICKIE_*` vars instead.
+- `.quickie.json` holds no secrets: `api`, `org`, `project`, `environment`, optional `required`. `init` suggests committing it, which suits a solo repo with one hosted API. If the API URL or org differs between machines (local API, a second account), do not commit it. Gitignore it and use `--api`/`HUSH_*` vars instead.
 - Never commit, sync or bake in a pulled file. Prefer `run`.
 - Never log the environment of a process started by `quickie run`.
 - A leaked value: rotate it at the provider first, then `quickie set KEY`. Other machines pick up the change at their next revalidation, within 60 s. `quickie run --refresh` forces it now.

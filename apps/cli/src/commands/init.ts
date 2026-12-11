@@ -26,7 +26,7 @@ export async function init(opts: {
 
   const ctx = await resolveOrgContext({ api: opts.api, org: opts.org });
 
-  let project = nonEmpty(opts.project) ?? nonEmpty(process.env.QUICKIE_PROJECT);
+  let project = nonEmpty(opts.project) ?? nonEmpty(process.env.HUSH_PROJECT);
   if (!project) {
     const list = await requestJson<ProjectsListResponse>(ctx.apiUrl, ctx.token, orgPath(ctx.org, "/projects"));
     if (list.projects.length === 0) {
@@ -57,7 +57,7 @@ export async function init(opts: {
     orgPath(ctx.org, `/projects/${encodeURIComponent(project)}`),
   );
 
-  const environment = nonEmpty(opts.env) ?? nonEmpty(process.env.QUICKIE_ENV) ?? "dev";
+  const environment = nonEmpty(opts.env) ?? nonEmpty(process.env.HUSH_ENV) ?? "dev";
   if (!isValidSlug(environment)) throw new CliError(`invalid slug: ${environment}`, EXIT.usage);
 
   const envExists = detail.environments.some((e) => e.slug === environment);

@@ -31,10 +31,10 @@ describe("D6 cache-run integration (PLAN M3 verify matrix)", () => {
 
     const env = (extra: Record<string, string | undefined> = {}) => ({
       HOME: dir,
-      QUICKIE_CONFIG_DIR: dir,
-      QUICKIE_TEST_KEYCHAIN_FILE: keychainFile,
-      QUICKIE_API_URL: api.url,
-      QUICKIE_TOKEN: api.token,
+      HUSH_CONFIG_DIR: dir,
+      HUSH_TEST_KEYCHAIN_FILE: keychainFile,
+      HUSH_API_URL: api.url,
+      HUSH_TOKEN: api.token,
       ...extra,
     });
 
@@ -69,10 +69,10 @@ describe("D6 cache-run integration (PLAN M3 verify matrix)", () => {
       expect(r2.stdout).toBe("world");
       expect(api.exportHits.length).toBe(1); // zero requests on TTL hit
 
-      // 2. With QUICKIE_CACHE_TTL=0, second run sends If-None-Match -> counter 2, status 304, stdout world
+      // 2. With HUSH_CACHE_TTL=0, second run sends If-None-Match -> counter 2, status 304, stdout world
       const r3 = await execCli(
         ["run", "-p", "demo", "-e", "dev", "--org", "me", "--", "bun", "-e", "process.stdout.write(process.env.HELLO)"],
-        { cwd: dir, env: env({ QUICKIE_CACHE_TTL: "0" }) },
+        { cwd: dir, env: env({ HUSH_CACHE_TTL: "0" }) },
       );
       expect(r3.exitCode).toBe(0);
       expect(r3.stdout).toBe("world");
@@ -95,7 +95,7 @@ describe("D6 cache-run integration (PLAN M3 verify matrix)", () => {
           "-e",
           "process.stdout.write(process.env.HELLO)",
         ],
-        { cwd: dir, env: env({ QUICKIE_CACHE_TTL: "3600" }) },
+        { cwd: dir, env: env({ HUSH_CACHE_TTL: "3600" }) },
       );
       expect(p1.exitCode).toBe(0);
       expect(p1.stdout).toBe("prod-world");
@@ -116,7 +116,7 @@ describe("D6 cache-run integration (PLAN M3 verify matrix)", () => {
           "-e",
           "process.stdout.write(process.env.HELLO)",
         ],
-        { cwd: dir, env: env({ QUICKIE_CACHE_TTL: "3600" }) },
+        { cwd: dir, env: env({ HUSH_CACHE_TTL: "3600" }) },
       );
       expect(p2.exitCode).toBe(0);
       expect(p2.stdout).toBe("prod-world");
@@ -129,23 +129,23 @@ describe("D6 cache-run integration (PLAN M3 verify matrix)", () => {
       // Non-prod offline within maxStale (TTL=0 forces contact, fails -> stale fallback) -> WARNING + world + exit 0
       const offOk = await execCli(
         ["run", "-p", "demo", "-e", "dev", "--org", "me", "--", "bun", "-e", "process.stdout.write(process.env.HELLO)"],
-        { cwd: dir, env: env({ QUICKIE_CACHE_TTL: "0" }) },
+        { cwd: dir, env: env({ HUSH_CACHE_TTL: "0" }) },
       );
       expect(offOk.exitCode).toBe(0);
       expect(offOk.stdout).toBe("world");
       expect(offOk.stderr).toMatch(/WARNING API unreachable/);
 
-      // Non-prod offline beyond maxStale (QUICKIE_CACHE_MAX_STALE=0) -> exit 4
+      // Non-prod offline beyond maxStale (HUSH_CACHE_MAX_STALE=0) -> exit 4
       const offExpired = await execCli(["run", "-p", "demo", "-e", "dev", "--org", "me", "--", "true"], {
         cwd: dir,
-        env: env({ QUICKIE_CACHE_TTL: "0", QUICKIE_CACHE_MAX_STALE: "0" }),
+        env: env({ HUSH_CACHE_TTL: "0", HUSH_CACHE_MAX_STALE: "0" }),
       });
       expect(offExpired.exitCode).toBe(4);
 
       // Non-prod offline with --no-stale -> exit 4
       const offNoStale = await execCli(["run", "-p", "demo", "-e", "dev", "--org", "me", "--no-stale", "--", "true"], {
         cwd: dir,
-        env: env({ QUICKIE_CACHE_TTL: "0" }),
+        env: env({ HUSH_CACHE_TTL: "0" }),
       });
       expect(offNoStale.exitCode).toBe(4);
 
@@ -197,10 +197,10 @@ describe("D6 cache-run integration (PLAN M3 verify matrix)", () => {
 
     const env = (extra: Record<string, string | undefined> = {}) => ({
       HOME: dir,
-      QUICKIE_CONFIG_DIR: dir,
-      QUICKIE_TEST_KEYCHAIN_FILE: keychainFile,
-      QUICKIE_API_URL: api.url,
-      QUICKIE_TOKEN: api.token,
+      HUSH_CONFIG_DIR: dir,
+      HUSH_TEST_KEYCHAIN_FILE: keychainFile,
+      HUSH_API_URL: api.url,
+      HUSH_TOKEN: api.token,
       ...extra,
     });
 
@@ -294,14 +294,14 @@ describe("D6 cache-run integration (PLAN M3 verify matrix)", () => {
           [api.url]: { token: api.token, tokenId: api.tokenId, orgSlug: api.orgSlug },
         },
       },
-      { QUICKIE_CONFIG_DIR: dir },
+      { HUSH_CONFIG_DIR: dir },
     );
 
     const env = (extra: Record<string, string | undefined> = {}) => ({
       HOME: dir,
-      QUICKIE_CONFIG_DIR: dir,
-      QUICKIE_TEST_KEYCHAIN_FILE: keychainFile,
-      QUICKIE_API_URL: api.url,
+      HUSH_CONFIG_DIR: dir,
+      HUSH_TEST_KEYCHAIN_FILE: keychainFile,
+      HUSH_API_URL: api.url,
       ...extra,
     });
 
@@ -367,7 +367,7 @@ describe("D6 cache-run integration (PLAN M3 verify matrix)", () => {
       const secKeychain = join(secCfg, "kc.json");
       writeCredentials(
         { version: 1, hosts: { [api.url]: { token: secTok, tokenId: secMeta?.id ?? "", orgSlug: api.orgSlug } } },
-        { QUICKIE_CONFIG_DIR: secCfg },
+        { HUSH_CONFIG_DIR: secCfg },
       );
       expect(
         (
@@ -375,9 +375,9 @@ describe("D6 cache-run integration (PLAN M3 verify matrix)", () => {
             cwd: secCfg,
             env: {
               HOME: secCfg,
-              QUICKIE_CONFIG_DIR: secCfg,
-              QUICKIE_TEST_KEYCHAIN_FILE: secKeychain,
-              QUICKIE_API_URL: api.url,
+              HUSH_CONFIG_DIR: secCfg,
+              HUSH_TEST_KEYCHAIN_FILE: secKeychain,
+              HUSH_API_URL: api.url,
             },
           })
         ).exitCode,
@@ -385,15 +385,15 @@ describe("D6 cache-run integration (PLAN M3 verify matrix)", () => {
       const secTokDir = tokenCacheDir(secCfg, secTok);
       expect(existsSync(secTokDir)).toBe(true);
 
-      // Revoke secondary token (using primary token via QUICKIE_TOKEN in secCfg so local cache matches)
+      // Revoke secondary token (using primary token via HUSH_TOKEN in secCfg so local cache matches)
       const rev = await execCli(["token", "revoke", secMeta?.id ?? ""], {
         cwd: secCfg,
         env: {
           HOME: secCfg,
-          QUICKIE_CONFIG_DIR: secCfg,
-          QUICKIE_TEST_KEYCHAIN_FILE: secKeychain,
-          QUICKIE_API_URL: api.url,
-          QUICKIE_TOKEN: api.token,
+          HUSH_CONFIG_DIR: secCfg,
+          HUSH_TEST_KEYCHAIN_FILE: secKeychain,
+          HUSH_API_URL: api.url,
+          HUSH_TOKEN: api.token,
         },
       });
       expect(rev.exitCode).toBe(0);

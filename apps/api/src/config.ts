@@ -38,24 +38,24 @@ export function readSecret(env: Env, envName: string, credName: string): string 
 }
 
 export function loadConfig(env: Env = process.env): Config {
-  const signup = env.QUICKIE_SIGNUP ?? "first-user";
+  const signup = env.HUSH_SIGNUP ?? "first-user";
   if (signup !== "first-user" && signup !== "open") {
-    throw new ConfigError("QUICKIE_SIGNUP must be first-user or open");
+    throw new ConfigError("HUSH_SIGNUP must be first-user or open");
   }
-  const level = env.QUICKIE_LOG_LEVEL ?? "info";
+  const level = env.HUSH_LOG_LEVEL ?? "info";
   if (!["debug", "info", "warn", "error"].includes(level)) {
-    throw new ConfigError("QUICKIE_LOG_LEVEL must be debug, info, warn or error");
+    throw new ConfigError("HUSH_LOG_LEVEL must be debug, info, warn or error");
   }
   const port = Number(env.PORT ?? 8787);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new ConfigError("PORT is invalid");
 
   return {
     port,
-    dbPath: env.QUICKIE_DB_PATH ?? "./data/quickie.db",
-    uiOrigin: env.QUICKIE_UI_ORIGIN ?? "http://localhost:3000",
+    dbPath: env.HUSH_DB_PATH ?? "./data/quickie.db",
+    uiOrigin: env.HUSH_UI_ORIGIN ?? "http://localhost:3000",
     signupMode: signup,
-    masterKeys: parseKeyring(readSecret(env, "QUICKIE_MASTER_KEYS", "master_keys")),
-    proxySecret: readSecret(env, "QUICKIE_PROXY_SECRET", "proxy_secret"),
+    masterKeys: parseKeyring(readSecret(env, "HUSH_MASTER_KEYS", "master_keys")),
+    proxySecret: readSecret(env, "HUSH_PROXY_SECRET", "proxy_secret"),
     betterAuthSecret: readSecret(env, "BETTER_AUTH_SECRET", "better_auth_secret"),
     logLevel: level as LogLevel,
     version: pkg.version,

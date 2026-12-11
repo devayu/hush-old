@@ -401,14 +401,14 @@ export async function fetchExportWithCache(params: FetchExportParams): Promise<E
   const writeErr = params.stderr ?? ((s: string) => process.stderr.write(s));
   const { cfgDir, id } = params;
   const prod = isProdEnv(id.env);
-  const noCache = Boolean(params.noCache) || isTruthyFlag(envVars.QUICKIE_NO_CACHE);
+  const noCache = Boolean(params.noCache) || isTruthyFlag(envVars.HUSH_NO_CACHE);
   const refresh = Boolean(params.refresh);
-  const noStale = Boolean(params.noStale) || isTruthyFlag(envVars.QUICKIE_NO_STALE);
+  const noStale = Boolean(params.noStale) || isTruthyFlag(envVars.HUSH_NO_STALE);
 
-  const ttlSec = prod ? 0 : parseClampedSeconds(envVars.QUICKIE_CACHE_TTL, DEFAULT_TTL_SEC, MAX_TTL_SEC);
+  const ttlSec = prod ? 0 : parseClampedSeconds(envVars.HUSH_CACHE_TTL, DEFAULT_TTL_SEC, MAX_TTL_SEC);
   const maxStaleSec = prod
     ? 0
-    : parseClampedSeconds(envVars.QUICKIE_CACHE_MAX_STALE, DEFAULT_MAX_STALE_SEC, MAX_MAX_STALE_SEC);
+    : parseClampedSeconds(envVars.HUSH_CACHE_MAX_STALE, DEFAULT_MAX_STALE_SEC, MAX_MAX_STALE_SEC);
   const ttlMs = ttlSec * 1000;
   const maxStaleMs = maxStaleSec * 1000;
 

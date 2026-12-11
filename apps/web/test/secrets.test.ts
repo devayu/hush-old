@@ -44,7 +44,7 @@ describe("validateKey", () => {
     }
   });
   test("reserved prefix, length and empty", () => {
-    expect(validateKey("QUICKIE_TOKEN")).toBe(KEY_MESSAGES.reserved);
+    expect(validateKey("HUSH_TOKEN")).toBe(KEY_MESSAGES.reserved);
     expect(validateKey("A".repeat(257))).toBe(KEY_MESSAGES.length);
     expect(validateKey("A".repeat(256))).toBeUndefined();
     expect(validateKey("")).toBe(KEY_MESSAGES.required);

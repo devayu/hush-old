@@ -119,11 +119,11 @@ describe("disabled sign-in and admin password reset (C2/C3)", () => {
       const dbPath = join(dir, "test.db");
       const env = {
         ...process.env,
-        QUICKIE_DB_PATH: dbPath,
-        QUICKIE_MASTER_KEYS: generateKeyLine("k1"),
-        QUICKIE_PROXY_SECRET: PROXY_SECRET,
+        HUSH_DB_PATH: dbPath,
+        HUSH_MASTER_KEYS: generateKeyLine("k1"),
+        HUSH_PROXY_SECRET: PROXY_SECRET,
         BETTER_AUTH_SECRET: Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64"),
-        QUICKIE_UI_ORIGIN: UI_ORIGIN,
+        HUSH_UI_ORIGIN: UI_ORIGIN,
       };
       const runAdmin = async (args: string[], stdinText?: string) => {
         const proc = Bun.spawn(["bun", "apps/api/src/admin.ts", ...args], {

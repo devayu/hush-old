@@ -23,7 +23,7 @@ export async function logout(opts: { api?: string; org?: string; keepToken?: boo
   const tokenInfo = resolveTokenInfo(apiUrl);
 
   if (!opts.keepToken) {
-    let org = nonEmpty(opts.org) ?? nonEmpty(process.env.QUICKIE_ORG) ?? nonEmpty(pf?.org);
+    let org = nonEmpty(opts.org) ?? nonEmpty(process.env.HUSH_ORG) ?? nonEmpty(pf?.org);
     let tokenId = tokenInfo.tokenId;
     if (!tokenInfo.fromEnv && !org) org = tokenInfo.credOrgSlug;
 

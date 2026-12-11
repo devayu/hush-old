@@ -43,9 +43,9 @@ const stubMe = (orgSlug: string): (() => Promise<MeResponse>) => {
 };
 
 describe("D2 resolution precedence", () => {
-  test("API URL: --api > QUICKIE_API_URL > .quickie.json > only host in credentials", () => {
+  test("API URL: --api > HUSH_API_URL > .quickie.json > only host in credentials", () => {
     const cfgDir = makeTemp();
-    const env = { QUICKIE_CONFIG_DIR: cfgDir } as NodeJS.ProcessEnv;
+    const env = { HUSH_CONFIG_DIR: cfgDir } as NodeJS.ProcessEnv;
     writeCredentials(
       {
         version: 1,
@@ -57,10 +57,10 @@ describe("D2 resolution precedence", () => {
     );
     const pf = { api: "https://pf.example.com/" };
 
-    expect(resolveApiUrl("https://flag.example.com/", pf, { ...env, QUICKIE_API_URL: "https://env.example.com" })).toBe(
+    expect(resolveApiUrl("https://flag.example.com/", pf, { ...env, HUSH_API_URL: "https://env.example.com" })).toBe(
       "https://flag.example.com",
     );
-    expect(resolveApiUrl(undefined, pf, { ...env, QUICKIE_API_URL: "https://env.example.com/" })).toBe(
+    expect(resolveApiUrl(undefined, pf, { ...env, HUSH_API_URL: "https://env.example.com/" })).toBe(
       "https://env.example.com",
     );
     expect(resolveApiUrl(undefined, pf, env)).toBe("https://pf.example.com");
@@ -86,9 +86,9 @@ describe("D2 resolution precedence", () => {
     }
   });
 
-  test("Token: QUICKIE_TOKEN > credentials for resolved API URL; missing -> exit 3", () => {
+  test("Token: HUSH_TOKEN > credentials for resolved API URL; missing -> exit 3", () => {
     const cfgDir = makeTemp();
-    const env = { QUICKIE_CONFIG_DIR: cfgDir } as NodeJS.ProcessEnv;
+    const env = { HUSH_CONFIG_DIR: cfgDir } as NodeJS.ProcessEnv;
     writeCredentials(
       {
         version: 1,
@@ -97,7 +97,7 @@ describe("D2 resolution precedence", () => {
       env,
     );
 
-    const fromEnv = resolveTokenInfo("https://a.example.com", { ...env, QUICKIE_TOKEN: "qkt_env" });
+    const fromEnv = resolveTokenInfo("https://a.example.com", { ...env, HUSH_TOKEN: "qkt_env" });
     expect(fromEnv.token).toBe("qkt_env");
     expect(fromEnv.fromEnv).toBe(true);
 
@@ -115,21 +115,21 @@ describe("D2 resolution precedence", () => {
     }
   });
 
-  test("Org: --org > QUICKIE_ORG > .quickie.json > token org (credentials or /v1/me)", async () => {
+  test("Org: --org > HUSH_ORG > .quickie.json > token org (credentials or /v1/me)", async () => {
     const pf = { org: "pf-org" };
     const envTok = { token: "qkt_env", fromEnv: true };
     const credTok = { token: "qkt_cred", tokenId: "t1", credOrgSlug: "cred-org", fromEnv: false };
 
     expect(
       await resolveOrg("flag-org", pf, "https://a.example.com", envTok, {
-        env: { QUICKIE_ORG: "env-org" },
+        env: { HUSH_ORG: "env-org" },
         fetchMe: stubMe("me-org"),
       }),
     ).toBe("flag-org");
 
     expect(
       await resolveOrg(undefined, pf, "https://a.example.com", envTok, {
-        env: { QUICKIE_ORG: "env-org" },
+        env: { HUSH_ORG: "env-org" },
         fetchMe: stubMe("me-org"),
       }),
     ).toBe("env-org");
@@ -154,7 +154,7 @@ describe("D2 resolution precedence", () => {
     ).toBe("cred-org");
     expect(meCalls).toBe(0);
 
-    // Token from QUICKIE_TOKEN falls back to GET /v1/me
+    // Token from HUSH_TOKEN falls back to GET /v1/me
     expect(
       await resolveOrg(undefined, undefined, "https://a.example.com", envTok, {
         env: {},
@@ -166,8 +166,8 @@ describe("D2 resolution precedence", () => {
   test("Project and Env: flag > env var > .quickie.json > exit 2", () => {
     const pf = { project: "pf-proj", environment: "pf-env" };
 
-    expect(resolveProject("flag-p", pf, { QUICKIE_PROJECT: "env-p" })).toBe("flag-p");
-    expect(resolveProject(undefined, pf, { QUICKIE_PROJECT: "env-p" })).toBe("env-p");
+    expect(resolveProject("flag-p", pf, { HUSH_PROJECT: "env-p" })).toBe("flag-p");
+    expect(resolveProject(undefined, pf, { HUSH_PROJECT: "env-p" })).toBe("env-p");
     expect(resolveProject(undefined, pf, {})).toBe("pf-proj");
     try {
       resolveProject(undefined, undefined, {});
@@ -177,8 +177,8 @@ describe("D2 resolution precedence", () => {
       expect((e as CliError).exitCode).toBe(EXIT.usage);
     }
 
-    expect(resolveEnv("flag-e", pf, { QUICKIE_ENV: "env-e" })).toBe("flag-e");
-    expect(resolveEnv(undefined, pf, { QUICKIE_ENV: "env-e" })).toBe("env-e");
+    expect(resolveEnv("flag-e", pf, { HUSH_ENV: "env-e" })).toBe("flag-e");
+    expect(resolveEnv(undefined, pf, { HUSH_ENV: "env-e" })).toBe("env-e");
     expect(resolveEnv(undefined, pf, {})).toBe("pf-env");
     try {
       resolveEnv(undefined, undefined, {});
@@ -208,7 +208,7 @@ describe("D2 resolution precedence", () => {
 
   test("credentials file with group/world permissions is refused (exit 2)", () => {
     const cfgDir = makeTemp();
-    const env = { QUICKIE_CONFIG_DIR: cfgDir } as NodeJS.ProcessEnv;
+    const env = { HUSH_CONFIG_DIR: cfgDir } as NodeJS.ProcessEnv;
     writeCredentials({ version: 1, hosts: {} }, env);
     chmodSync(credentialsPath(env), 0o644);
     try {
@@ -231,7 +231,7 @@ describe("D2 resolution precedence", () => {
       { env: "dev" },
       {
         cwd: workDir,
-        env: { QUICKIE_CONFIG_DIR: cfgDir, QUICKIE_TOKEN: "qkt_test", QUICKIE_PROJECT: "env-proj" },
+        env: { HUSH_CONFIG_DIR: cfgDir, HUSH_TOKEN: "qkt_test", HUSH_PROJECT: "env-proj" },
         fetchMe: stubMe("me-org"),
       },
     );
@@ -249,9 +249,9 @@ describe("D2 resolution precedence", () => {
         PATH: process.env.PATH ?? "",
         HOME: cfgDir,
         NODE_ENV: "test",
-        QUICKIE_CONFIG_DIR: cfgDir,
-        QUICKIE_API_URL: "http://127.0.0.1:1",
-        QUICKIE_TOKEN: "qkt_test",
+        HUSH_CONFIG_DIR: cfgDir,
+        HUSH_API_URL: "http://127.0.0.1:1",
+        HUSH_TOKEN: "qkt_test",
       },
       stdout: "pipe",
       stderr: "pipe",

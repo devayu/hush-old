@@ -18,8 +18,8 @@ describe("names validation (B3)", () => {
     "DATABASE_URL",
     "_PRIVATE_1",
     "API_KEY_V2",
-    "QUICKIE", // no trailing underscore, so not QUICKIE_*
-    "MY_QUICKIE_VAR", // prefix only is reserved
+    "HUSH", // no trailing underscore, so not HUSH_*
+    "MY_HUSH_VAR", // prefix only is reserved
     "A".repeat(256),
   ];
 
@@ -32,10 +32,10 @@ describe("names validation (B3)", () => {
     ["dot", "API.KEY"],
     ["space", "API KEY"],
     ["too long (257)", "A".repeat(257)],
-    ["reserved prefix bare", "QUICKIE_"],
-    ["reserved prefix token", "QUICKIE_TOKEN"],
-    ["reserved prefix api url", "QUICKIE_API_URL"],
-    ["reserved prefix arbitrary", "QUICKIE_CUSTOM"],
+    ["reserved prefix bare", "HUSH_"],
+    ["reserved prefix token", "HUSH_TOKEN"],
+    ["reserved prefix api url", "HUSH_API_URL"],
+    ["reserved prefix arbitrary", "HUSH_CUSTOM"],
   ] as const;
 
   test.each(validKeys)("accepts valid secret key %p", (key) => {
@@ -49,13 +49,13 @@ describe("names validation (B3)", () => {
     expect(secretKeySchema.safeParse(key).success).toBe(false);
   });
 
-  test("QUICKIE_ prefix is rejected even though it matches SECRET_KEY_RE", () => {
-    expect(SECRET_KEY_RE.test("QUICKIE_TOKEN")).toBe(true);
-    expect(isValidSecretKey("QUICKIE_TOKEN")).toBe(false);
-    const parsed = secretKeySchema.safeParse("QUICKIE_TOKEN");
+  test("HUSH_ prefix is rejected even though it matches SECRET_KEY_RE", () => {
+    expect(SECRET_KEY_RE.test("HUSH_TOKEN")).toBe(true);
+    expect(isValidSecretKey("HUSH_TOKEN")).toBe(false);
+    const parsed = secretKeySchema.safeParse("HUSH_TOKEN");
     expect(parsed.success).toBe(false);
     if (!parsed.success) {
-      expect(parsed.error.issues[0]?.message).toContain("QUICKIE_");
+      expect(parsed.error.issues[0]?.message).toContain("HUSH_");
     }
   });
 

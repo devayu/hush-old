@@ -60,7 +60,7 @@ export function isProdEnv(slug: string): boolean {
 }
 
 export function configDir(env = process.env): string {
-  const override = nonEmpty(env.QUICKIE_CONFIG_DIR);
+  const override = nonEmpty(env.HUSH_CONFIG_DIR);
   if (override) return override;
   const base = nonEmpty(env.XDG_CONFIG_HOME) ?? join(homedir(), ".config");
   return join(base, "quickie");
@@ -127,19 +127,19 @@ export function normalizeApiUrl(url: string): string {
   }
 }
 
-/** D2: `--api` > `QUICKIE_API_URL` > `.quickie.json api` > the only host in credentials. */
+/** D2: `--api` > `HUSH_API_URL` > `.quickie.json api` > the only host in credentials. */
 export function resolveApiUrl(flag: string | undefined, pf: ProjectFile | undefined, env = process.env): string {
-  const direct = nonEmpty(flag) ?? nonEmpty(env.QUICKIE_API_URL) ?? nonEmpty(pf?.api);
+  const direct = nonEmpty(flag) ?? nonEmpty(env.HUSH_API_URL) ?? nonEmpty(pf?.api);
   if (direct) return normalizeApiUrl(direct);
   const hosts = Object.keys(readCredentials(env).hosts);
   if (hosts.length === 1 && hosts[0]) return hosts[0];
   if (hosts.length > 1) throw new CliError("more than one API host is logged in; pass --api", EXIT.usage);
-  throw new CliError("no API URL: pass --api, set QUICKIE_API_URL, or run quickie login", EXIT.usage);
+  throw new CliError("no API URL: pass --api, set HUSH_API_URL, or run quickie login", EXIT.usage);
 }
 
-/** D2: `QUICKIE_TOKEN` > credentials for the resolved API URL. */
+/** D2: `HUSH_TOKEN` > credentials for the resolved API URL. */
 export function resolveTokenInfo(apiUrl: string, env = process.env): TokenInfo {
-  const envTok = nonEmpty(env.QUICKIE_TOKEN);
+  const envTok = nonEmpty(env.HUSH_TOKEN);
   if (envTok) return { token: envTok, fromEnv: true };
   const entry = readCredentials(env).hosts[apiUrl];
   if (entry) {
@@ -152,21 +152,21 @@ export function resolveToken(apiUrl: string, env = process.env): string {
   return resolveTokenInfo(apiUrl, env).token;
 }
 
-/** D2: `-p/--project` > `QUICKIE_PROJECT` > `.quickie.json project` > error exit 2. */
+/** D2: `-p/--project` > `HUSH_PROJECT` > `.quickie.json project` > error exit 2. */
 export function resolveProject(flag: string | undefined, pf: ProjectFile | undefined, env = process.env): string {
-  const project = nonEmpty(flag) ?? nonEmpty(env.QUICKIE_PROJECT) ?? nonEmpty(pf?.project);
-  if (!project) throw new CliError("no project: pass -p, set QUICKIE_PROJECT, or run quickie init", EXIT.usage);
+  const project = nonEmpty(flag) ?? nonEmpty(env.HUSH_PROJECT) ?? nonEmpty(pf?.project);
+  if (!project) throw new CliError("no project: pass -p, set HUSH_PROJECT, or run quickie init", EXIT.usage);
   return project;
 }
 
-/** D2: `-e/--env` > `QUICKIE_ENV` > `.quickie.json environment` > error exit 2. */
+/** D2: `-e/--env` > `HUSH_ENV` > `.quickie.json environment` > error exit 2. */
 export function resolveEnv(flag: string | undefined, pf: ProjectFile | undefined, env = process.env): string {
-  const envSlug = nonEmpty(flag) ?? nonEmpty(env.QUICKIE_ENV) ?? nonEmpty(pf?.environment);
-  if (!envSlug) throw new CliError("no environment: pass -e, set QUICKIE_ENV, or run quickie init", EXIT.usage);
+  const envSlug = nonEmpty(flag) ?? nonEmpty(env.HUSH_ENV) ?? nonEmpty(pf?.environment);
+  if (!envSlug) throw new CliError("no environment: pass -e, set HUSH_ENV, or run quickie init", EXIT.usage);
   return envSlug;
 }
 
-/** D2: `--org` > `QUICKIE_ORG` > `.quickie.json org` > the token's org (from credentials or `GET /v1/me`). */
+/** D2: `--org` > `HUSH_ORG` > `.quickie.json org` > the token's org (from credentials or `GET /v1/me`). */
 export async function resolveOrg(
   flag: string | undefined,
   pf: ProjectFile | undefined,
@@ -175,7 +175,7 @@ export async function resolveOrg(
   opts: { env?: NodeJS.ProcessEnv; fetchMe?: (apiUrl: string, token: string) => Promise<MeResponse> } = {},
 ): Promise<string> {
   const env = opts.env ?? process.env;
-  const direct = nonEmpty(flag) ?? nonEmpty(env.QUICKIE_ORG) ?? nonEmpty(pf?.org);
+  const direct = nonEmpty(flag) ?? nonEmpty(env.HUSH_ORG) ?? nonEmpty(pf?.org);
   if (direct) return direct;
   if (!tokenInfo.fromEnv && nonEmpty(tokenInfo.credOrgSlug)) return tokenInfo.credOrgSlug as string;
   const me = await (opts.fetchMe ?? getMe)(apiUrl, tokenInfo.token);

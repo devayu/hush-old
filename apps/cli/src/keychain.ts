@@ -12,7 +12,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-declare const QUICKIE_RELEASE: boolean | undefined;
+declare const HUSH_RELEASE: boolean | undefined;
 
 export const KEYCHAIN_SERVICE = "quickie-cache";
 export const KEYCHAIN_TIMEOUT_MS = 2_000;
@@ -194,7 +194,7 @@ function windowsBackend(cfgDir: string, env: NodeJS.ProcessEnv): KeychainBackend
   };
 }
 
-/** Test-only file-backed keychain (stripped from release binaries via `--define QUICKIE_RELEASE=true`). */
+/** Test-only file-backed keychain (stripped from release binaries via `--define HUSH_RELEASE=true`). */
 function testFileBackend(filePath: string): KeychainBackend {
   const readMap = (): Record<string, string> => {
     if (!existsSync(filePath)) return {};
@@ -246,8 +246,8 @@ function testFileBackend(filePath: string): KeychainBackend {
 }
 
 function resolveBackend(cfgDir: string, env: NodeJS.ProcessEnv): KeychainBackend | "test-disabled" {
-  if (typeof QUICKIE_RELEASE === "undefined" && env.NODE_ENV === "test") {
-    const testFile = env.QUICKIE_TEST_KEYCHAIN_FILE;
+  if (typeof HUSH_RELEASE === "undefined" && env.NODE_ENV === "test") {
+    const testFile = env.HUSH_TEST_KEYCHAIN_FILE;
     if (testFile && testFile.length > 0) return testFileBackend(testFile);
     return "test-disabled";
   }

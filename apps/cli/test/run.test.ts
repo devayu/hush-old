@@ -30,9 +30,9 @@ describe("CLI run (D4) and commands (D3)", () => {
   function baseEnv(cfgDir: string, extra: Record<string, string | undefined> = {}): Record<string, string | undefined> {
     return {
       HOME: cfgDir,
-      QUICKIE_CONFIG_DIR: cfgDir,
-      QUICKIE_API_URL: api.url,
-      QUICKIE_TOKEN: api.token,
+      HUSH_CONFIG_DIR: cfgDir,
+      HUSH_API_URL: api.url,
+      HUSH_TOKEN: api.token,
       ...extra,
     };
   }
@@ -106,9 +106,9 @@ describe("CLI run (D4) and commands (D3)", () => {
     expect(partial.stderr).not.toContain("KEEP_ME");
   });
 
-  test("QUICKIE_TOKEN is stripped from child env; --command runs via sh -c", async () => {
+  test("HUSH_TOKEN is stripped from child env; --command runs via sh -c", async () => {
     const dir = freshDir();
-    const shCmd = `printf "%s|%s" "$${"{QUICKIE_TOKEN:-absent}"}" "$HELLO"`;
+    const shCmd = `printf "%s|%s" "$${"{HUSH_TOKEN:-absent}"}" "$HELLO"`;
     const r = await execCli(["run", "-p", "demo", "-e", "dev", "--command", shCmd], { cwd: dir, env: baseEnv(dir) });
     expect(r.exitCode).toBe(0);
     expect(r.stdout).toBe("absent|world-secret-val");
@@ -159,13 +159,13 @@ describe("CLI run (D4) and commands (D3)", () => {
 
     const downDev = await execCli(["run", "-p", "demo", "-e", "dev", "--org", "me", "--no-cache", "--", "true"], {
       cwd: dir,
-      env: baseEnv(dir, { QUICKIE_API_URL: "http://127.0.0.1:1" }),
+      env: baseEnv(dir, { HUSH_API_URL: "http://127.0.0.1:1" }),
     });
     expect(downDev.exitCode).toBe(4);
 
     const downProd = await execCli(["run", "-p", "demo", "-e", "prod", "--org", "me", "--no-cache", "--", "true"], {
       cwd: dir,
-      env: baseEnv(dir, { QUICKIE_API_URL: "http://127.0.0.1:1" }),
+      env: baseEnv(dir, { HUSH_API_URL: "http://127.0.0.1:1" }),
     });
     expect(downProd.exitCode).toBe(5);
   });
@@ -191,9 +191,9 @@ describe("CLI run (D4) and commands (D3)", () => {
         PATH: process.env.PATH ?? "",
         HOME: dir,
         NODE_ENV: "test",
-        QUICKIE_CONFIG_DIR: dir,
-        QUICKIE_API_URL: api.url,
-        QUICKIE_TOKEN: api.token,
+        HUSH_CONFIG_DIR: dir,
+        HUSH_API_URL: api.url,
+        HUSH_TOKEN: api.token,
       },
       stdout: "pipe",
       stderr: "pipe",
@@ -230,9 +230,9 @@ describe("CLI run (D4) and commands (D3)", () => {
         PATH: process.env.PATH ?? "",
         HOME: dir,
         NODE_ENV: "test",
-        QUICKIE_CONFIG_DIR: dir,
-        QUICKIE_API_URL: api.url,
-        QUICKIE_TOKEN: api.token,
+        HUSH_CONFIG_DIR: dir,
+        HUSH_API_URL: api.url,
+        HUSH_TOKEN: api.token,
       },
       stdout: "pipe",
       stderr: "pipe",

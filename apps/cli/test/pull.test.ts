@@ -34,10 +34,10 @@ describe("CLI pull (PLAN D5)", () => {
   function envFor(cfgDir: string, keychainFile: string) {
     return {
       HOME: cfgDir,
-      QUICKIE_CONFIG_DIR: cfgDir,
-      QUICKIE_TEST_KEYCHAIN_FILE: keychainFile,
-      QUICKIE_API_URL: api.url,
-      QUICKIE_TOKEN: api.token,
+      HUSH_CONFIG_DIR: cfgDir,
+      HUSH_TEST_KEYCHAIN_FILE: keychainFile,
+      HUSH_API_URL: api.url,
+      HUSH_TOKEN: api.token,
     };
   }
 

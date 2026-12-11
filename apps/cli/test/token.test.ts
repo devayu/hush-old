@@ -97,10 +97,10 @@ describe("CLI token create|ls|revoke and logout against real in-process API (M4)
     const { dir, keychainFile } = freshSandbox();
     const env = {
       HOME: dir,
-      QUICKIE_CONFIG_DIR: dir,
-      QUICKIE_TEST_KEYCHAIN_FILE: keychainFile,
-      QUICKIE_API_URL: apiUrl,
-      QUICKIE_TOKEN: owner.token,
+      HUSH_CONFIG_DIR: dir,
+      HUSH_TEST_KEYCHAIN_FILE: keychainFile,
+      HUSH_API_URL: apiUrl,
+      HUSH_TOKEN: owner.token,
     };
 
     const created = await execCli(
@@ -123,21 +123,21 @@ describe("CLI token create|ls|revoke and logout against real in-process API (M4)
     // Using the created read-only prod token: read prod works, write prod -> exit 3, read dev -> exit 1 (404)
     const runProd = await execCli(
       ["run", "-p", "demo", "-e", "prod", "--", "bun", "-e", "process.stdout.write(process.env.HELLO)"],
-      { cwd: dir, env: { ...env, QUICKIE_TOKEN: token } },
+      { cwd: dir, env: { ...env, HUSH_TOKEN: token } },
     );
     expect(runProd.exitCode).toBe(0);
     expect(runProd.stdout).toBe("world-prod");
 
     const setProd = await execCli(["set", "FOO", "-p", "demo", "-e", "prod"], {
       cwd: dir,
-      env: { ...env, QUICKIE_TOKEN: token },
+      env: { ...env, HUSH_TOKEN: token },
       stdin: "x\n",
     });
     expect(setProd.exitCode).toBe(3);
 
     const runDev = await execCli(["run", "-p", "demo", "-e", "dev", "--", "true"], {
       cwd: dir,
-      env: { ...env, QUICKIE_TOKEN: token },
+      env: { ...env, HUSH_TOKEN: token },
     });
     expect(runDev.exitCode).toBe(1);
 
@@ -162,10 +162,10 @@ describe("CLI token create|ls|revoke and logout against real in-process API (M4)
     const { dir, keychainFile } = freshSandbox();
     const adminEnv = {
       HOME: dir,
-      QUICKIE_CONFIG_DIR: dir,
-      QUICKIE_TEST_KEYCHAIN_FILE: keychainFile,
-      QUICKIE_API_URL: apiUrl,
-      QUICKIE_TOKEN: owner.token,
+      HUSH_CONFIG_DIR: dir,
+      HUSH_TEST_KEYCHAIN_FILE: keychainFile,
+      HUSH_API_URL: apiUrl,
+      HUSH_TOKEN: owner.token,
     };
 
     // Create two tokens: target (will be revoked) and bystander (must keep its cache)
@@ -197,11 +197,11 @@ describe("CLI token create|ls|revoke and logout against real in-process API (M4)
     ] as const) {
       writeCredentials(
         { version: 1, hosts: { [apiUrl]: { token: tok, tokenId: id, orgSlug: owner.orgSlug } } },
-        { QUICKIE_CONFIG_DIR: dir },
+        { HUSH_CONFIG_DIR: dir },
       );
       const r = await execCli(["run", "-p", "demo", "-e", "dev", "--", "true"], {
         cwd: dir,
-        env: { HOME: dir, QUICKIE_CONFIG_DIR: dir, QUICKIE_TEST_KEYCHAIN_FILE: keychainFile, QUICKIE_API_URL: apiUrl },
+        env: { HOME: dir, HUSH_CONFIG_DIR: dir, HUSH_TEST_KEYCHAIN_FILE: keychainFile, HUSH_API_URL: apiUrl },
       });
       expect(r.exitCode).toBe(0);
     }
@@ -223,7 +223,7 @@ describe("CLI token create|ls|revoke and logout against real in-process API (M4)
     // Server-side revocation took effect immediately (revoked token -> exit 3)
     const afterRev = await execCli(["whoami"], {
       cwd: dir,
-      env: { ...adminEnv, QUICKIE_TOKEN: targetToken },
+      env: { ...adminEnv, HUSH_TOKEN: targetToken },
     });
     expect(afterRev.exitCode).toBe(3);
   });
@@ -238,9 +238,9 @@ describe("CLI token create|ls|revoke and logout against real in-process API (M4)
         cwd: dir,
         env: {
           HOME: dir,
-          QUICKIE_CONFIG_DIR: dir,
-          QUICKIE_API_URL: apiUrl,
-          QUICKIE_TOKEN: owner.token,
+          HUSH_CONFIG_DIR: dir,
+          HUSH_API_URL: apiUrl,
+          HUSH_TOKEN: owner.token,
         },
       },
     );
@@ -250,7 +250,7 @@ describe("CLI token create|ls|revoke and logout against real in-process API (M4)
     // Log in via CLI (stdin) so credentials.json is written cleanly
     const loginRes = await execCli(["login", "--api", apiUrl], {
       cwd: dir,
-      env: { HOME: dir, QUICKIE_CONFIG_DIR: dir, QUICKIE_TEST_KEYCHAIN_FILE: keychainFile },
+      env: { HOME: dir, HUSH_CONFIG_DIR: dir, HUSH_TEST_KEYCHAIN_FILE: keychainFile },
       stdin: `${tok}\n`,
     });
     expect(loginRes.exitCode).toBe(0);
@@ -260,7 +260,7 @@ describe("CLI token create|ls|revoke and logout against real in-process API (M4)
       ["run", "-p", "demo", "-e", "dev", "--", "bun", "-e", "process.stdout.write(process.env.HELLO)"],
       {
         cwd: dir,
-        env: { HOME: dir, QUICKIE_CONFIG_DIR: dir, QUICKIE_TEST_KEYCHAIN_FILE: keychainFile },
+        env: { HOME: dir, HUSH_CONFIG_DIR: dir, HUSH_TEST_KEYCHAIN_FILE: keychainFile },
       },
     );
     expect(runRes.exitCode).toBe(0);
@@ -274,12 +274,12 @@ describe("CLI token create|ls|revoke and logout against real in-process API (M4)
     // Logout -> self-revokes server-side, deletes cache dir, removes host entry from credentials.json
     const out = await execCli(["logout"], {
       cwd: dir,
-      env: { HOME: dir, QUICKIE_CONFIG_DIR: dir, QUICKIE_TEST_KEYCHAIN_FILE: keychainFile },
+      env: { HOME: dir, HUSH_CONFIG_DIR: dir, HUSH_TEST_KEYCHAIN_FILE: keychainFile },
     });
     expect(out.exitCode).toBe(0);
 
     // Host entry removed
-    const creds = JSON.parse(readFileSync(credentialsPath({ QUICKIE_CONFIG_DIR: dir }), "utf8")) as {
+    const creds = JSON.parse(readFileSync(credentialsPath({ HUSH_CONFIG_DIR: dir }), "utf8")) as {
       hosts: Record<string, unknown>;
     };
     expect(creds.hosts[apiUrl]).toBeUndefined();
@@ -290,14 +290,14 @@ describe("CLI token create|ls|revoke and logout against real in-process API (M4)
     // Token is revoked server-side (401 -> exit 3)
     const check = await execCli(["whoami"], {
       cwd: dir,
-      env: { HOME: dir, QUICKIE_CONFIG_DIR: dir, QUICKIE_API_URL: apiUrl, QUICKIE_TOKEN: tok },
+      env: { HOME: dir, HUSH_CONFIG_DIR: dir, HUSH_API_URL: apiUrl, HUSH_TOKEN: tok },
     });
     expect(check.exitCode).toBe(3);
 
     // Confirmed in server token list with revokedAt set
     const ls = await execCli(["token", "ls", "--json"], {
       cwd: dir,
-      env: { HOME: dir, QUICKIE_CONFIG_DIR: dir, QUICKIE_API_URL: apiUrl, QUICKIE_TOKEN: owner.token },
+      env: { HOME: dir, HUSH_CONFIG_DIR: dir, HUSH_API_URL: apiUrl, HUSH_TOKEN: owner.token },
     });
     expect(ls.exitCode).toBe(0);
     const meta = (JSON.parse(ls.stdout) as TokensListResponse).tokens.find((t) => t.name === "session-tok");

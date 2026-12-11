@@ -184,7 +184,7 @@ Dither rules:
   - Theme: Dark, Light, System (radio items).
   - Keyboard shortcuts (`?`).
   - Sign out.
-- **API status:** an 8×8 square light plus a caption. A Next route handler `app/api/health/route.ts` fetches `${QUICKIE_API_URL}/healthz` with a 3s timeout and returns `{status, latencyMs, version}`. The client polls it every 30s while the tab is visible, and immediately after any failed action.
+- **API status:** an 8×8 square light plus a caption. A Next route handler `app/api/health/route.ts` fetches `${HUSH_API_URL}/healthz` with a 3s timeout and returns `{status, latencyMs, version}`. The client polls it every 30s while the tab is visible, and immediately after any failed action.
 
 | state | light | caption |
 |---|---|---|
@@ -262,7 +262,7 @@ The value cell:
   - The value hides automatically after 30s, on `visibilitychange` to hidden, on route change, and on Esc.
 - **Copy:** fetches the value through the same audited server action, writes it to the clipboard and never renders it.
 - **Edit value is write-only:** a blank mono textarea ("New value for STRIPE_KEY") and "Save to staging", sent with `If-Match: "<version>"`. **Write-only:** replacing a value shouldn't require revealing it, so editing creates no reveal audit entry.
-- **Add secret:** an inline row at the top with a KEY input (mono, auto-uppercased, checked against `SECRET_KEY_RE`, `QUICKIE_` prefix rejected), a value textarea, and "Add to staging".
+- **Add secret:** an inline row at the top with a KEY input (mono, auto-uppercased, checked against `SECRET_KEY_RE`, `HUSH_` prefix rejected), a value textarea, and "Add to staging".
 - **Import .env:** a right Sheet, 560px wide, full width below 640px.
   1. Textarea (mono 13, 12 rows) with placeholder `DATABASE_URL=postgres://…`.
   2. Parse it client-side with the shared `parseDotenv`.

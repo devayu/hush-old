@@ -6,8 +6,8 @@ import { readHidden } from "../prompt";
 /** `quickie login [--api URL]`: token from stdin or a hidden prompt, validated with GET /v1/me. */
 export async function login(opts: { api?: string }): Promise<number> {
   const pf = findProjectFile()?.data;
-  const raw = opts.api ?? process.env.QUICKIE_API_URL ?? pf?.api;
-  if (!raw) throw new CliError("pass --api <url> (or set QUICKIE_API_URL)", EXIT.usage);
+  const raw = opts.api ?? process.env.HUSH_API_URL ?? pf?.api;
+  if (!raw) throw new CliError("pass --api <url> (or set HUSH_API_URL)", EXIT.usage);
   const apiUrl = normalizeApiUrl(raw);
 
   const token = (await readHidden("API token (create one on the dashboard Tokens page): ")).trim();

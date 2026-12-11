@@ -11,9 +11,9 @@ export async function whoami(opts: CommonFlags & { json?: boolean }): Promise<nu
   const tokenInfo = resolveTokenInfo(apiUrl);
   const me = await getMe(apiUrl, tokenInfo.token);
 
-  const org = nonEmpty(opts.org) ?? nonEmpty(process.env.QUICKIE_ORG) ?? nonEmpty(pf?.org) ?? me.orgs[0]?.slug ?? null;
-  const project = nonEmpty(opts.project) ?? nonEmpty(process.env.QUICKIE_PROJECT) ?? nonEmpty(pf?.project) ?? null;
-  const environment = nonEmpty(opts.env) ?? nonEmpty(process.env.QUICKIE_ENV) ?? nonEmpty(pf?.environment) ?? null;
+  const org = nonEmpty(opts.org) ?? nonEmpty(process.env.HUSH_ORG) ?? nonEmpty(pf?.org) ?? me.orgs[0]?.slug ?? null;
+  const project = nonEmpty(opts.project) ?? nonEmpty(process.env.HUSH_PROJECT) ?? nonEmpty(pf?.project) ?? null;
+  const environment = nonEmpty(opts.env) ?? nonEmpty(process.env.HUSH_ENV) ?? nonEmpty(pf?.environment) ?? null;
 
   if (opts.json) {
     const out = {

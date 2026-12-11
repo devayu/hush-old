@@ -46,7 +46,7 @@ describe("e2e: quickie run injects secrets", () => {
 
   async function cli(args: string[], env: Record<string, string>) {
     const proc = Bun.spawn(["bun", CLI, ...args], {
-      env: { PATH: process.env.PATH ?? "", HOME: configDir, QUICKIE_CONFIG_DIR: configDir, ...env },
+      env: { PATH: process.env.PATH ?? "", HOME: configDir, HUSH_CONFIG_DIR: configDir, ...env },
       cwd: configDir,
       stdout: "pipe",
       stderr: "pipe",
@@ -60,7 +60,7 @@ describe("e2e: quickie run injects secrets", () => {
   }
 
   function runCli(args: string[], tok = token) {
-    return cli(args, { QUICKIE_API_URL: `http://127.0.0.1:${server.port}`, QUICKIE_TOKEN: tok, HELLO: "from-shell" });
+    return cli(args, { HUSH_API_URL: `http://127.0.0.1:${server.port}`, HUSH_TOKEN: tok, HELLO: "from-shell" });
   }
 
   test("run -p demo -e dev prints world", async () => {
@@ -83,7 +83,7 @@ describe("e2e: quickie run injects secrets", () => {
     expect(err).not.toContain("world");
   });
 
-  test("QUICKIE_TOKEN is not passed to the child", async () => {
+  test("HUSH_TOKEN is not passed to the child", async () => {
     const r = await runCli([
       "run",
       "-p",
@@ -93,7 +93,7 @@ describe("e2e: quickie run injects secrets", () => {
       "--",
       "bun",
       "-e",
-      "process.stdout.write(String(process.env.QUICKIE_TOKEN))",
+      "process.stdout.write(String(process.env.HUSH_TOKEN))",
     ]);
     expect(r.stdout).toBe("undefined");
   });
@@ -125,7 +125,7 @@ describe("e2e: quickie run injects secrets", () => {
   });
 
   test("API down: non-prod exit 4, prod exit 5", async () => {
-    const down = { QUICKIE_API_URL: "http://127.0.0.1:1", QUICKIE_TOKEN: token };
+    const down = { HUSH_API_URL: "http://127.0.0.1:1", HUSH_TOKEN: token };
     const prod = await cli(["run", "-p", "demo", "-e", "prod", "--org", "me", "--", "true"], down);
     expect(prod.exitCode).toBe(5);
     expect(prod.stderr).toContain("prod never uses cached secrets");

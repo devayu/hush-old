@@ -79,7 +79,7 @@ export async function run(opts: RunOpts, argv: string[]): Promise<number> {
   }
 
   const childEnv: NodeJS.ProcessEnv = { ...process.env };
-  delete childEnv.QUICKIE_TOKEN;
+  delete childEnv.HUSH_TOKEN;
 
   const preserveAll = opts.preserveEnv === true;
   const preserveSet = Array.isArray(opts.preserveEnv) ? new Set(opts.preserveEnv) : null;

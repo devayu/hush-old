@@ -28,8 +28,8 @@ This is the work that stands between the current build and handing it real side-
 6. **Tokens never expire by default.** Web `create-token-panel.tsx:52` defaults to "never"; CLI
    `token.ts:39-46` has no default.
 7. **`quickie run` leaks the server's own secrets into the child.** Bun auto-loads `.env.local` from the
-   working directory, so running the CLI from the repo root hands the child `QUICKIE_MASTER_KEYS`,
-   `QUICKIE_PROXY_SECRET` and `BETTER_AUTH_SECRET`. Confirmed with `bun -e`. Any app launched this way
+   working directory, so running the CLI from the repo root hands the child `HUSH_MASTER_KEYS`,
+   `HUSH_PROXY_SECRET` and `BETTER_AUTH_SECRET`. Confirmed with `bun -e`. Any app launched this way
    inherits the master key.
 
 ## LOSS
@@ -75,7 +75,7 @@ Never serve or write under a key or DB that does not match the data.
   `kek_canary` has rows and none of the keyring ids has a row, so a fresh key cannot create its canary
   next to orphaned ones.
 - Call it at boot (`app.ts:85-90`, locked-mode path) and in `admin.ts:76-80`.
-- `loadConfig`: when `NODE_ENV=production`, require an absolute `QUICKIE_DB_PATH` and reject the master
+- `loadConfig`: when `NODE_ENV=production`, require an absolute `HUSH_DB_PATH` and reject the master
   key coming from an env var (only `CREDENTIALS_DIRECTORY` or `_FILE`). Throw `ConfigError`.
 - `createDb(path, { mustExist })`: production boot passes `mustExist: true`; a missing file fails with
   `config_error` "db not found; run `bun run admin init-db`". Add `admin init-db`.
@@ -108,7 +108,7 @@ The master-key answer is documentation, a checklist and a check. There is no esc
   checked against the live key.
 - `admin doctor` exits 1 on any FAIL:
   credential and DB file modes; absolute DB path; canary + coverage; `quick_check`; backup age (newest
-  `litestream snapshots` entry if on PATH, else newest file in `QUICKIE_BACKUP_DIR`, FAIL > 48h); master
+  `litestream snapshots` entry if on PATH, else newest file in `HUSH_BACKUP_DIR`, FAIL > 48h); master
   key read from env; `signupMode=open`; non-https `uiOrigin`; counts of never-expiring tokens and tokens
   unused >= 30 days.
 - Tests: `apps/api/test/doctor.test.ts`.
@@ -119,14 +119,14 @@ The master-key answer is documentation, a checklist and a check. There is no esc
 ### H4 CLI leak guardrails (~3h)
 
 - `normalizeApiUrl` rejects `http:` unless host is `localhost`, `127.0.0.1`, `::1`, or
-  `QUICKIE_ALLOW_HTTP=1`. Exit 2.
+  `HUSH_ALLOW_HTTP=1`. Exit 2.
 - `pull` without `-o`: `fstatSync(1)`. If stdout is a regular file with `mode & 0o077`, refuse
   ("stdout file is readable by others; use -o FILE"). If stdout is a regular file inside a git worktree,
   refuse unless `--force` (its path cannot be gitignore-checked).
 - On 401 from any command, `http.ts` deletes that token's cache directory (today only `run` does).
 - `DEFAULT_MAX_STALE_SEC` (`cache.ts:33`): 259200 -> 86400. Update PLAN D6.
 - Strip inherited server secrets from the child (blocker 7): `run` deletes any key matching
-  `/^(QUICKIE_|BETTER_AUTH_)/` that it did not itself inject, unless `--preserve-env KEY` names it.
+  `/^(HUSH_|BETTER_AUTH_)/` that it did not itself inject, unless `--preserve-env KEY` names it.
   Same for `pull`'s shell output? No: `pull` writes only the fetched keys.
 - Tests: extend `pull.test.ts`, `precedence.test.ts`.
 - Verify: `bun test apps/cli` -> `0 fail`; `umask 022; bun run cli pull -p demo -e dev > /tmp/x.env;
