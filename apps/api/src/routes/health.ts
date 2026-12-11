@@ -1,4 +1,4 @@
-import type { HealthResponse } from "@quickie/shared";
+import type { HealthResponse } from "@hush/shared";
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AppEnv } from "../context";

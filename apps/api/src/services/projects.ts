@@ -1,4 +1,4 @@
-import { type EnvironmentRecord, isValidSlug, type ProjectRecord } from "@quickie/shared";
+import { type EnvironmentRecord, isValidSlug, type ProjectRecord } from "@hush/shared";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { environments, projects, secrets } from "../db/schema";

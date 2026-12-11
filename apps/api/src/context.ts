@@ -1,4 +1,4 @@
-import type { Role } from "@quickie/shared";
+import type { Role } from "@hush/shared";
 import type { Principal } from "./auth/principal";
 import type { environments, orgs, projects } from "./db/schema";
 

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { MatrixKeyRow } from "@quickie/shared";
+import type { MatrixKeyRow } from "@hush/shared";
 import {
   CREATE_ONLY_VERSION,
   cellState,

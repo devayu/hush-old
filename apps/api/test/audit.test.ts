@@ -6,7 +6,7 @@ import {
   type AuditEvent,
   type AuditListResponse,
   type TokenCreateResponse,
-} from "@quickie/shared";
+} from "@hush/shared";
 import { eq } from "drizzle-orm";
 import { disableUser, setUserPassword } from "../src/admin";
 import { hashToken } from "../src/auth/api-token";

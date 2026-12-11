@@ -1,4 +1,4 @@
-import type { Role } from "@quickie/shared";
+import type { Role } from "@hush/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
 import type { AppEnv } from "../context";

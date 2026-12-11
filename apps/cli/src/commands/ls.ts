@@ -1,4 +1,4 @@
-import type { ExportResponse, SecretsListResponse } from "@quickie/shared";
+import type { ExportResponse, SecretsListResponse } from "@hush/shared";
 import { type CommonFlags, resolveTarget } from "../config";
 import { envPath, requestJson } from "../http";
 

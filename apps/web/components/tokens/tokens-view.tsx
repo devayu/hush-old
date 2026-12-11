@@ -1,6 +1,6 @@
 "use client";
 
-import type { TokenCreateResponse, TokenMeta } from "@quickie/shared";
+import type { TokenCreateResponse, TokenMeta } from "@hush/shared";
 import { ChevronDownIcon, ChevronRightIcon, PlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";

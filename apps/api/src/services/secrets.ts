@@ -8,7 +8,7 @@ import {
   type SecretRevealResponse,
   type SecretVersionsResponse,
   type SecretWriteResponse,
-} from "@quickie/shared";
+} from "@hush/shared";
 import { and, desc, eq, notInArray, sql } from "drizzle-orm";
 import type { Principal } from "../auth/principal";
 import * as envelope from "../crypto/envelope";

@@ -5,7 +5,7 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  transpilePackages: ["@quickie/shared"],
+  transpilePackages: ["@hush/shared"],
   outputFileTracingRoot: root,
   turbopack: { root },
 };

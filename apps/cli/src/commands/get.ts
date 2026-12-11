@@ -1,4 +1,4 @@
-import { isValidSecretKey, type SecretRevealResponse } from "@quickie/shared";
+import { isValidSecretKey, type SecretRevealResponse } from "@hush/shared";
 import { type CommonFlags, resolveTarget } from "../config";
 import { CliError, EXIT } from "../errors";
 import { envPath, requestJson } from "../http";

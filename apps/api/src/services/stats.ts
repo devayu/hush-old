@@ -5,7 +5,7 @@ import type {
   ProjectListItem,
   SecretMetaItem,
   SecretsListResponse,
-} from "@quickie/shared";
+} from "@hush/shared";
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Principal } from "../auth/principal";
 import type { Db } from "../db/client";

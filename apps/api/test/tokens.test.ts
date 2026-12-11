@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { TokenCreateResponse, TokensListResponse } from "@quickie/shared";
+import type { TokenCreateResponse, TokensListResponse } from "@hush/shared";
 import { and, eq } from "drizzle-orm";
 import { hashToken } from "../src/auth/api-token";
 import { apiTokens, auditLog, orgMembers } from "../src/db/schema";

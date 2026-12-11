@@ -1,4 +1,4 @@
-import { isValidSecretKey, isValidSecretValue, type SecretWriteResponse } from "@quickie/shared";
+import { isValidSecretKey, isValidSecretValue, type SecretWriteResponse } from "@hush/shared";
 import { invalidateEntry } from "../cache";
 import { type CommonFlags, configDir, resolveTarget } from "../config";
 import { CliError, EXIT } from "../errors";

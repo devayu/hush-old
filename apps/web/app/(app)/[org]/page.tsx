@@ -1,4 +1,4 @@
-import type { ProjectsListResponse } from "@quickie/shared";
+import type { ProjectsListResponse } from "@hush/shared";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { ProjectsView } from "@/components/projects/projects-view";

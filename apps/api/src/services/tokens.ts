@@ -1,4 +1,4 @@
-import type { TokenCreateResponse, TokenMeta } from "@quickie/shared";
+import type { TokenCreateResponse, TokenMeta } from "@hush/shared";
 import { and, desc, eq, isNull } from "drizzle-orm";
 import { type CreatedToken, createApiToken } from "../auth/api-token";
 import type { Db } from "../db/client";

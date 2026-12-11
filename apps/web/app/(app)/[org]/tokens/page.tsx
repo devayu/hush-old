@@ -1,4 +1,4 @@
-import type { ProjectsListResponse, TokensListResponse } from "@quickie/shared";
+import type { ProjectsListResponse, TokensListResponse } from "@hush/shared";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { EmptyState } from "@/components/q/empty-state";

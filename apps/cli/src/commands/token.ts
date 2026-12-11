@@ -1,4 +1,4 @@
-import { isValidSlug, type TokenCreateResponse, type TokensListResponse } from "@quickie/shared";
+import { isValidSlug, type TokenCreateResponse, type TokensListResponse } from "@hush/shared";
 import { invalidateTokenById } from "../cache";
 import { configDir, resolveOrgContext } from "../config";
 import { CliError, EXIT } from "../errors";

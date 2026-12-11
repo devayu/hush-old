@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { TokensListResponse } from "@quickie/shared";
+import type { TokensListResponse } from "@hush/shared";
 import { entryCachePath, tokenCacheDir } from "../src/cache";
 import { credentialsPath, writeCredentials } from "../src/config";
 import { execCli } from "./helpers";

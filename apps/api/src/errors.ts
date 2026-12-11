@@ -1,4 +1,4 @@
-import type { ErrorBody, ErrorCode, ErrorDetail } from "@quickie/shared";
+import type { ErrorBody, ErrorCode, ErrorDetail } from "@hush/shared";
 import type { Context } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 

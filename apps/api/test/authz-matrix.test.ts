@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { SecretsListResponse } from "@quickie/shared";
+import type { SecretsListResponse } from "@hush/shared";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { createApiToken } from "../src/auth/api-token";

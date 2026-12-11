@@ -1,5 +1,5 @@
 {
-  "name": "@quickie/web",
+  "name": "@hush/web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,7 +9,7 @@
     "start": "next start --port 3000"
   },
   "dependencies": {
-    "@quickie/shared": "workspace:*",
+    "@hush/shared": "workspace:*",
     "better-auth": "^1.7.30",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

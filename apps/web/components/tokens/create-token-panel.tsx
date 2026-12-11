@@ -1,6 +1,6 @@
 "use client";
 
-import type { TokenCreateResponse } from "@quickie/shared";
+import type { TokenCreateResponse } from "@hush/shared";
 import * as React from "react";
 import { createTokenAction } from "@/app/(app)/[org]/actions";
 import { FieldError } from "@/components/q/field-error";

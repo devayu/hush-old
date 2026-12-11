@@ -1,5 +1,5 @@
 import "server-only";
-import { type ProjectDetailResponse, SLUG_RE } from "@quickie/shared";
+import { type ProjectDetailResponse, SLUG_RE } from "@hush/shared";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { ApiError, apiFetch } from "./api";

@@ -15,7 +15,7 @@ import {
   writeSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { DotenvSerializeError, type ExportResponse, serializeDotenv, serializeShell } from "@quickie/shared";
+import { DotenvSerializeError, type ExportResponse, serializeDotenv, serializeShell } from "@hush/shared";
 import { type CommonFlags, resolveTarget } from "../config";
 import { CliError, EXIT } from "../errors";
 import { envPath, requestJson } from "../http";

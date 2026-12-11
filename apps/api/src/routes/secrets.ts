@@ -4,7 +4,7 @@ import {
   putSecretSchema,
   restoreSecretSchema,
   secretKeySchema,
-} from "@quickie/shared";
+} from "@hush/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { authorize } from "../auth/policy";

@@ -1,4 +1,4 @@
-import { type AuditListResponse, auditQuerySchema } from "@quickie/shared";
+import { type AuditListResponse, auditQuerySchema } from "@hush/shared";
 import { Hono } from "hono";
 import { authorize } from "../auth/policy";
 import type { AppEnv } from "../context";

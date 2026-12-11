@@ -1,4 +1,4 @@
-import type { ProjectEnvStat } from "@quickie/shared";
+import type { ProjectEnvStat } from "@hush/shared";
 import { envCellState } from "@/lib/format";
 import { cn } from "@/lib/utils";
 

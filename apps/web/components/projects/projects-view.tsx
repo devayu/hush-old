@@ -1,6 +1,6 @@
 "use client";
 
-import type { ProjectListItem } from "@quickie/shared";
+import type { ProjectListItem } from "@hush/shared";
 import { PlusIcon } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";

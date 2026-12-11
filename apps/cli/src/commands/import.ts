@@ -6,7 +6,7 @@ import {
   parseDotenv,
   type SecretBatchResponse,
   type SecretsListResponse,
-} from "@quickie/shared";
+} from "@hush/shared";
 import { invalidateEntry } from "../cache";
 import { type CommonFlags, configDir, resolveTarget } from "../config";
 import { CliError, EXIT } from "../errors";

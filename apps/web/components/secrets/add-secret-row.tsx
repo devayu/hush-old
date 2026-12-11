@@ -1,6 +1,6 @@
 "use client";
 
-import { LIMITS } from "@quickie/shared";
+import { LIMITS } from "@hush/shared";
 import * as React from "react";
 import { toast } from "sonner";
 import { type EnvTarget, putSecretAction } from "@/app/(app)/[org]/[project]/actions";

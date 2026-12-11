@@ -1,5 +1,5 @@
 {
-  "name": "@quickie/api",
+  "name": "@hush/api",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@noble/ciphers": "^2.5.0",
-    "@quickie/shared": "workspace:*",
+    "@hush/shared": "workspace:*",
     "better-auth": "^1.7.30",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.24",

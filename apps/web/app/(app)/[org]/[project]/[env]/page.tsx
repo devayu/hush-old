@@ -1,4 +1,4 @@
-import type { SecretsListResponse } from "@quickie/shared";
+import type { SecretsListResponse } from "@hush/shared";
 import type { Metadata } from "next";
 import { EnvTabs } from "@/components/env/env-tabs";
 import { EnvNotFound, ProjectNotFound } from "@/components/env/not-found-state";

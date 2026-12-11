@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "quickie",
+      "name": "hush",
       "devDependencies": {
         "@biomejs/biome": "2.6.10",
         "@types/bun": "1.4.5",
@@ -12,11 +12,11 @@
       },
     },
     "apps/api": {
-      "name": "@quickie/api",
+      "name": "@hush/api",
       "version": "0.1.0",
       "dependencies": {
+        "@hush/shared": "workspace:*",
         "@noble/ciphers": "^2.5.0",
-        "@quickie/shared": "workspace:*",
         "better-auth": "^1.7.30",
         "drizzle-orm": "^0.45.4",
         "hono": "^4.13.24",
@@ -24,21 +24,21 @@
       },
     },
     "apps/cli": {
-      "name": "@quickie/cli",
+      "name": "@hush/cli",
       "version": "0.1.0",
       "bin": {
         "quickie": "./src/index.ts",
       },
       "dependencies": {
+        "@hush/shared": "workspace:*",
         "@noble/ciphers": "^2.5.0",
-        "@quickie/shared": "workspace:*",
       },
     },
     "apps/web": {
-      "name": "@quickie/web",
+      "name": "@hush/web",
       "version": "0.1.0",
       "dependencies": {
-        "@quickie/shared": "workspace:*",
+        "@hush/shared": "workspace:*",
         "better-auth": "^1.7.30",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
@@ -61,7 +61,7 @@
       },
     },
     "packages/shared": {
-      "name": "@quickie/shared",
+      "name": "@hush/shared",
       "version": "0.0.0",
       "dependencies": {
         "zod": "^4.6.7",
@@ -182,6 +182,14 @@
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.12", "", {}, "sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww=="],
 
+    "@hush/api": ["@hush/api@workspace:apps/api"],
+
+    "@hush/cli": ["@hush/cli@workspace:apps/cli"],
+
+    "@hush/shared": ["@hush/shared@workspace:packages/shared"],
+
+    "@hush/web": ["@hush/web@workspace:apps/web"],
+
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 
     "@img/sharp-darwin-arm64": ["@img/sharp-darwin-arm64@0.35.6", "", { "optionalDependencies": { "@img/sharp-libvips-darwin-arm64": "1.3.5" }, "os": "darwin", "cpu": "arm64" }, "sha512-KYADSb7k/uEBsH4qROTt7d3Kyw/6EhJ7U3cfAnS3lNLahelMWpLkCNkkYQEcC0fvo2B5v4zbRS+iNvcARKS57A=="],
@@ -291,14 +299,6 @@
     "@noble/ciphers": ["@noble/ciphers@2.5.0", "", {}, "sha512-8GB6VZwFrAex77/Mu3UBHhoTKxod8lc0yXxoGyhhyp9uXDLBVE4LoIQCJyOcQInmU7s7GcT0jqa3Vm7aTu7Xww=="],
 
     "@noble/hashes": ["@noble/hashes@2.5.0", "", {}, "sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA=="],
-
-    "@quickie/api": ["@quickie/api@workspace:apps/api"],
-
-    "@quickie/cli": ["@quickie/cli@workspace:apps/cli"],
-
-    "@quickie/shared": ["@quickie/shared@workspace:packages/shared"],
-
-    "@quickie/web": ["@quickie/web@workspace:apps/web"],
 
     "@radix-ui/react-accessible-icon": ["@radix-ui/react-accessible-icon@1.2.3", "", { "dependencies": { "@radix-ui/react-visually-hidden": "1.2.16" }, "peerDependencies": { "@types/react": "*", "@types/react-dom": "*", "react": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc", "react-dom": "^16.8 || ^17.0 || ^18.0 || ^19.0 || ^19.0.0-rc" }, "optionalPeers": ["@types/react", "@types/react-dom"] }, "sha512-ZhLTtj/qy90MCEH3iP0kkLiV1IfTtDNm2tonJaz7Jx5UIMTk2Tuf7zc89l7RGI7OYmHnqJRxViKB9wZNRtQ+Vw=="],
 

@@ -1,4 +1,4 @@
-import type { ExportResponse } from "@quickie/shared";
+import type { ExportResponse } from "@hush/shared";
 import { Hono } from "hono";
 import { authorize } from "../auth/policy";
 import type { AppEnv } from "../context";

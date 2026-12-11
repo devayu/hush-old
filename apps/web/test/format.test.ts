@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { ProjectEnvStat } from "@quickie/shared";
+import type { ProjectEnvStat } from "@hush/shared";
 import {
   envCellState,
   envSummary,

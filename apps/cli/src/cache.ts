@@ -17,8 +17,8 @@ import {
   writeSync,
 } from "node:fs";
 import { join } from "node:path";
+import type { ExportResponse } from "@hush/shared";
 import { xchacha20poly1305 } from "@noble/ciphers/chacha.js";
-import type { ExportResponse } from "@quickie/shared";
 import { isProdEnv } from "./config";
 import { CliError, EXIT } from "./errors";
 import { ensureOk, envPath, HttpFailure, request, toCliError } from "./http";

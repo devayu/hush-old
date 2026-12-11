@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Role } from "@quickie/shared";
+import type { Role } from "@hush/shared";
 import { type Action, ALL_ACTIONS, allowedProjectId, authorize, authorizeTokenCreate } from "../src/auth/policy";
 import type { Principal } from "../src/auth/principal";
 import { HttpError } from "../src/errors";

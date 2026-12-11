@@ -1,5 +1,5 @@
 import "server-only";
-import type { MeResponse } from "@quickie/shared";
+import type { MeResponse } from "@hush/shared";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { ApiError, apiFetch } from "./api";

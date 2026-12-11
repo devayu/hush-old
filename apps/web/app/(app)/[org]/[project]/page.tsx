@@ -1,4 +1,4 @@
-import type { MatrixResponse } from "@quickie/shared";
+import type { MatrixResponse } from "@hush/shared";
 import type { Metadata } from "next";
 import { ProjectNotFound } from "@/components/env/not-found-state";
 import { MatrixView } from "@/components/matrix/matrix-view";

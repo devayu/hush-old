@@ -5,7 +5,7 @@ import {
   type AuditEvent,
   type AuditGroup,
   type AuditListResponse,
-} from "@quickie/shared";
+} from "@hush/shared";
 import { and, asc, desc, eq, lt } from "drizzle-orm";
 import type { Context } from "hono";
 import type { AppEnv } from "../context";

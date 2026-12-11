@@ -1,4 +1,4 @@
-import { createTokenSchema, type TokensListResponse } from "@quickie/shared";
+import { createTokenSchema, type TokensListResponse } from "@hush/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import { authorize, authorizeTokenCreate } from "../auth/policy";

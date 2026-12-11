@@ -1,6 +1,6 @@
 "use client";
 
-import type { ProjectListItem } from "@quickie/shared";
+import type { ProjectListItem } from "@hush/shared";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";

@@ -5,7 +5,7 @@ import type {
   ProjectsListResponse,
   SecretsListResponse,
   SecretVersionsResponse,
-} from "@quickie/shared";
+} from "@hush/shared";
 import { eq } from "drizzle-orm";
 import { disableUser } from "../src/admin";
 import { createApiToken } from "../src/auth/api-token";

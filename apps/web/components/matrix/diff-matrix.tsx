@@ -1,6 +1,6 @@
 "use client";
 
-import type { MatrixCell, MatrixEnvSummary, MatrixKeyRow } from "@quickie/shared";
+import type { MatrixCell, MatrixEnvSummary, MatrixKeyRow } from "@hush/shared";
 import * as React from "react";
 import { Mark } from "@/components/q/mark";
 import { actorName, cellState, compactAge, shortTimestamp, spokenAge } from "@/lib/secrets";

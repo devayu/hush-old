@@ -1,4 +1,4 @@
-import { type ErrorCode, isErrorBody, type MeResponse } from "@quickie/shared";
+import { type ErrorCode, isErrorBody, type MeResponse } from "@hush/shared";
 import pkg from "../package.json" with { type: "json" };
 import { CliError, EXIT } from "./errors";
 

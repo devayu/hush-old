@@ -1,6 +1,6 @@
 "use client";
 
-import type { MatrixResponse } from "@quickie/shared";
+import type { MatrixResponse } from "@hush/shared";
 import { PlusIcon, UploadIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";

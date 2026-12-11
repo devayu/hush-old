@@ -11,7 +11,7 @@ import type {
   TokenCreateResponse,
   TokenMeta,
   TokensListResponse,
-} from "@quickie/shared";
+} from "@hush/shared";
 
 export const CLI = join(import.meta.dir, "../src/index.ts");
 

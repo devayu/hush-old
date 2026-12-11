@@ -9,8 +9,8 @@ import type {
   SecretsListResponse,
   SecretVersionsResponse,
   SecretWriteResponse,
-} from "@quickie/shared";
-import { SLUG_RE } from "@quickie/shared";
+} from "@hush/shared";
+import { SLUG_RE } from "@hush/shared";
 import { type ActionResult, toActionError } from "@/lib/action-result";
 import { apiFetch } from "@/lib/api";
 

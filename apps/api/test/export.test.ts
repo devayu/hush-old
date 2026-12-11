@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
-import type { ProjectDetailResponse } from "@quickie/shared";
+import type { ProjectDetailResponse } from "@hush/shared";
 import { and, eq } from "drizzle-orm";
 import { createApiToken } from "../src/auth/api-token";
 import * as envelope from "../src/crypto/envelope";

@@ -1,4 +1,4 @@
-import { type ErrorCode, type ErrorDetail, isErrorBody } from "@quickie/shared";
+import { type ErrorCode, type ErrorDetail, isErrorBody } from "@hush/shared";
 
 export class ApiError extends Error {
   readonly status: number;

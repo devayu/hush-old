@@ -5,7 +5,7 @@ import {
   parseDotenv,
   RESERVED_KEY_PREFIX,
   SECRET_KEY_RE,
-} from "@quickie/shared";
+} from "@hush/shared";
 import type { ActionError } from "./action-result";
 import { formatDate, joinList } from "./format";
 

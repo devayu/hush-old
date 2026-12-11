@@ -1,6 +1,6 @@
 "use client";
 
-import type { SecretMetaItem } from "@quickie/shared";
+import type { SecretMetaItem } from "@hush/shared";
 import { CheckIcon, CopyIcon, EyeIcon, EyeOffIcon, MoreHorizontalIcon } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";

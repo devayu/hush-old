@@ -1,6 +1,6 @@
 "use client";
 
-import type { MeResponse } from "@quickie/shared";
+import type { MeResponse } from "@hush/shared";
 import { FolderIcon, KeyRoundIcon, MenuIcon, ScrollTextIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";

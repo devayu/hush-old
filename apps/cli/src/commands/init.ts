@@ -1,6 +1,6 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { isValidSlug, type ProjectDetailResponse, type ProjectsListResponse } from "@quickie/shared";
+import { isValidSlug, type ProjectDetailResponse, type ProjectsListResponse } from "@hush/shared";
 import { nonEmpty, PROJECT_FILE, type ProjectFile, resolveOrgContext } from "../config";
 import { CliError, EXIT } from "../errors";
 import { orgPath, requestJson } from "../http";

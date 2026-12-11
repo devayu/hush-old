@@ -1,6 +1,6 @@
 "use client";
 
-import { LIMITS, type SecretMetaItem, type SecretsListResponse } from "@quickie/shared";
+import { LIMITS, type SecretMetaItem, type SecretsListResponse } from "@hush/shared";
 import { MoreHorizontalIcon, PlusIcon, UploadIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";

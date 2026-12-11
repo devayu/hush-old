@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { MeResponse } from "@quickie/shared";
+import type { MeResponse } from "@hush/shared";
 import { CliError, EXIT } from "./errors";
 import { getMe } from "./http";
 

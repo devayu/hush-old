@@ -1,7 +1,7 @@
 "use server";
 
-import type { ProjectDetailResponse, TokenCreateResponse } from "@quickie/shared";
-import { SLUG_RE } from "@quickie/shared";
+import type { ProjectDetailResponse, TokenCreateResponse } from "@hush/shared";
+import { SLUG_RE } from "@hush/shared";
 import { type ActionResult, toActionError } from "@/lib/action-result";
 import { apiFetch } from "@/lib/api";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import type { SecretMetaItem, SecretVersionItem } from "@quickie/shared";
+import type { SecretMetaItem, SecretVersionItem } from "@hush/shared";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";

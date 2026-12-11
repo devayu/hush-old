@@ -1,4 +1,4 @@
-import type { Role } from "@quickie/shared";
+import type { Role } from "@hush/shared";
 import { HttpError } from "../errors";
 import type { Principal } from "./principal";
 

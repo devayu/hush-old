@@ -1,4 +1,4 @@
-import type { ProjectEnvStat, TokenMeta } from "@quickie/shared";
+import type { ProjectEnvStat, TokenMeta } from "@hush/shared";
 
 const MAX_SLUG = 63;
 

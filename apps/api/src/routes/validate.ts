@@ -1,4 +1,4 @@
-import type { ErrorDetail } from "@quickie/shared";
+import type { ErrorDetail } from "@hush/shared";
 import type { Context } from "hono";
 import type { z } from "zod";
 import { HttpError } from "../errors";

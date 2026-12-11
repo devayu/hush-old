@@ -1,4 +1,4 @@
-import type { MeResponse, Role } from "@quickie/shared";
+import type { MeResponse, Role } from "@hush/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AppEnv } from "../context";

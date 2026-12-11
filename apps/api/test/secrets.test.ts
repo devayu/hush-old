@@ -8,7 +8,7 @@ import type {
   SecretRevealResponse,
   SecretVersionsResponse,
   SecretWriteResponse,
-} from "@quickie/shared";
+} from "@hush/shared";
 import { and, eq } from "drizzle-orm";
 import { createApiToken } from "../src/auth/api-token";
 import { auditLog, environments, secrets } from "../src/db/schema";

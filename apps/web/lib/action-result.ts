@@ -1,4 +1,4 @@
-import type { ErrorCode, ErrorDetail } from "@quickie/shared";
+import type { ErrorCode, ErrorDetail } from "@hush/shared";
 import { ApiError } from "./api-core";
 
 /** Serializable error returned from server actions (ApiError can't cross the boundary as a class). */

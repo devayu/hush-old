@@ -1,4 +1,4 @@
-import { SLUG_RE } from "@quickie/shared";
+import { SLUG_RE } from "@hush/shared";
 
 export const PASSWORD_MIN_LENGTH = 12;
 

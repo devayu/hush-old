@@ -1,4 +1,4 @@
-import { createEnvSchema, type EnvironmentCreateResponse } from "@quickie/shared";
+import { createEnvSchema, type EnvironmentCreateResponse } from "@hush/shared";
 import { Hono } from "hono";
 import { authorize } from "../auth/policy";
 import type { AppEnv } from "../context";

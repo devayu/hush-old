@@ -4,7 +4,7 @@ import {
   type ProjectPatchResponse,
   type ProjectsListResponse,
   updateProjectSchema,
-} from "@quickie/shared";
+} from "@hush/shared";
 import { Hono } from "hono";
 import { allowedProjectId, authorize } from "../auth/policy";
 import type { AppEnv } from "../context";
