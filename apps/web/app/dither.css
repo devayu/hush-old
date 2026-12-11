@@ -5,7 +5,6 @@
 
 .dither-50,
 .dither-25,
-.dither-12,
 .dither-ramp {
   background-color: var(--dither);
   -webkit-mask-repeat: repeat;
@@ -26,13 +25,6 @@
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3C/svg%3E");
   -webkit-mask-size: 2px 2px;
   mask-size: 2px 2px;
-}
-
-.dither-12 {
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3C/svg%3E");
-  -webkit-mask-size: 4px 4px;
-  mask-size: 4px 4px;
 }
 
 /* 4x32 tile: four 8px bands at Bayer 8/16, 4/16, 2/16, 1/16. */
@@ -81,17 +73,13 @@
     -webkit-mask-size: 4px 4px;
     mask-size: 4px 4px;
   }
-  .dither-12 {
-    -webkit-mask-size: 8px 8px;
-    mask-size: 8px 8px;
-  }
   .dither-ramp {
     -webkit-mask-size: 8px 64px;
     mask-size: 8px 64px;
   }
 }
 
-/* Canvas grid lattice: main canvas only; panels are opaque and cover it. */
+/* Grid lattice: /login only. The app canvas is flat. */
 .grid-canvas {
   background-color: var(--background);
   background-image:
@@ -116,7 +104,6 @@
 @media (forced-colors: active) {
   .dither-50,
   .dither-25,
-  .dither-12,
   .dither-ramp {
     forced-color-adjust: none;
   }
@@ -124,7 +111,7 @@
 
 /*
  * Reveal dissolve (DESIGN §8): the masked bar steps 50% -> 25% -> 12% -> off,
- * three 30 ms frames, then the value appears. Discrete keyframes only.
+ * three 50 ms frames, then the value appears. Discrete keyframes only.
  */
 @keyframes q-dissolve {
   0% {
@@ -150,7 +137,7 @@
   }
 }
 .q-dissolve {
-  animation: q-dissolve 90ms steps(1, end) forwards;
+  animation: q-dissolve 150ms steps(1, end) forwards;
 }
 @media (prefers-reduced-motion: reduce) {
   .q-dissolve {

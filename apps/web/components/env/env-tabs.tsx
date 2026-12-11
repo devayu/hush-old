@@ -23,8 +23,8 @@ const tabClass = (active: boolean) =>
     "relative inline-flex h-10 shrink-0 items-center px-3 type-body-strong outline-none",
     "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
     active
-      ? "text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-accent"
-      : "text-foreground-2 hover:bg-hover hover:text-foreground",
+      ? "text-foreground after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:bg-foreground"
+      : "text-foreground-3 hover:text-foreground",
   );
 
 function isTyping(target: EventTarget | null): boolean {
@@ -79,7 +79,7 @@ export function EnvTabs({
 
   return (
     <>
-      <nav aria-label="Environments" className="mb-4 border-line border-b">
+      <nav aria-label="Environments" className="mb-6 border-line border-b">
         <ul className="flex items-stretch overflow-x-auto">
           <li className="shrink-0">
             <Link href={base} aria-current={active === null ? "page" : undefined} className={tabClass(active === null)}>

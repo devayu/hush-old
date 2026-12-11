@@ -1,11 +1,11 @@
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
-const SIZE = { 22: "type-pixel-22", 33: "type-pixel-33", 44: "type-pixel-44" } as const;
+const SIZE = { 22: "type-pixel-22", 33: "type-pixel-33" } as const;
 
 type Props = {
-  /** Departure Mono renders crisp only at 22, 33 and 44px. */
-  size: 22 | 33 | 44;
+  /** Departure Mono renders crisp at multiples of 11px; the app uses 22 and 33. */
+  size: 22 | 33;
   as?: "h1" | "h2" | "h3" | "p" | "span" | "div";
 } & React.HTMLAttributes<HTMLElement>;
 

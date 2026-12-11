@@ -1,7 +1,7 @@
 "use client";
 
 import type { ProjectListItem } from "@quickie/shared";
-import { ChevronRightIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import Link from "next/link";
 import * as React from "react";
 import { EmptyState } from "@/components/q/empty-state";
@@ -54,11 +54,22 @@ function MissingCell({ count }: { count: number }) {
   );
 }
 
-function ProjectRow({ org, project }: { org: string; project: ProjectListItem }) {
+function ProjectRow({
+  org,
+  project,
+  index,
+  className,
+}: {
+  org: string;
+  project: ProjectListItem;
+  /** Stagger slot for the first-mount enter (`--i`). */
+  index: number;
+  className?: string;
+}) {
   const href = `/${org}/${project.slug}`;
   const name = useTruncationTooltip<HTMLSpanElement>();
   return (
-    <TableRow className="relative h-12 max-md:h-14">
+    <TableRow className={cn("relative h-12 max-md:h-14", className)} style={{ "--i": index } as React.CSSProperties}>
       <TableCell className="max-w-0 py-1">
         <div className="flex min-w-0 items-center gap-3">
           <div className="flex min-w-0 flex-1 flex-col">
@@ -100,9 +111,6 @@ function ProjectRow({ org, project }: { org: string; project: ProjectListItem })
       <TableCell className="max-md:hidden">
         <RelativeTime iso={project.updatedAt} />
       </TableCell>
-      <TableCell className="w-10 px-2 text-foreground-3">
-        <ChevronRightIcon className="size-4" strokeWidth={1.5} aria-hidden="true" />
-      </TableCell>
     </TableRow>
   );
 }
@@ -112,6 +120,10 @@ export function ProjectsView({ org, projects }: { org: Org; projects: ProjectLis
   const [creating, setCreating] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [limit, setLimit] = React.useState(PAGE);
+  // Rows from this index on were appended by "Show more" and fade in; filtering clears it (filter is instant).
+  const [appendedFrom, setAppendedFrom] = React.useState<number | null>(null);
+  // The row stagger plays on first mount only (8 rows x 24ms + 160ms, done well inside 400ms).
+  const [entering, setEntering] = React.useState(true);
   const filterRef = React.useRef<HTMLInputElement>(null);
   const newButtonRef = React.useRef<HTMLButtonElement>(null);
   const openerRef = React.useRef<HTMLElement | null>(null);
@@ -134,11 +146,16 @@ export function ProjectsView({ org, projects }: { org: Org; projects: ProjectLis
     requestAnimationFrame(() => target?.focus());
   }
 
+  React.useEffect(() => {
+    const t = setTimeout(() => setEntering(false), 400);
+    return () => clearTimeout(t);
+  }, []);
+
   useShortcut("n", () => openCreate(newButtonRef.current), !creating);
   useShortcut("/", () => filterRef.current?.focus(), showFilter);
 
   return (
-    <>
+    <div className="q-enter">
       <PageHeader
         title="Projects"
         actions={
@@ -173,7 +190,7 @@ export function ProjectsView({ org, projects }: { org: Org; projects: ProjectLis
           }
         />
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-3">
           {showFilter ? (
             <Input
               ref={filterRef}
@@ -185,11 +202,13 @@ export function ProjectsView({ org, projects }: { org: Org; projects: ProjectLis
               onChange={(e) => {
                 setQuery(e.target.value);
                 setLimit(PAGE);
+                setAppendedFrom(null);
               }}
               onKeyDown={(e) => {
                 if (e.key === "Escape" && query) {
                   e.preventDefault();
                   setQuery("");
+                  setAppendedFrom(null);
                 }
               }}
               className="w-64 max-sm:w-full"
@@ -197,7 +216,7 @@ export function ProjectsView({ org, projects }: { org: Org; projects: ProjectLis
           ) : null}
 
           {filtered.length === 0 ? (
-            <section className="flex flex-col items-start gap-4 border border-frame bg-surface p-8 max-sm:p-4">
+            <section className="flex flex-col items-start gap-4 border border-line bg-surface p-8 max-sm:p-4">
               <p className="type-body text-foreground-2" role="status">
                 No projects match “{query.trim()}”.
               </p>
@@ -205,6 +224,7 @@ export function ProjectsView({ org, projects }: { org: Org; projects: ProjectLis
                 variant="ghost"
                 onClick={() => {
                   setQuery("");
+                  setAppendedFrom(null);
                   filterRef.current?.focus();
                 }}
               >
@@ -212,11 +232,11 @@ export function ProjectsView({ org, projects }: { org: Org; projects: ProjectLis
               </Button>
             </section>
           ) : (
-            <div className="border border-frame bg-surface">
+            <div className="border border-line bg-surface">
               <Table>
                 <TableCaption>Projects in {org.name}</TableCaption>
                 <TableHeader>
-                  <TableRow className="hover:bg-transparent max-sm:h-10">
+                  <TableRow className="bg-surface hover:bg-surface max-sm:h-10">
                     <TableHead scope="col">Name</TableHead>
                     <TableHead scope="col" className="max-md:hidden">
                       Environments
@@ -230,14 +250,17 @@ export function ProjectsView({ org, projects }: { org: Org; projects: ProjectLis
                     <TableHead scope="col" className="w-28 max-md:hidden">
                       Updated
                     </TableHead>
-                    <TableHead scope="col" className="w-10 px-2">
-                      <span className="sr-only">Open</span>
-                    </TableHead>
                   </TableRow>
                 </TableHeader>
-                <TableBody>
-                  {visible.map((p) => (
-                    <ProjectRow key={p.id} org={org.slug} project={p} />
+                <TableBody className={entering ? "q-stagger" : undefined}>
+                  {visible.map((p, i) => (
+                    <ProjectRow
+                      key={p.id}
+                      org={org.slug}
+                      project={p}
+                      index={i}
+                      className={appendedFrom !== null && i >= appendedFrom ? "q-appear" : undefined}
+                    />
                   ))}
                 </TableBody>
               </Table>
@@ -245,7 +268,10 @@ export function ProjectsView({ org, projects }: { org: Org; projects: ProjectLis
                 <Button
                   variant="secondary"
                   className={cn("w-full border-x-0 border-b-0 border-t-line")}
-                  onClick={() => setLimit((n) => n + PAGE)}
+                  onClick={() => {
+                    setAppendedFrom(limit);
+                    setLimit((n) => n + PAGE);
+                  }}
                 >
                   Show {Math.min(PAGE, left)} more <span className="tabular-nums">({left} left)</span>
                 </Button>
@@ -254,6 +280,6 @@ export function ProjectsView({ org, projects }: { org: Org; projects: ProjectLis
           )}
         </div>
       )}
-    </>
+    </div>
   );
 }

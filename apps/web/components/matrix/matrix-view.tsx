@@ -24,7 +24,7 @@ type Named = { slug: string; name: string };
 function Stat({ value, label, warn }: { value: number; label: string; warn?: boolean }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <PixelHeading size={44} as="p" className={cn("tabular-nums", warn && "text-warning-text")}>
+      <PixelHeading size={22} as="p" className={cn("tabular-nums", warn && "text-warning-text")}>
         {value.toLocaleString("en-US")}
       </PixelHeading>
       <p className="type-caption text-foreground-3">{label}</p>
@@ -81,7 +81,7 @@ export function MatrixView({ org, project, matrix }: { org: Named; project: Name
     ) : undefined;
 
   return (
-    <>
+    <div className="q-enter">
       <PageHeader title={project.name} actions={headerActions} />
       <EnvTabs org={org.slug} project={project.slug} envs={envs} active={null} />
 
@@ -104,18 +104,16 @@ export function MatrixView({ org, project, matrix }: { org: Named; project: Name
         />
       ) : (
         <div className="flex flex-col gap-8">
-          <div className="flex gap-4">
-            <div className="flex w-full max-w-xl gap-4 [&>*]:flex-1">
-              <Stat value={matrix.keys.length} label="Keys" />
-              <Stat value={envs.length} label="Environments" />
-              <Stat value={missingTotal} label="Missing" warn={missingTotal > 0} />
-            </div>
+          <div className="flex gap-12">
+            <Stat value={matrix.keys.length} label="Keys" />
+            <Stat value={envs.length} label="Environments" />
+            <Stat value={missingTotal} label="Missing" warn={missingTotal > 0} />
           </div>
 
           <MissingNudges items={nudges} onFill={setFillEnv} onCopyFrom={setCopyEnv} />
 
-          <section aria-label="Matrix" className="flex flex-col gap-4">
-            <div className="flex items-center justify-between gap-4 max-sm:flex-col max-sm:items-start">
+          <section aria-label="Matrix" className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-4 sm:h-8 max-sm:flex-col max-sm:items-start">
               <p className="type-caption text-foreground-3 text-pretty">
                 Missing means another environment has the key and this one doesn't.
               </p>
@@ -124,6 +122,7 @@ export function MatrixView({ org, project, matrix }: { org: Named; project: Name
                 value={sort}
                 onValueChange={(v) => v && setSort(v as MatrixSort)}
                 aria-label="Sort keys"
+                className="h-8 max-sm:h-11"
               >
                 <ToggleGroupItem value="missing">Missing first</ToggleGroupItem>
                 <ToggleGroupItem value="az">A–Z</ToggleGroupItem>
@@ -165,6 +164,6 @@ export function MatrixView({ org, project, matrix }: { org: Named; project: Name
         returnFocus={adding?.el}
         onClose={() => setAdding(null)}
       />
-    </>
+    </div>
   );
 }

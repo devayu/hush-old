@@ -1,11 +1,12 @@
 "use client";
 
 import * as React from "react";
+import { Mark } from "@/components/q/mark";
 import { GuardedButton } from "@/components/q/write-guard";
 import { Button } from "@/components/ui/button";
 import { missingSentence, plural } from "@/lib/secrets";
 
-/** Solid warning plate: what this env lacks that other envs have, and a way to fill it (never by copying values). */
+/** Warning plate (no border) with a hollow mark: what this env lacks that other envs have, and a way to fill it (never by copying values). */
 export function MissingNudge({
   env,
   keys,
@@ -21,10 +22,11 @@ export function MissingNudge({
   return (
     <section
       aria-label={`${env} is missing keys`}
-      className="flex items-center gap-4 border border-warning bg-warning-subtle px-4 py-3 max-sm:flex-col max-sm:items-stretch"
+      className="flex items-center gap-4 bg-warning-subtle px-4 py-3 max-sm:flex-col max-sm:items-stretch"
     >
-      <p className="min-w-0 flex-1 type-body text-foreground text-pretty [overflow-wrap:anywhere]">
-        {missingSentence(env, keys)}
+      <p className="flex min-w-0 flex-1 items-baseline gap-3 type-body text-foreground text-pretty [overflow-wrap:anywhere]">
+        <Mark kind="hollow-warning" className="self-center" />
+        <span className="min-w-0">{missingSentence(env, keys)}</span>
       </p>
       <div className="flex shrink-0 gap-2 max-sm:flex-col">
         <GuardedButton variant="secondary" onClick={onFill}>

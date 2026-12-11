@@ -17,43 +17,46 @@ I used these skills: impeccable (operate mode and craft floor), better-interface
 - **Anti-reference:** retro-game or CRT pastiche (Press Start 2P headings, scanlines, glow, green text on black). It turns a vault into a toy.
 - **How the world gets in.** The theme contributes four things only: type for display text, palette, density, and one signature move. Navigation, controls and tables stay standard shadcn/Radix.
 - **Signature move: dither as data.** Dither appears where it means something: masked values, missing environments, loading, the reveal-once frame. Everywhere else stays solid.
+- **Taste-pass rule (2026-12-11):** the pixel face, dither and green each mark something specific. None of them is used as surface decoration. Every screen at rest shows exactly 2 green things, the content area has no texture, and motion appears only on things that open, close or enter.
 
 ## 1. Principles
 1. Secrets are set in solid colour; texture never touches a value, input or row of data.
 2. Every state has a shape and a word, never a colour alone (solid = set, hollow = missing, dithered = hidden or loading).
 3. Reveal is one deliberate action, time-limited, recorded in the audit log, and never sent anywhere except the screen.
 4. Every write names its target (the button says "Save to prod", never just "Save").
-5. Motion is discrete: an element either changes instantly or steps through frames. Nothing eases.
+5. Colour and state change instantly; only things that open, close or enter move, and only for 100-280ms. The pixel moments step.
 
 ## 2. Tokens (`apps/web/app/globals.css`)
 `next-themes` uses `attribute="class"` with default `dark`, `enableSystem`, and `disableTransitionOnChange`. Components use semantic tokens only; there are no hex literals in components. Neutrals are tinted toward hue 165; the accent is hue 150, taken from the icon.
 
-**Accent: green, not zinc/slate.** The icon already sets it. Green reads as "set and safe", and it is distinct from the red and amber states.
+**Accent: green, not zinc/slate, used as status only.** The icon already sets it (hue 150, desaturated to chroma 0.115). Green reads as "set and safe", and it is distinct from the red and amber states. **Primary is not green:** it is the inverted foreground (the 1-bit default button).
 
-**No separate success colour.** "Set" and "done" use the accent plus a check or solid-square shape. A second green within 15° would carry the same meaning twice.
+**No separate success colour.** "Set" and "done" use a solid `--foreground-2` square or a check. A second green within 15° would carry the same meaning twice.
+
+**Accent budget.** Accent may appear only in: (1) the wordmark's 6×6 square (sidebar, rail "q", mobile top bar, /login); (2) the status light OK/slow square; (3) the focus ring (keyboard focus only); (4) copy confirm, the Check icon in `--accent-text` for 1500ms; (5) the reveal-once frame on /tokens. Per screen at rest: login 1, projects 2, matrix 2, workspace 2 (+1 transient), tokens 2 (+1 transient), audit 2. Elsewhere: primary buttons use `--primary`; active nav is `bg-hover text-foreground`; the active env tab underline is 2px `bg-foreground`; toggle on is `bg-hover text-foreground`, off `text-foreground-3`; a checked checkbox is `bg-foreground border-foreground` with the check in `text-background`; text links are `text-foreground underline decoration-frame underline-offset-2 hover:decoration-foreground`; the token "Active" mark is solid `bg-foreground-2`.
 
 **Amber stays as a third state colour.** "Missing" and "revealed" need attention, but they are not danger. Putting them in red would dilute delete.
 
 | token | dark | light | job |
 |---|---|---|---|
-| --background | #101412 | #f5f7f6 | main canvas (grid lines sit here) |
+| --background | #101412 | #f5f7f6 | main canvas (flat) |
 | --sidebar | #0c0f0e | #eef1ef | sidebar and top bar (second neutral layer) |
 | --surface | #161a18 | #ffffff | panels, tables, inputs |
 | --elevated | #1d201e | #ffffff | menus, dialogs, toasts, popovers |
 | --hover | #222524 | #eef1ef | row hover, ghost-button hover |
 | --line | #2b2f2d | #dbdfdd | row separators (decorative, no contrast requirement) |
 | --frame | #696d6b | #828885 | panel outlines, input borders (≥3:1 for UI components) |
-| --grid | #1a1e1c | #e4e7e5 | canvas grid lines (1.10 / 1.16, quiet on purpose) |
+| --grid | #151917 | #eaedeb | /login grid lines (1.05 / 1.10, quiet on purpose) |
 | --dither | #404341 | #b4b9b6 | dither ink |
 | --shadow-ink | #020202 | #121815 | hard shadow |
 | --foreground | #eef1ef | #121815 | primary text |
 | --foreground-2 | #b1b5b3 | #4d5551 | secondary text |
 | --foreground-3 | #8f9391 | #636b67 | tertiary text (meta, timestamps, column headers) |
-| --accent | #58cd78 | #0a7e3a | primary fill, focus ring, active nav, status light OK |
-| --accent-hover | #72dc8c | #0f6a31 | primary hover |
-| --accent-foreground | #071b0c | #ffffff | text on the accent fill |
-| --accent-text | #6ed889 | #067132 | accent text and links |
-| --accent-subtle | #122d19 | #e0f7e4 | selected row, "complete" plate |
+| --accent | #79c68a | #357a47 | wordmark square, status light OK, focus ring, reveal-once frame |
+| --accent-text | #8ed09c | #306c40 | copy-confirm check |
+| --primary | #eef1ef | #121815 | primary button fill (inverted foreground) |
+| --primary-hover | #d3d8d5 | #2a312d | primary hover |
+| --primary-foreground | #101412 | #ffffff | label on primary |
 | --destructive | #d53136 | #c51d28 | destructive fill |
 | --destructive-hover | #c2272d | #b00a1d | destructive fill hover |
 | --destructive-text | #fb817a | #b71824 | destructive text and icons |
@@ -69,18 +72,19 @@ Measured contrast, dark / light (all pass):
 - **Foreground:** on background 16.33 / 16.72; surface 15.45 / 17.99; elevated 14.45 / 17.99; hover 13.60 / 15.8+.
 - **Foreground-2:** on surface 8.48 / 7.68; elevated 7.93 / 7.68.
 - **Foreground-3:** on background 5.97 / 5.10; surface 5.65 / 5.48; elevated 5.28 / 5.48; hover 4.97 / 4.82; sidebar 6.19 / 4.82; secret 6.27 / 4.95; revealed 5.43 / 4.94.
-- **Foreground on plates:** secret 17.16 / 16.26; revealed 14.86 / 16.21; warning-subtle 13.35 / 16.21; destructive-subtle 13.55 / 15.95; accent-subtle 13.05 / 15.93.
-- **Accent:** accent-foreground on accent 8.90 / 5.17; on accent-hover 10.53 / 6.69; accent-text on surface 9.91 / 6.15; on accent-subtle 8.37 / 5.44.
+- **Foreground on plates:** secret 17.16 / 16.26; revealed 14.86 / 16.21; warning-subtle 13.35 / 16.21; destructive-subtle 13.55 / 15.95.
+- **Accent:** accent on bg 9.07 / 4.85, sidebar 9.41 / 4.59, surface 8.58 / 5.22, elevated 8.03; accent-text on surface 9.75 / 6.28, elevated 9.12, bg — / 5.84.
+- **Primary:** label on primary 16.33 / 17.99; on primary-hover 12.87 / 13.33.
 - **Destructive:** white on destructive fill 4.86 / 5.87; on hover 5.80 / 7.22; destructive-text on surface 7.13 / 6.63; on destructive-subtle 6.25 / 5.87.
 - **Warning text:** on surface 10.65 / 6.11; on warning-subtle 9.20 / 5.51; on revealed 10.24 / 5.51.
-- **Non-text (3:1):** frame on background 3.54 / 3.36; frame on surface 3.35 / 3.61; accent on background 9.21 / 4.81; warning on surface 9.24 / 3.74; destructive on surface 3.62 / 5.87.
+- **Non-text (3:1):** frame on background 3.54 / 3.36; frame on surface 3.35 / 3.61; accent on background 9.07 / 4.85; warning on surface 9.24 / 3.74; destructive on surface 3.62 / 5.87.
 
 Contrast rules:
 - **Dark is near-black (#101412), not #000.** Pure black with off-white text causes halation on OLED, and it leaves no room for the recessed `--secret` well below it.
 - **Selection is inverted** (`::selection { background: var(--foreground); color: var(--background) }`, 16.3:1), the 1-bit idiom.
 - **Ship a real light theme in v1.** The palette is two-tone, so the light theme is only token values; dither and grid inherit from the tokens. A daylight laptop is a real setting. Light is verified; dark is the default.
-- **Hard edges carry structure.** Dither and `--line` are decoration only. Every boundary that matters uses `--frame` (≥3:1) or a fill change.
-- **Mapping to shadcn names.** In `@theme inline`, set `--color-primary` to `--accent`, `--color-muted-foreground` to `--foreground-3`, `--color-border` to `--line`, `--color-input` to `--frame`, `--color-popover` and `--color-card` to `--elevated` and `--surface`, and `--radius: 0px`.
+- **Hard edges carry structure.** Controls use --frame (>=3:1). Containers are a fill change plus --line; the --surface vs --background step carries the edge. `--frame` is for control edges (input, select, secondary button, checkbox, toggle group) and floating layers (menus, dialogs, sheets, tooltips, toasts, with the hard shadow). Panels, tables, matrix internals, the sidebar edge and the top bar use 1px `--line`.
+- **Mapping to shadcn names.** In `@theme inline`, set `--color-primary` to `--primary`, `--color-muted-foreground` to `--foreground-3`, `--color-border` to `--line`, `--color-input` to `--frame`, `--color-popover` and `--color-card` to `--elevated` and `--surface`, and `--radius: 0px`.
 
 ## 3. Type
 Three faces, all OFL licensed, all loaded through `app/fonts.ts`:
@@ -88,7 +92,7 @@ Three faces, all OFL licensed, all loaded through `app/fonts.ts`:
 - **UI sans:** IBM Plex Sans 400, 500 and 600, loaded with `next/font/google`. Options: `subsets: ["latin"]`, `variable: "--font-sans"`, `display: "swap"`. next/font generates a size-adjusted Arial fallback, so the swap causes no CLS.
 - **Mono:** IBM Plex Mono 400 and 500, loaded the same way, with `--font-mono`. **Plex Mono:** its 0/O and 1/l/I are distinct by default, which matters for key names. Pairing it with Plex Sans keeps x-heights aligned.
 
-**Departure Mono only at 22, 33 or 44px.** It is drawn on an 11px grid, and only 2×, 3× and 4× of that render crisp.
+**Departure Mono only at 22 or 33px.** It is drawn on an 11px grid, and only multiples of that render crisp; the app uses 2× and 3×.
 
 **`.font-pixel` sets `-webkit-font-smoothing: none; font-synthesis: none`.** These are the only per-element smoothing overrides allowed. Antialiasing smears pixel stems, and the face ships one weight.
 
@@ -96,9 +100,8 @@ Three faces, all OFL licensed, all loaded through `app/fonts.ts`:
 
 | role | face | size / line-height | weight | tracking | used for |
 |---|---|---|---|---|---|
-| pixel-44 | Departure | 44 / 44 | 400 | 0 | stat numbers only (project overview) |
 | pixel-33 | Departure | 33 / 44 | 400 | 0 | page title, one per page |
-| pixel-22 | Departure | 22 / 33 | 400 | 0 | wordmark, section headings, empty-state headlines |
+| pixel-22 | Departure | 22 / 33 | 400 | 0 | wordmark, stat numbers, section headings, empty-state headlines |
 | title | Plex Sans | 16 / 24 | 600 | 0 | panel and dialog titles |
 | body | Plex Sans | 14 / 20 | 400 | 0 | default UI text |
 | body-strong | Plex Sans | 14 / 20 | 500 | 0 | buttons, nav, emphasised cells |
@@ -128,7 +131,7 @@ Other type rules:
 - **Shadow:** only `--shadow-hard: 2px 2px 0 0 var(--shadow-ink)`, and only on floating layers (menus, popovers, dialogs, toasts, the login card). No blur, backdrop-filter or smooth gradients anywhere.
 - **Focus (one treatment everywhere):** `outline: 2px solid var(--ring); outline-offset: 2px`.
 - **Focus inside tables and the matrix:** `outline-offset: -2px`, so the outline doesn't overlap neighbours.
-- **Focus on accent-filled buttons:** the 2px offset gap shows the canvas between the fill and the outline, so the ring stays visible.
+- **Focus on primary-filled buttons:** the 2px offset gap shows the canvas between the fill and the outline, so the ring stays visible.
 - **Secrets table rows:** 40px on desktop, 13px mono, 12px horizontal cell padding.
   - **Use one density, no compact toggle.** 15 rows × 40px = 600px. Under a 196px header that fits an entire environment on a 1440×900 screen without scrolling, which is the scanning goal.
   - **Below 640px: 56px two-line rows**, which meet the touch target.
@@ -153,30 +156,30 @@ Dither rules:
   - The reveal-once frame uses `--accent`.
   - Hollow and missing marks use `--warning`, outline only.
 - **Never put dither behind text.** Each glyph would land on two alternating luminances. Contrast then has to be measured against the worse of the two pixels, no checker can certify it, and 1px pattern cells beat against 1–2px stems and break the letterforms. Any dithered region that holds text puts a solid plate behind the text with at least 8px padding.
-- **Allowed uses (complete list):**
-  - Skeleton blocks (`.dither-25`, static).
-  - The masked-value bar (`.dither-50`).
-  - The empty-state band (`.dither-ramp`, 32px tall, full panel width, at the top of the panel).
-  - The section divider under page headers (2px tall `.dither-50`).
-  - The reveal-once frame (4px `.dither-50` in accent ink).
-  - The status-light degraded state.
-  - Missing cells in the environment strip.
-- **Grid lattice:** on the main canvas only, never on panels. Panels are opaque `--surface` and cover it, so dense tables never sit on lines.
-  - CSS: `background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 32px 32px; background-position: -1px -1px;` on `<main>` (padding-box origin).
-  - Panel left and top edges snap to grid lines. Right edges stay fluid.
-  - **Off below 768px.** Panels go nearly full-bleed with 16px gutters, so the grid only shows as stray fragments that read as rendering bugs.
-  - Also off under `forced-colors: active` and `prefers-contrast: more`.
+- **Allowed uses (complete list). Dither survives only where it is data or one-off ceremony:**
+  - masked-value bar (`.dither-50`, muted ink);
+  - skeleton blocks (`.dither-25`, static);
+  - env-strip "behind" cell;
+  - matrix "no access" 8px mark;
+  - status light "key check failed";
+  - reveal-once frame (accent ink);
+  - the `.dither-ramp` band, only on `EmptyState` and the /login bottom edge.
+  Nothing else.
+- **Utilities:** `.dither-25`, `.dither-50`, `.dither-ramp`, `.dither-frame`. (`.dither-12` and `DitherRule` were removed in the taste pass; the 12% tile lives only inside the dissolve and materialise keyframes.)
+- **Grid lattice: /login only.** The app canvas (`<main>`) is flat `--background` at every width. Texture never sits behind a table, matrix, form or header; `rg "grid-canvas" apps/web` matches only `app/login/page.tsx` and `app/dither.css`.
+  - CSS: `.grid-canvas { background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px); background-size: 32px 32px; background-position: -1px -1px; }`.
+  - **Off below 768px**, and under `forced-colors: active` and `prefers-contrast: more`.
 
 ## 6. Shell
-- **Desktop (≥1024px):** 240px sticky sidebar on `--sidebar` with a 1px `--frame` right edge, holding these sections:
-  1. The wordmark "quickie" in pixel-22.
-  2. The org: name in body-strong (for example "Personal"), slug in mono-sm foreground-3.
-  3. Nav: Projects, Tokens, Audit log. Lucide icons at 16px, stroke 1.5. The active item gets a solid `--accent-subtle` plate, accent-text, and `aria-current="page"`.
+- **Desktop (≥1024px):** 240px sticky sidebar on `--sidebar` with a 1px `--line` right edge, holding these sections:
+  1. The wordmark "quickie" in pixel-22, followed by the 6×6 accent square (`ml-1 inline-block size-1.5 align-baseline`).
+  2. The org, no borders, padding 8px 16px: name in body-strong (for example "Personal"), slug in mono-sm foreground-3.
+  3. Nav: Projects, Tokens, Audit log (ScrollText). Items are `type-body` 400 at 32px; inactive `--foreground-2`; the active item is `bg-hover text-foreground` with `aria-current="page"`. Lucide icons at 16px, stroke 1.5.
   4. "Projects": up to 8 projects as links in mono.
-  5. A pinned footer with the API status and the user menu.
-- **Main area:** scrolls; the canvas grid lives here.
-- **768–1023px:** the sidebar becomes a 56px icon rail with Tooltips. The wordmark becomes a 22px "q" in the pixel face.
-- **Below 768px:** a 48px top bar (wordmark, status light, menu button) opens a left Sheet holding the full sidebar.
+  5. A pinned footer (`border-t border-line`) with the API status and the user menu.
+- **Main area:** scrolls; flat `--background`, no grid.
+- **768–1023px:** the sidebar becomes a 56px icon rail with Tooltips. The wordmark becomes a 22px "q" in the pixel face, with the accent square.
+- **Below 768px:** a 48px top bar (`border-b border-line`; wordmark, status light, menu button) opens a left Sheet holding the full sidebar.
 - **User menu** (DropdownMenu), labelled with name and email:
   - Theme: Dark, Light, System (radio items).
   - Keyboard shortcuts (`?`).
@@ -199,9 +202,11 @@ The light never pulses. The caption text carries the state.
 - A 401 still redirects to `/login`.
 
 ## 7. Screens
-All screens share the same header: pixel-33 title on the left, actions on the right, a 2px `.dither-50` rule below it with 24px spacing, then content.
+pixel-33 title left, actions right, 24px, then content. No rule. The title row is 44px tall and holds the only pixel-33 on the page.
 
-**`/login`.** The grid canvas fills the viewport, with a `.dither-ramp` band (32px) pinned to the bottom edge.
+**Section rhythm:** 32px between sections, 12px from a label or toolbar to its content; page padding unchanged.
+
+**`/login`.** The grid canvas fills the viewport (the only grid in the app), with a `.dither-ramp` band (32px) pinned to the bottom edge. One green thing: the wordmark square.
 - **Layout:** pixel-22 wordmark, then a 16px gap, then the card: 384px wide (12 grid cells), `--surface`, 1px frame, hard shadow, 32px padding.
 - **Card contents:** title "Sign in" (title role); Email; Password with a "Show password" toggle button; full-width primary "Sign in".
 - **Card position:** top edge snaps to the grid, about 20vh from the top. Below 640px the card is full width minus 16px margins and the band is hidden.
@@ -215,7 +220,7 @@ All screens share the same header: pixel-33 title on the left, actions on the ri
   - Already signed in: the server component checks `/v1/me` and redirects to `?next=` or `/`.
 
 **`/[org]` (projects). A table, not cards.** With 5–30 projects, aligned columns make the per-environment status comparable down the page, and cards would scatter it.
-- **Columns:** Name (body-strong, with the slug in mono-sm below it), Environments, Keys (tabular), Updated (relative), and a chevron. The whole row is the link.
+- **Columns:** Name (body-strong, with the slug in mono-sm below it), Environments, Keys (tabular), Missing, Updated (relative). No chevron column. Rows stay 48px; the header row is `bg-surface`. The whole row is the link.
 - **Environment strip:** one 12×12 cell per environment, followed by a mono-sm summary. Solid `--foreground-2` = complete. `.dither-50` = behind, with "staging −2" text. Hollow 1px frame = no secrets.
 - **Filter:** an input with the `/` shortcut, shown only when there are more than 8 projects.
 - **New project:** "New project" opens an inline create row at the top of the table: Name, then Slug (mono, auto-derived, editable, validated against `SLUG_RE`), then "Create project".
@@ -226,17 +231,18 @@ All screens share the same header: pixel-33 title on the left, actions on the ri
 - **Signature:** the dithered environment strip.
 
 **`/[org]/[project]` (overview).** **This becomes a comparison matrix instead of redirecting to dev.** The matrix is the answer to the real problem. This deviates from G2; the architect needs to confirm it.
-- **Environment tabs:** a nav of Links, not Radix Tabs: Overview, dev, staging, prod, then "+ Environment". The active tab has a 2px accent underline and `aria-current`. More than 5 environments overflow into a "More" menu.
-- **Stats strip:** three pixel-44 numbers with captions: Keys, Environments, Missing (in warning-text when above 0).
-- **Missing-keys nudge:** one per behind environment. Solid warning plate, 1px warning frame, the text, and a "Fill missing" button that opens a form with those keys pre-filled and values blank. **Never copy values from another environment automatically:** dev values in prod is the bug this tool exists to prevent.
+- **Environment tabs:** a nav of Links, not Radix Tabs: Overview, dev, staging, prod, then "+ Environment". The active tab has a 2px `bg-foreground` underline and `aria-current`; inactive tabs are `text-foreground-3 hover:text-foreground`. The nav has `border-b border-line` and 24px below it. More than 5 environments overflow into a "More" menu.
+- **Stats strip:** three pixel-22 numbers, each with a caption (12/16 `--foreground-3`) 4px below: Keys, Environments, Missing (in `--warning-text` only when above 0). One row, 48px gaps, no stretch.
+- **Missing-keys nudge:** one per behind environment. `--warning-subtle` plate with no border, a hollow-warning mark before the sentence, padding 12px 16px, 8px between nudges, and a "Fill missing" button that opens a form with those keys pre-filled and values blank. **Never copy values from another environment automatically:** dev values in prod is the bug this tool exists to prevent.
 - **Matrix panel:** rows are the union of keys, sorted "Missing first" then alphabetically (toggle: "A–Z").
-  - Row header: the key in mono 500.
+  - Row header: the key in mono 500. The key column has a `border-r border-line`; the header row a `border-b border-line`.
+  - The helper caption and the sort toggle share one 32px row, 12px above the matrix.
   - Column headers: the environment in mono plus "12/14" tabular.
   - Set cell: 8×8 solid `--foreground-2` square plus "v3" in mono-sm foreground-3.
   - Missing cell: 8×8 hollow `--warning` square plus "missing" in caption warning-text.
   - Shape and word both carry the state. Rows are 40px, sticky key column and sticky header.
 - **Empty matrix:** "No secrets in demo yet" plus "Add secret" and "Import .env".
-- **Below 768px:** the matrix scrolls horizontally inside its panel, with an edge shadow cue (`--frame` 1px plus `.dither-50` 8px strip at the clipped edge) and the key column kept sticky.
+- **Below 768px:** the matrix scrolls horizontally inside its panel, with a 1px `--frame` line at the clipped edge and the key column kept sticky.
 
 **`/[org]/[project]/[env]` (secrets workspace).** Header and tabs as on the overview.
 - **Toolbar:** Filter (`/`), "Add secret" (primary), "Import .env", and a More menu: "Copy from another project", "Delete environment".
@@ -288,7 +294,7 @@ The value cell:
   - The token in mono-lg, wrapping (`overflow-wrap: anywhere`), selectable, followed by "Copy token" (primary).
   - The warning line in warning-text, then a "Close" button.
   - Closing before copying opens an AlertDialog.
-  - **Signature:** this panel is the only place accent dither appears.
+  - **Signature:** this panel is the only place accent dither appears. On mount the frame steps in 12% → 25% → 50% (150ms).
 - **List (table) columns:** Name; Token (mono-sm `qkt_ab12cd…`); Access; Limited to ("All projects" / "demo" / "demo · prod"); Last used ("Never" or relative); Expires ("Never" / "in 12 days" / "Expired" in warning-text plus an icon); Created; Revoke (destructive ghost button).
 - **Revoked tokens:** collapsed under a "Revoked (4)" disclosure, in foreground-3, showing "Revoked 3 Dec 2026".
 - **Empty state:** pixel-22 "No API tokens".
@@ -309,40 +315,55 @@ The value cell:
 - **Below 768px:** line 1 is action + time, line 2 is actor · target; IP moves into the expansion.
 
 ## 8. Motion
-Allowed timing functions: `steps(n, end)` and `linear` only. No cubic-bezier, springs, scale, blur or parallax.
+CSS keyframes on Radix `data-state` / `data-side`, all in `app/motion.css` (imported after `dither.css`). No animation library. `steps()` only for the reveal dissolve, the reveal-once frame and the block loader. Everything that travels (4-8px, sheets) uses `--ease-out: cubic-bezier(.23,1,.32,1)` or `--ease-drawer: cubic-bezier(.32,.72,0,1)`. Colour changes stay instant. No scale on framed boxes. Durations: `--dur-1` 120ms, `--dur-2` 160ms, `--dur-3` 200ms, `--dur-sheet` 280ms, `--stagger` 24ms.
 
-**No press scale.** Scaling a 1px-framed element resamples its edges. Press feedback is an instant fill swap to `--hover` or `--accent-hover`.
+| surface / trigger | property | enter | easing | exit | reduced motion |
+|---|---|---|---|---|---|
+| Route content: projects, tokens, matrix view root | opacity, translateY 4->0 | 200ms, once on mount | --ease-out | none | opacity only 160ms |
+| Env switch (workspace, keys 1-9) | none | instant | - | instant | same |
+| Projects rows, first mount only | opacity, translateY 4->0 | 160ms; `--i` = row index; cap 8; total <=328ms | --ease-out | none | opacity 160ms, no delay |
+| Projects filter, "Show more", appended rows | opacity | filter instant; appended 160ms no stagger | --ease-out | instant | instant |
+| Matrix cell hover / arrow focus / Enter | bg, outline | instant | - | instant | same |
+| Secrets/table row hover | bg | instant | - | instant | same |
+| Button :active | `translate: 0 1px` | instant | - | instant | none |
+| Reveal dissolve | mask 50->25->12->off | 150ms (3x50ms) | steps(1,end) | hide instant | instant |
+| Reveal-once frame on mount | `::before` mask 12->25->50 | 150ms `q-materialise` | steps(1,end) | instant | static 50% |
+| Copy confirm | Check icon opacity, scale .6->1 | 120ms | --ease-out | revert after 1500ms | opacity only |
+| Dialog, AlertDialog | `q-dialog-in`; overlay `q-fade-in` | 200ms | --ease-out | `q-dialog-out` / 120ms | opacity 160/120 |
+| Sheet right/left | translateX +/-100%; overlay fade | 280ms | --ease-drawer | 200ms | opacity 160/120 |
+| Dropdown, Select | `[data-side=bottom]` q-drop, top q-rise | 140ms | --ease-out | `q-fade-out` 100ms | opacity 120/100 |
+| Tooltip | opacity, only `[data-state=delayed-open]` | 120ms | --ease-out | instant | same |
+| Toasts | Sonner defaults | - | - | - | Sonner built-in |
+| Create panels, inline add-secret row | inner content q-rise; layout insert instant; focus first field immediately | 200ms | --ease-out | instant | opacity 160ms |
+| Missing nudge | enters with route content | - | - | removed instantly | same |
+| Stat numbers | no count-up | instant | - | - | same |
+| Status light | never animates | instant | - | - | same |
+| Sidebar <-> rail <-> top bar | breakpoint only | - | - | - | same |
+| Page loading (`loading.tsx`) | `.q-delayed` (150ms delay) | 160ms | --ease-out | instant swap | same |
+| Block loader | steps(3) 450ms infinite | - | - | - | static |
+| Audit disclosure | details q-drop; chevron rotate 0->90 | 160ms | --ease-out | instant | opacity/none |
 
-| what | trigger | spec | why |
-|---|---|---|---|
-| Reveal dissolve | value arrives | mask level 50→25→12→none, 3 frames × 30ms = 90ms, `steps(1)` keyframes on `mask-image`, then the text appears | shows the value came out from behind the mask |
-| Re-hide | Hide, timeout or Esc | instant | exits are shorter than enters |
-| Copy confirm | copy succeeds | icon swaps Copy → Check instantly; label "Copied"; reverts after 1500ms | discrete feedback |
-| Block loader | pending longer than 150ms | three 4×4 cells, the active one moves at 150ms per step, `steps(3)`, infinite | busy state on buttons |
-| Environment switch | tab change | instant; skeleton only if loading takes more than 150ms | high-frequency |
-| Row delete | confirmed | row removed instantly | |
-| Toast | any | appears and disappears instantly; Sonner transitions disabled | |
-| Skeleton → content | data | instant swap; skeleton never shimmers | |
-| Menus, dialogs, popovers | open and close | instant | high-frequency, pixel world |
-
-`prefers-reduced-motion: reduce` turns the reveal dissolve into an instant swap and the block loader into static "Saving…"-style text. Nothing else moves anyway.
+- **Stagger rule:** one staggered container per route (projects table only). 24ms, cap 8, never blocks input, never on matrix/secrets/tokens/audit rows.
+- **High-frequency rule:** hover, focus, typing, filters, sort toggle, env tabs, j/k, 1-9, Esc are always instant.
+- **In-flow enters** use fill-mode `backwards`, so a finished animation never holds a transform (which would re-parent the matrix's fixed tooltip).
+- **Reduced motion:** under `@media (prefers-reduced-motion: reduce)` every selector above switches to `animation-name: q-fade-in` / `q-fade-out`, `animation-delay: 0` except `.q-delayed`; the `:active` translate (`motion-safe:` only), the dissolve, the materialise and the loader motion are removed. No `!important`.
 
 ## 9. Components (shadcn name → use; all components get hover, focus, active and disabled from the tokens)
 - **Button.** Variants:
-  - primary: accent fill.
+  - primary: --primary fill, --primary-foreground label; at most one per view region.
   - secondary: surface + frame.
   - ghost.
   - destructive: fill.
   - destructive-ghost: destructive-text.
 
-  Height 32px (36px on forms, 44px below 640px). Loading = block loader + verb-ing label, width locked. Disabled = 40% opacity, `cursor: not-allowed`, no hover.
+  Height 32px (36px on forms, 44px below 640px). Loading = block loader + verb-ing label, width locked. Press = 1px drop (`translate: 0 1px`, off under reduced motion). Disabled = 40% opacity, `cursor: not-allowed`, no hover.
 - **Input, Textarea, Label.**
   - Surface fill with 1px frame. Focus = the ring.
   - Error = destructive 1px border, a destructive-text message under the field with an icon, and `aria-invalid` plus `aria-describedby`.
   - Values and keys are mono.
   - Secret value fields get `autocomplete="off"`, `spellcheck={false}`, `data-1p-ignore`.
-- **Select, ToggleGroup, Checkbox (square), Tooltip** (300ms open delay, instant close), **DropdownMenu, AlertDialog, Dialog, Sheet, Command, Sonner, Table, Kbd (custom):** standard behaviour, square corners, frame + hard shadow on floating layers.
-- **Custom components:** PixelHeading, DitherBand, DitherRule, DitherFrame, GridCanvas, StatusLight, DegradedBanner, EnvTabs, EnvStrip, MaskedValue, RevealButton, CopyButton, SecretRow, AddSecretRow, ImportSheet, CopyFromDialog, DiffMatrix, MissingNudge, TokenRevealOnce, AuditRow, BlockLoader, EmptyState, Skeleton (dither-25).
+- **Select, ToggleGroup, Checkbox (square), Tooltip** (300ms open delay with a 120ms fade, 300ms skip window, instant close), **DropdownMenu, AlertDialog, Dialog, Sheet, Command, Sonner, Table, Kbd (custom):** standard behaviour, square corners, frame + hard shadow on floating layers.
+- **Custom components:** PixelHeading, Wordmark, DitherBand, DitherFrame, StatusLight, DegradedBanner, EnvTabs, EnvStrip, MaskedValue, RevealButton, CopyButton, SecretRow, AddSecretRow, ImportSheet, CopyFromDialog, DiffMatrix, MissingNudge, TokenRevealOnce, AuditRow, BlockLoader, EmptyState, Skeleton (dither-25).
 - **MaskedValue state machine:** `masked → loading → revealed → masked`, plus `error` ("Couldn't load the value. Retry", inline in the cell).
 
 ## 10. Copy
@@ -359,6 +380,7 @@ Allowed timing functions: `steps(n, end)` and `linear` only. No cubic-bezier, sp
 - **Revoke token:** title "Revoke ci-deploy?" / body "Anything using qkt_ab12cd… stops working on its next request. This can't be undone." / buttons "Revoke token", "Cancel".
 - **API down banner:** "The quickie API is not responding. Secrets can't be loaded or changed until it's back. Checking again in 30 s." Button: "Retry now".
 - **Key check failed:** "The API is running but can't decrypt secrets. Reads and writes are blocked until the key check passes."
+- **Empty and error panels:** `border-line`. `ApiErrorPanel` has no band; a hollow destructive 8px square sits before its pixel-22 title.
 - **Empty states:**
   - Environment: "No secrets in staging" / "Add one, or paste a .env file."
   - Audit: "No events yet" / "Sign-ins, reveals and every change will appear here."
@@ -417,7 +439,8 @@ Allowed timing functions: `steps(n, end)` and `linear` only. No cubic-bezier, sp
 ## 13. Coder handoff
 **Files:**
 - `app/globals.css`: tokens (§2), `@theme inline` mapping, base styles: `antialiased` on `<html>`, `::selection`, `.font-pixel`, scrollbar (`scrollbar-color: var(--frame) transparent`), the focus rule.
-- `app/dither.css`: four tile classes, `.dither-frame`, `.grid-canvas`, the media queries.
+- `app/dither.css`: three tile classes, `.dither-frame`, `.grid-canvas` (/login only), the media queries.
+- `app/motion.css`: motion tokens, keyframes and the overlay selectors (§8).
 - `app/fonts.ts`: the three faces.
 - `components/theme-provider.tsx`.
 - `components/ui/*`: shadcn add for button, input, textarea, label, dropdown-menu, dialog, alert-dialog, sheet, tooltip, select, toggle-group, checkbox, sonner, command, table. Restyle them to radius 0, the frame border and the hard shadow.

@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { BlockLoader } from "./block-loader";
-import { DitherBand } from "./dither";
 import { useHealth } from "./health-provider";
 import { PixelHeading } from "./pixel-heading";
 
@@ -35,12 +34,14 @@ export function ApiErrorPanel({ reset }: { reset: () => void }) {
   }, [recheck]);
 
   return (
-    <section className="border border-frame bg-surface">
-      <DitherBand />
+    <section className="border border-line bg-surface">
       <div className="flex flex-col items-start gap-4 p-8 max-sm:p-4">
-        <PixelHeading size={22} as="h1">
-          {reading.title}
-        </PixelHeading>
+        <div className="flex min-w-0 items-center gap-3">
+          <span aria-hidden="true" className="inline-block size-2 shrink-0 border border-destructive" />
+          <PixelHeading size={22} as="h1">
+            {reading.title}
+          </PixelHeading>
+        </div>
         <p className="max-w-prose type-body text-foreground-2 text-pretty">{reading.body}</p>
         <Button
           variant="secondary"

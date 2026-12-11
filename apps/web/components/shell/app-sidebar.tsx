@@ -1,12 +1,12 @@
 "use client";
 
 import type { MeResponse } from "@quickie/shared";
-import { FolderIcon, KeyRoundIcon, MenuIcon } from "lucide-react";
+import { FolderIcon, KeyRoundIcon, MenuIcon, ScrollTextIcon } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import * as React from "react";
-import { PixelHeading } from "@/components/q/pixel-heading";
 import { StatusLight, StatusSquare, useStatusCaption } from "@/components/q/status-light";
+import { Wordmark } from "@/components/q/wordmark";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -25,10 +25,15 @@ function useNav(org: Org | null) {
   const pathname = usePathname();
   const href = org ? `/${org.slug}` : "/";
   const tokens = `${org ? `/${org.slug}` : ""}/tokens`;
-  // Audit log arrives with its screen.
+  const audit = `${org ? `/${org.slug}` : ""}/audit`;
   return [
     { label: "Projects", href, icon: FolderIcon, active: pathname === href },
-    ...(org ? [{ label: "Tokens", href: tokens, icon: KeyRoundIcon, active: pathname === tokens }] : []),
+    ...(org
+      ? [
+          { label: "Tokens", href: tokens, icon: KeyRoundIcon, active: pathname === tokens },
+          { label: "Audit log", href: audit, icon: ScrollTextIcon, active: pathname === audit },
+        ]
+      : []),
   ];
 }
 
@@ -39,11 +44,9 @@ function SidebarBody({ me, onNavigate }: { me: MeResponse | null; onNavigate?: (
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-16 shrink-0 items-center px-4">
-        <PixelHeading size={22} as="p">
-          quickie
-        </PixelHeading>
+        <Wordmark />
       </div>
-      <div className="flex flex-col border-line border-y px-4 py-3">
+      <div className="flex flex-col px-4 py-2">
         <span className="truncate type-body-strong text-foreground">{org ? org.name : "Unavailable"}</span>
         {org ? <span className="truncate type-mono-sm text-foreground-3">{org.slug}</span> : null}
       </div>
@@ -55,10 +58,8 @@ function SidebarBody({ me, onNavigate }: { me: MeResponse | null; onNavigate?: (
             onClick={onNavigate}
             aria-current={item.active ? "page" : undefined}
             className={cn(
-              "flex h-8 items-center gap-2 px-2 type-body-strong max-sm:h-11",
-              item.active
-                ? "bg-accent-subtle text-accent-text"
-                : "text-foreground-2 hover:bg-hover hover:text-foreground",
+              "flex h-8 items-center gap-2 px-2 type-body max-sm:h-11",
+              item.active ? "bg-hover text-foreground" : "text-foreground-2 hover:bg-hover hover:text-foreground",
             )}
           >
             <item.icon className="size-4" strokeWidth={1.5} aria-hidden="true" />
@@ -84,9 +85,7 @@ function SidebarRail({ me }: { me: MeResponse | null }) {
   return (
     <div className="flex h-full flex-col items-center">
       <div className="flex h-16 items-center">
-        <PixelHeading size={22} as="p" aria-label="quickie">
-          q
-        </PixelHeading>
+        <Wordmark short />
       </div>
       <nav aria-label="Main" className="flex flex-col items-center gap-1 border-line border-t py-2">
         {nav.map((item) => (
@@ -98,7 +97,7 @@ function SidebarRail({ me }: { me: MeResponse | null }) {
                 aria-label={item.label}
                 className={cn(
                   "flex size-10 items-center justify-center",
-                  item.active ? "bg-accent-subtle text-accent-text" : "text-foreground-2 hover:bg-hover",
+                  item.active ? "bg-hover text-foreground" : "text-foreground-2 hover:bg-hover hover:text-foreground",
                 )}
               >
                 <item.icon className="size-4" strokeWidth={1.5} aria-hidden="true" />
@@ -128,16 +127,14 @@ export function AppSidebar({ me }: { me: MeResponse | null }) {
   const [open, setOpen] = React.useState(false);
   return (
     <>
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 border-frame border-r bg-sidebar lg:block">
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 border-line border-r bg-sidebar lg:block">
         <SidebarBody me={me} />
       </aside>
-      <aside className="sticky top-0 hidden h-dvh w-14 shrink-0 border-frame border-r bg-sidebar md:block lg:hidden">
+      <aside className="sticky top-0 hidden h-dvh w-14 shrink-0 border-line border-r bg-sidebar md:block lg:hidden">
         <SidebarRail me={me} />
       </aside>
-      <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-frame border-b bg-sidebar px-4 md:hidden">
-        <PixelHeading size={22} as="p" className="flex-1">
-          quickie
-        </PixelHeading>
+      <header className="sticky top-0 z-30 flex h-12 items-center gap-3 border-line border-b bg-sidebar px-4 md:hidden">
+        <Wordmark className="flex-1" />
         <StatusLight hideCaption />
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetTrigger asChild>

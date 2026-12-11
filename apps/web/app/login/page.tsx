@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { DitherBand } from "@/components/q/dither";
-import { PixelHeading } from "@/components/q/pixel-heading";
+import { Wordmark } from "@/components/q/wordmark";
 import { getMe } from "@/lib/session";
 import { safeNext } from "@/lib/utils";
 import { LoginForm } from "./login-form";
@@ -26,9 +26,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         className="relative z-10 mx-auto flex w-full max-w-96 flex-col pb-16 max-sm:max-w-none max-sm:px-4"
         style={{ paddingTop: "max(15px, calc(round(down, 20vh, 32px) - 50px))" }}
       >
-        <PixelHeading size={22} as="p" className="mb-4">
-          quickie
-        </PixelHeading>
+        <Wordmark className="mb-4" />
         <LoginForm next={next} initialApiState={apiState} />
       </main>
       <DitherBand className="fixed inset-x-0 bottom-0 max-sm:hidden" />

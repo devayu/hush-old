@@ -220,7 +220,7 @@ export function SecretsWorkspace({
   };
 
   const toolbar = (
-    <div className="mb-4 flex flex-col gap-2">
+    <div className="mb-3 flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         {secrets.length > 0 ? (
           <Input
@@ -293,7 +293,7 @@ export function SecretsWorkspace({
       {toolbar}
 
       {list.missing.length > 0 ? (
-        <div className="mb-4">
+        <div className="mb-3">
           <MissingNudge
             env={env.slug}
             keys={list.missing}
@@ -322,7 +322,7 @@ export function SecretsWorkspace({
           }
         />
       ) : (
-        <div className="border border-frame bg-surface">
+        <div className="border border-line bg-surface">
           <table ref={tableRef} className="w-full border-separate border-spacing-0 type-body md:table-fixed">
             <caption className="sr-only">Secrets in {env.slug}</caption>
             {/* Fixed widths from 768 up (Key takes the rest); below that the key cell stacks everything. By shows from 1280. */}
@@ -346,14 +346,14 @@ export function SecretsWorkspace({
                   <th
                     key={label}
                     scope="col"
-                    className={`sticky top-0 z-10 h-10 border-frame border-b bg-surface px-3 text-left align-middle type-th text-foreground-3 max-md:top-12 ${cls}`}
+                    className={`sticky top-0 z-10 h-10 border-line border-b bg-surface px-3 text-left align-middle type-th text-foreground-3 max-md:top-12 ${cls}`}
                   >
                     {label}
                   </th>
                 ))}
                 <th
                   scope="col"
-                  className="sticky top-0 z-10 h-10 border-frame border-b bg-surface px-3 text-right align-middle type-th text-foreground-3 max-md:top-12 max-md:w-px"
+                  className="sticky top-0 z-10 h-10 border-line border-b bg-surface px-3 text-right align-middle type-th text-foreground-3 max-md:top-12 max-md:w-px"
                 >
                   <span className="sr-only">Actions</span>
                 </th>

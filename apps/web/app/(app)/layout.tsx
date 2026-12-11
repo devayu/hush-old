@@ -1,7 +1,6 @@
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { DegradedBanner } from "@/components/q/degraded-banner";
-import { GridCanvas } from "@/components/q/grid-canvas";
 import { HealthProvider } from "@/components/q/health-provider";
 import { AppSidebar } from "@/components/shell/app-sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -28,10 +27,10 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         </a>
         <div className="flex min-h-dvh max-md:flex-col">
           <AppSidebar me={me} />
-          <GridCanvas id="content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
+          <main id="content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col bg-background outline-none">
             <DegradedBanner />
             <div className="w-full max-w-[calc(1152px+64px)] p-8 max-lg:p-6 max-md:p-4">{children}</div>
-          </GridCanvas>
+          </main>
         </div>
       </TooltipProvider>
     </HealthProvider>

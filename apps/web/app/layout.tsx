@@ -4,6 +4,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { fontVariables } from "./fonts";
 import "./globals.css";
+import "./motion.css";
 
 export const metadata: Metadata = {
   title: "quickie",

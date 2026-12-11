@@ -83,7 +83,7 @@ export function CreateProjectPanel({ org, onClose }: { org: string; onClose: () 
   }
 
   return (
-    <section aria-label="New project" className="mb-4 border border-frame bg-surface p-4">
+    <section aria-label="New project" className="mb-4 border border-line bg-surface p-4">
       <form
         onSubmit={onSubmit}
         noValidate
@@ -93,7 +93,7 @@ export function CreateProjectPanel({ org, onClose }: { org: string; onClose: () 
             onClose();
           }
         }}
-        className="flex flex-col gap-2"
+        className="q-enter flex flex-col gap-2"
       >
         <div className="flex items-start gap-3 max-sm:flex-col max-sm:items-stretch">
           <div className="flex min-w-0 flex-1 flex-col gap-2">

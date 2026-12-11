@@ -1,0 +1,217 @@
+/*
+ * Motion (DESIGN.md section 8). Colour and state change instantly; only things that
+ * open, close or enter move, for 100-280ms. Pixel moments (dissolve, reveal-once
+ * frame, block loader) step. Hover, focus, typing, filters, tabs and j/k never animate.
+ *
+ * In-flow enters use fill-mode `backwards`, not `both`: a transform held by a
+ * finished animation would turn the element into the containing block for the
+ * matrix's `position: fixed` tooltip. Visually identical, since the end state is the
+ * element's own.
+ */
+:root {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-1: 120ms;
+  --dur-2: 160ms;
+  --dur-3: 200ms;
+  --dur-sheet: 280ms;
+  --stagger: 24ms;
+}
+
+@keyframes q-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes q-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes q-rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes q-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes q-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes q-dialog-out {
+  to {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes q-sheet-r-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes q-sheet-r-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes q-sheet-l-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+@keyframes q-sheet-l-out {
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes q-check {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+/* Reveal-once frame: the accent ink steps in 12% -> 25% -> 50% (3 x 50ms), then holds. */
+@keyframes q-materialise {
+  0% {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3C/svg%3E");
+    -webkit-mask-size: 4px 4px;
+    mask-size: 4px 4px;
+  }
+  33.333% {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3C/svg%3E");
+    -webkit-mask-size: 2px 2px;
+    mask-size: 2px 2px;
+  }
+  66.666% {
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3C/svg%3E");
+    -webkit-mask-size: 2px 2px;
+    mask-size: 2px 2px;
+  }
+}
+
+/* Route content (projects, tokens, matrix) and inline create panels: once, on mount. */
+.q-enter {
+  animation: q-rise var(--dur-3) var(--ease-out) backwards;
+}
+/* Projects rows, first mount only. `--i` is the row index; the delay caps at 8 rows. */
+.q-stagger > * {
+  animation: q-rise var(--dur-2) var(--ease-out) backwards;
+  animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
+}
+/* Rows appended by "Show more": opacity only, no stagger. */
+.q-appear {
+  animation: q-fade-in var(--dur-2) var(--ease-out) backwards;
+}
+/* Route loading: skeletons fade in after 150ms, so fast loads never flash them. */
+.q-delayed {
+  animation: q-fade-in var(--dur-2) var(--ease-out) 150ms both;
+}
+/* Copy confirm: the Check icon. */
+.q-check {
+  animation: q-check var(--dur-1) var(--ease-out) backwards;
+}
+.dither-frame::before {
+  animation: q-materialise 150ms steps(1, end) backwards;
+}
+
+/* Dialog and AlertDialog. Content centring uses the `translate` property, so these transforms compose with it. */
+:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"])[data-state="open"] {
+  animation: q-fade-in var(--dur-3) var(--ease-out);
+}
+:is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"])[data-state="closed"] {
+  animation: q-fade-out var(--dur-1) var(--ease-out) forwards;
+}
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"])[data-state="open"] {
+  animation: q-dialog-in var(--dur-3) var(--ease-out);
+}
+:is([data-slot="dialog-content"], [data-slot="alert-dialog-content"])[data-state="closed"] {
+  animation: q-dialog-out var(--dur-1) var(--ease-out) forwards;
+}
+
+/* Sheet. */
+[data-slot="sheet-overlay"][data-state="open"] {
+  animation: q-fade-in var(--dur-sheet) var(--ease-drawer);
+}
+[data-slot="sheet-overlay"][data-state="closed"] {
+  animation: q-fade-out var(--dur-3) var(--ease-drawer) forwards;
+}
+[data-slot="sheet-content"][data-side="right"][data-state="open"] {
+  animation: q-sheet-r-in var(--dur-sheet) var(--ease-drawer);
+}
+[data-slot="sheet-content"][data-side="right"][data-state="closed"] {
+  animation: q-sheet-r-out var(--dur-3) var(--ease-drawer) forwards;
+}
+[data-slot="sheet-content"][data-side="left"][data-state="open"] {
+  animation: q-sheet-l-in var(--dur-sheet) var(--ease-drawer);
+}
+[data-slot="sheet-content"][data-side="left"][data-state="closed"] {
+  animation: q-sheet-l-out var(--dur-3) var(--ease-drawer) forwards;
+}
+
+/* Dropdown menu and Select: move 4px away from the trigger side. */
+:is([data-slot="dropdown-menu-content"], [data-slot="select-content"])[data-state="open"] {
+  animation: q-fade-in 140ms var(--ease-out);
+}
+:is([data-slot="dropdown-menu-content"], [data-slot="select-content"])[data-state="open"][data-side="bottom"] {
+  animation-name: q-drop;
+}
+:is([data-slot="dropdown-menu-content"], [data-slot="select-content"])[data-state="open"][data-side="top"] {
+  animation-name: q-rise;
+}
+:is([data-slot="dropdown-menu-content"], [data-slot="select-content"])[data-state="closed"] {
+  animation: q-fade-out 100ms var(--ease-out) forwards;
+}
+
+/* Tooltip: fades only after the open delay; instant when skipping between triggers, instant close. */
+[data-slot="tooltip-content"][data-state="delayed-open"] {
+  animation: q-fade-in var(--dur-1) var(--ease-out);
+}
+
+/* Reduced motion: opacity only, no delay (except the loading guard), no pixel stepping. */
+@media (prefers-reduced-motion: reduce) {
+  .q-enter,
+  .q-stagger > *,
+  .q-appear {
+    animation-name: q-fade-in;
+    animation-duration: var(--dur-2);
+    animation-delay: 0ms;
+  }
+  .q-check {
+    animation-name: q-fade-in;
+  }
+  .dither-frame::before {
+    animation: none;
+  }
+  :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"])[data-state="open"],
+  :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"])[data-state="open"],
+  [data-slot="sheet-content"][data-side][data-state="open"] {
+    animation-name: q-fade-in;
+    animation-duration: var(--dur-2);
+  }
+  :is(
+    [data-slot="dialog-overlay"],
+    [data-slot="alert-dialog-overlay"],
+    [data-slot="sheet-overlay"]
+  )[data-state="closed"],
+  :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"])[data-state="closed"],
+  [data-slot="sheet-content"][data-side][data-state="closed"] {
+    animation-name: q-fade-out;
+    animation-duration: var(--dur-1);
+  }
+  :is([data-slot="dropdown-menu-content"], [data-slot="select-content"])[data-state="open"][data-side] {
+    animation-name: q-fade-in;
+    animation-duration: var(--dur-1);
+  }
+}

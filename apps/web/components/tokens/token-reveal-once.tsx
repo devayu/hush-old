@@ -19,7 +19,7 @@ const COPIED_MS = 1500;
 
 /**
  * The one place accent dither appears: a 4px 50% accent frame around a solid
- * revealed plate. The token lives only in component state; never in a title,
+ * revealed plate; the frame steps in 12% -> 25% -> 50% on mount. The token lives only in component state; never in a title,
  * URL or log. Closing before copying asks first.
  */
 export function TokenRevealOnce({ token, name, onClose }: { token: string; name: string; onClose: () => void }) {
@@ -73,7 +73,7 @@ export function TokenRevealOnce({ token, name, onClose }: { token: string; name:
         </code>
         <Button ref={copyRef} variant="primary" onClick={() => void copy()}>
           {copied ? (
-            <CheckIcon strokeWidth={1.5} aria-hidden="true" />
+            <CheckIcon strokeWidth={1.5} aria-hidden="true" className="q-check" />
           ) : (
             <CopyIcon strokeWidth={1.5} aria-hidden="true" />
           )}

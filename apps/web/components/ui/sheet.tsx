@@ -17,8 +17,10 @@ function SheetContent({
 }: React.ComponentProps<typeof SheetPrimitive.Content> & { side?: "left" | "right" }) {
   return (
     <SheetPrimitive.Portal>
-      <SheetPrimitive.Overlay className="fixed inset-0 z-50 bg-shadow-ink/60" />
+      <SheetPrimitive.Overlay data-slot="sheet-overlay" className="fixed inset-0 z-50 bg-shadow-ink/60" />
       <SheetPrimitive.Content
+        data-slot="sheet-content"
+        data-side={side}
         className={cn(
           "fixed inset-y-0 z-50 flex h-full flex-col border-frame bg-elevated text-foreground shadow-hard",
           side === "left" ? "left-0 border-r" : "right-0 border-l",

@@ -55,7 +55,7 @@ function MaskedValue({
         <button
           type="button"
           onClick={onRetry}
-          className="type-caption text-accent-text underline underline-offset-2 hover:no-underline"
+          className="type-caption text-foreground underline decoration-frame underline-offset-2 hover:decoration-foreground"
         >
           Retry
         </button>
@@ -88,7 +88,7 @@ function MaskedValue({
               aria-expanded={expanded}
               aria-controls={blockId}
               onClick={() => setExpanded((v) => !v)}
-              className="shrink-0 type-caption text-accent-text underline underline-offset-2 hover:no-underline"
+              className="shrink-0 type-caption text-foreground underline decoration-frame underline-offset-2 hover:decoration-foreground"
             >
               {expanded ? "Collapse" : "Expand"}
             </button>
@@ -258,7 +258,7 @@ export const SecretRow = React.memo(function SecretRow({
             onClick={() => void copy()}
           >
             {copied ? (
-              <CheckIcon strokeWidth={1.5} aria-hidden="true" />
+              <CheckIcon strokeWidth={1.5} aria-hidden="true" className="q-check text-accent-text" />
             ) : (
               <CopyIcon strokeWidth={1.5} aria-hidden="true" />
             )}

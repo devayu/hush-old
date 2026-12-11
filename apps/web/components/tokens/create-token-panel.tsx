@@ -132,7 +132,7 @@ export function CreateTokenPanel({
   const describedBy = (f: Field) => (errors[f] ? `${ids}-${f}-error` : undefined);
 
   return (
-    <section aria-label="Create token" className="mb-4 border border-frame bg-surface p-4">
+    <section aria-label="Create token" className="mb-4 border border-line bg-surface p-4">
       <form
         onSubmit={onSubmit}
         noValidate
@@ -143,7 +143,7 @@ export function CreateTokenPanel({
             onClose();
           }
         }}
-        className="flex flex-col gap-4"
+        className="q-enter flex flex-col gap-4"
       >
         <div className="flex flex-wrap items-start gap-4">
           <div className="flex min-w-56 flex-1 flex-col gap-2 max-sm:min-w-full">

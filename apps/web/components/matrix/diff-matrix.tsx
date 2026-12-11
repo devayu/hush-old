@@ -48,7 +48,7 @@ const MatrixRow = React.memo(function MatrixRow({
         data-tip={row.key}
         data-tip-truncated=""
         tabIndex={activeCol === 0 ? 0 : -1}
-        className="sticky left-0 z-10 max-w-0 border-frame border-r border-b border-b-line bg-surface px-3 text-left font-normal group-hover:bg-hover"
+        className="sticky left-0 z-10 max-w-0 border-line border-r border-b bg-surface px-3 text-left font-normal group-hover:bg-hover"
       >
         <span data-truncates="" className="block truncate type-mono font-medium text-foreground">
           {row.key}
@@ -237,7 +237,7 @@ export function DiffMatrix({
     <div className="relative">
       <div
         ref={scrollRef}
-        className="max-h-[calc(100dvh-280px)] min-h-60 overflow-auto border border-frame bg-surface"
+        className="max-h-[calc(100dvh-280px)] min-h-60 overflow-auto border border-line bg-surface"
         style={{ scrollPaddingTop: pad.top, scrollPaddingLeft: pad.left }}
         {...tooltip.handlers}
       >
@@ -271,7 +271,7 @@ export function DiffMatrix({
               <th
                 ref={cornerRef}
                 scope="col"
-                className="sticky top-0 left-0 z-30 h-14 border-frame border-r border-b bg-surface px-3 text-left align-middle type-th text-foreground-3"
+                className="sticky top-0 left-0 z-30 h-14 border-line border-r border-b bg-surface px-3 text-left align-middle type-th text-foreground-3"
               >
                 Key
               </th>
@@ -282,7 +282,7 @@ export function DiffMatrix({
                   <th
                     key={env.slug}
                     scope="col"
-                    className="sticky top-0 z-20 h-14 border-frame border-b bg-surface px-3 text-left align-middle font-normal"
+                    className="sticky top-0 z-20 h-14 border-line border-b bg-surface px-3 text-left align-middle font-normal"
                   >
                     <span className="block truncate type-mono font-medium text-foreground">{env.slug}</span>
                     <span className="flex gap-2 type-mono-sm tabular-nums text-foreground-3">
@@ -309,10 +309,7 @@ export function DiffMatrix({
         </table>
       </div>
       {clippedRight ? (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-y-px right-px flex">
-          <span className="w-px bg-frame" />
-          <span className="dither-50 w-2" />
-        </div>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-px right-px w-px bg-frame" />
       ) : null}
       {tooltip.node}
     </div>

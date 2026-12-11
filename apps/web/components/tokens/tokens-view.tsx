@@ -56,14 +56,14 @@ function StatusCell({ token }: { token: TokenMeta }) {
         title={token.expiresAt ? formatTimestamp(token.expiresAt) : undefined}
         suppressHydrationWarning
       >
-        <Mark kind="accent" />
+        <Mark kind="solid" />
         Expires in {s.days} {s.days === 1 ? "day" : "days"}
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-2 type-body text-foreground-2">
-      <Mark kind="accent" />
+      <Mark kind="solid" />
       Active
     </span>
   );
@@ -130,7 +130,7 @@ function RevokedSection({ tokens }: { tokens: TokenMeta[] }) {
         Revoked <span className="tabular-nums">({tokens.length})</span>
       </Button>
       {open ? (
-        <div id={id} className="border border-frame bg-surface text-foreground-3">
+        <div id={id} className="border border-line bg-surface text-foreground-3">
           <Table>
             <TableCaption>Revoked API tokens</TableCaption>
             <TableHeader>
@@ -267,7 +267,7 @@ export function TokensView({
   ) : null;
 
   return (
-    <>
+    <div className="q-enter">
       <PageHeader
         title="API tokens"
         actions={
@@ -286,7 +286,7 @@ export function TokensView({
 
       {panel}
 
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-8">
         {active.length === 0 ? (
           <EmptyState
             title="No API tokens"
@@ -304,7 +304,7 @@ export function TokensView({
             ref={tableRef}
             tabIndex={-1}
             aria-label="API tokens"
-            className="border border-frame bg-surface outline-offset-2"
+            className="border border-line bg-surface outline-offset-2"
           >
             <Table>
               <TableCaption>API tokens in {org.name}</TableCaption>
@@ -371,6 +371,6 @@ export function TokensView({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </>
+    </div>
   );
 }

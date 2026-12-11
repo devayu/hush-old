@@ -30,7 +30,7 @@ function SelectTrigger({ className, children, ...props }: React.ComponentProps<t
   );
 }
 
-/** Floating layer: elevated surface, 1px frame, hard shadow, opens instantly. */
+/** Floating layer: elevated surface, 1px frame, hard shadow; drops 4px in over 140ms (app/motion.css). */
 function SelectContent({
   className,
   children,

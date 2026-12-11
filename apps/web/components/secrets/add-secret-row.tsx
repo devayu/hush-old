@@ -55,7 +55,7 @@ export function AddSecretRow({
         {k} already exists in {env}.{" "}
         <button
           type="button"
-          className="text-accent-text underline underline-offset-2 hover:no-underline"
+          className="text-foreground underline decoration-frame underline-offset-2 hover:decoration-foreground"
           onClick={() => onEditExisting(k)}
         >
           Edit it instead
@@ -107,7 +107,7 @@ export function AddSecretRow({
 
   return (
     <tr className="bg-surface">
-      <td colSpan={colSpan} className="border-frame border-b p-3">
+      <td colSpan={colSpan} className="border-line border-b p-3">
         <form
           aria-label={`Add a secret to ${env}`}
           onSubmit={onSubmit}
@@ -118,7 +118,7 @@ export function AddSecretRow({
               onClose();
             }
           }}
-          className="flex flex-col gap-2"
+          className="q-enter flex flex-col gap-2"
         >
           <div className="flex items-start gap-3 max-md:flex-col max-md:items-stretch">
             <div className="flex w-[36%] min-w-0 flex-col gap-2 max-md:w-full">

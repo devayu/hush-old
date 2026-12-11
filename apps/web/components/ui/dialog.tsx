@@ -5,14 +5,20 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
-/** Opens and closes instantly. Solid elevated surface, 1px frame, hard shadow. */
+/** Rises 8px over 200ms, exits in 120ms (app/motion.css). Solid elevated surface, 1px frame, hard shadow. */
 const Dialog = DialogPrimitive.Root;
 const DialogTrigger = DialogPrimitive.Trigger;
 const DialogClose = DialogPrimitive.Close;
 const DialogPortal = DialogPrimitive.Portal;
 
 function DialogOverlay({ className, ...props }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
-  return <DialogPrimitive.Overlay className={cn("fixed inset-0 z-50 bg-shadow-ink/60", className)} {...props} />;
+  return (
+    <DialogPrimitive.Overlay
+      data-slot="dialog-overlay"
+      className={cn("fixed inset-0 z-50 bg-shadow-ink/60", className)}
+      {...props}
+    />
+  );
 }
 
 function DialogContent({

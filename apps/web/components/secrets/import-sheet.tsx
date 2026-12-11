@@ -149,7 +149,7 @@ export function ImportSheet({
                     ))}
                   </ul>
                 ) : null}
-                <div className="border border-frame bg-surface">
+                <div className="border border-line bg-surface">
                   <table className="w-full table-fixed border-collapse type-body">
                     <caption className="sr-only">Import preview for {env}</caption>
                     <thead>
