@@ -107,7 +107,7 @@ export function AddSecretRow({
 
   return (
     <tr className="bg-surface">
-      <td colSpan={colSpan} className="border-line border-b p-3">
+      <td colSpan={colSpan} className="border-line border-b p-3 sm:p-4">
         <form
           aria-label={`Add a secret to ${env}`}
           onSubmit={onSubmit}
@@ -118,7 +118,7 @@ export function AddSecretRow({
               onClose();
             }
           }}
-          className="q-enter flex flex-col gap-2"
+          className="q-panel-in flex flex-col gap-2"
         >
           <div className="flex items-start gap-3 max-md:flex-col max-md:items-stretch">
             <div className="flex w-[36%] min-w-0 flex-col gap-2 max-md:w-full">
@@ -167,7 +167,7 @@ export function AddSecretRow({
               />
               <FieldError id={`${ids}-value-error`}>{errors.value}</FieldError>
             </div>
-            <div className="flex gap-2 pt-7 max-md:pt-1">
+            <div className="flex gap-3 pt-7 max-md:pt-1">
               <GuardedButton
                 type="submit"
                 variant="primary"

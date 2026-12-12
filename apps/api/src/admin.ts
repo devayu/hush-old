@@ -71,7 +71,7 @@ async function readSecretInput(prompt: string): Promise<string> {
 
 function openDb(): { db: Db; config: ReturnType<typeof loadConfig> } {
   const config = loadConfig();
-  const db = createDb(config.dbPath);
+  const db = createDb(config.dbPath, process.env.NODE_ENV === "production");
   runMigrations(db);
   try {
     checkCanaries(db, config.masterKeys);

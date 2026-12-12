@@ -11,7 +11,7 @@ const DropdownMenuGroup = DropdownMenuPrimitive.Group;
 const DropdownMenuRadioGroup = DropdownMenuPrimitive.RadioGroup;
 
 const itemBase =
-  "relative flex h-8 cursor-default select-none items-center gap-2 px-2 type-body text-foreground outline-none data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-hover [&_svg]:size-4 [&_svg]:shrink-0";
+  "relative flex h-8 cursor-default select-none items-center gap-2 rounded-none px-2 type-body text-foreground outline-none transition-[background-color] duration-100 data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-hover [&_svg]:size-4 [&_svg]:shrink-0";
 
 function DropdownMenuContent({
   className,
@@ -24,7 +24,7 @@ function DropdownMenuContent({
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
         className={cn(
-          "z-50 min-w-48 overflow-y-auto border border-frame bg-elevated p-1 text-foreground shadow-hard",
+          "optical-float z-50 min-w-48 overflow-y-auto p-1 text-foreground",
           "max-h-(--radix-dropdown-menu-content-available-height)",
           className,
         )}

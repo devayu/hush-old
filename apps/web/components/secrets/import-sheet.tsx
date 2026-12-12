@@ -11,7 +11,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { type ImportRow, importCounts, importPreview, plural } from "@/lib/secrets";
-import { cn } from "@/lib/utils";
 import { ValueField } from "./value-field";
 
 function StatusText({ row }: { row: ImportRow }) {
@@ -99,7 +98,8 @@ export function ImportSheet({
     <Sheet open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
       <SheetContent className="w-[560px] max-w-full max-sm:w-full">
         <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
-          <div className="flex flex-col gap-2 border-line border-b p-6 pr-12">
+          <div className="flex flex-col gap-1.5 border-line border-b p-6 pr-12">
+            <span className="type-pixel-11 text-foreground-3">IMPORT · {env}</span>
             <SheetTitle>Import .env to {env}</SheetTitle>
             <SheetDescription>Paste the file. Nothing is saved until you import.</SheetDescription>
           </div>
@@ -149,11 +149,11 @@ export function ImportSheet({
                     ))}
                   </ul>
                 ) : null}
-                <div className="border border-line bg-surface">
+                <div className="overflow-hidden bg-surface">
                   <table className="w-full table-fixed border-collapse type-body">
                     <caption className="sr-only">Import preview for {env}</caption>
                     <thead>
-                      <tr className="h-8 border-line border-b">
+                      <tr className="h-8 border-line border-b bg-plate">
                         <th scope="col" className="w-[45%] px-3 text-left type-th text-foreground-3">
                           Key
                         </th>
@@ -175,8 +175,8 @@ export function ImportSheet({
                             <StatusText row={r} />
                           </td>
                           <td className="px-3">
-                            <span className="flex h-5 items-center border border-line bg-secret px-1">
-                              <span aria-hidden="true" className={cn("dither-50 dither-ink-muted h-1.5 w-16")} />
+                            <span className="inline-flex h-5 w-20 items-center justify-center border border-line bg-secret px-1.5">
+                              <span aria-hidden="true" className="bayer-veil h-2 w-16" />
                               <span className="sr-only">Hidden value</span>
                             </span>
                           </td>
@@ -196,7 +196,7 @@ export function ImportSheet({
                 {error}
               </p>
             ) : null}
-            <div className="flex gap-2 max-sm:flex-col-reverse sm:justify-end">
+            <div className="flex gap-3 max-sm:flex-col-reverse sm:justify-end">
               <Button variant="ghost" size="form" onClick={() => onOpenChange(false)} disabled={pending}>
                 Cancel
               </Button>

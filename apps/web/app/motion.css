@@ -1,21 +1,22 @@
 /*
- * Motion (DESIGN.md section 8). Colour and state change instantly; only things that
- * open, close or enter move, for 100-280ms. Pixel moments (dissolve, reveal-once
- * frame, block loader) step. Hover, focus, typing, filters, tabs and j/k never animate.
+ * Two-layer motion grammar:
+ * 1. Fluid precision physics (--ease-optical / --ease-spring, 160-280ms, transform/opacity/clip-path)
+ *    for route transitions, gliding tab/nav indicators, drafting line extensions, panels, dialogs, and sheets.
+ * 2. Stepped 1-bit pixel motion (--ease-pixel: steps(6, end), 180ms) exclusively on cryptographic moments
+ *    (secret veil dissolve, token ceremony, active block loader).
+ * High-frequency navigation (j/k, matrix arrows, typing, 1-9, Esc) stays instant.
  *
- * In-flow enters use fill-mode `backwards`, not `both`: a transform held by a
- * finished animation would turn the element into the containing block for the
- * matrix's `position: fixed` tooltip. Visually identical, since the end state is the
- * element's own.
+ * In-flow enters use fill-mode `backwards` so finished animations hold no transform containing block.
  */
 :root {
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-optical: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-glide: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --dur-1: 120ms;
-  --dur-2: 160ms;
-  --dur-3: 200ms;
-  --dur-sheet: 280ms;
-  --stagger: 24ms;
+  --ease-pixel: steps(6, end);
+  --dur-fast: 120ms;
+  --dur-mid: 200ms;
+  --dur-enter: 280ms;
+  --dur-exit: 160ms;
 }
 
 @keyframes q-fade-in {
@@ -31,25 +32,37 @@
 @keyframes q-rise {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(8px);
+  }
+}
+@keyframes q-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+    clip-path: inset(0 0 18% 0);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(0 0 0 0);
   }
 }
 @keyframes q-drop {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: translateY(-5px) scale(0.985);
   }
 }
 @keyframes q-dialog-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(10px) scale(0.97);
   }
 }
 @keyframes q-dialog-out {
   to {
     opacity: 0;
-    transform: translateY(4px);
+    transform: translateY(5px) scale(0.985);
   }
 }
 @keyframes q-sheet-r-in {
@@ -75,94 +88,201 @@
 @keyframes q-check {
   from {
     opacity: 0;
-    transform: scale(0.6);
+    transform: scale(0.72);
   }
 }
-
-/* Reveal-once frame: the accent ink steps in 12% -> 25% -> 50% (3 x 50ms), then holds. */
 @keyframes q-materialise {
   0% {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3C/svg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3C/svg%3E");
-    -webkit-mask-size: 4px 4px;
-    mask-size: 4px 4px;
+    opacity: 0.25;
   }
-  33.333% {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3C/svg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3C/svg%3E");
-    -webkit-mask-size: 2px 2px;
-    mask-size: 2px 2px;
+  50% {
+    opacity: 0.65;
   }
-  66.666% {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3C/svg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3C/svg%3E");
-    -webkit-mask-size: 2px 2px;
-    mask-size: 2px 2px;
+  100% {
+    opacity: 1;
+  }
+}
+@keyframes q-timer-drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
   }
 }
 
-/* Route content (projects, tokens, matrix) and inline create panels: once, on mount. */
 .q-enter {
-  animation: q-rise var(--dur-3) var(--ease-out) backwards;
+  animation: q-rise var(--dur-enter) var(--ease-optical) backwards;
 }
-/* Projects rows, first mount only. `--i` is the row index; the delay caps at 8 rows. */
-.q-stagger > * {
-  animation: q-rise var(--dur-2) var(--ease-out) backwards;
-  animation-delay: calc(min(var(--i, 0), 7) * var(--stagger));
+.q-panel-in {
+  animation: q-panel-in 240ms var(--ease-optical) backwards;
 }
-/* Rows appended by "Show more": opacity only, no stagger. */
 .q-appear {
-  animation: q-fade-in var(--dur-2) var(--ease-out) backwards;
+  animation: q-fade-in var(--dur-mid) var(--ease-optical) backwards;
 }
-/* Route loading: skeletons fade in after 150ms, so fast loads never flash them. */
 .q-delayed {
-  animation: q-fade-in var(--dur-2) var(--ease-out) 150ms both;
+  animation: q-fade-in var(--dur-mid) var(--ease-optical) 150ms both;
 }
-/* Copy confirm: the Check icon. */
 .q-check {
-  animation: q-check var(--dur-1) var(--ease-out) backwards;
+  animation: q-check 180ms var(--ease-optical) backwards;
 }
 .dither-frame::before {
-  animation: q-materialise 150ms steps(1, end) backwards;
+  animation: q-materialise var(--dur-mid) var(--ease-pixel) backwards;
+}
+.q-reveal-timer {
+  transform-origin: left center;
+  animation: q-timer-drain 30s linear forwards;
 }
 
-/* Dialog and AlertDialog. Content centring uses the `translate` property, so these transforms compose with it. */
+/* Tactile architectural drafting line choreography on buttons */
+.draft-btn::before,
+.draft-btn::after {
+  transition:
+    inset 200ms var(--ease-glide),
+    border-color 180ms var(--ease-glide);
+}
+@media (hover: hover) and (pointer: fine) {
+  .draft-btn:hover:not(:disabled):not([aria-disabled="true"]) {
+    --draft-ext: 7px;
+  }
+}
+.draft-btn:active:not(:disabled):not([aria-disabled="true"]) {
+  --draft-ext: 2px;
+}
+
+/* The active plate is animated with a single transform by useSlidingIndicator. */
+.q-glide-indicator {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  transform: scale(0);
+  transform-origin: top left;
+  background: var(--hover);
+  pointer-events: none;
+}
+nav .q-glide-indicator {
+  background: linear-gradient(to top, var(--accent) 5%, transparent 5%);
+}
+nav .q-glide-indicator:not([style]) ~ .q-tab[aria-current="page"] {
+  box-shadow: inset 0 -3px var(--accent);
+}
+.q-tab {
+  transition:
+    color 140ms ease,
+    background-color 140ms ease;
+}
+:where(ul) .q-tab:active {
+  background: var(--hover);
+}
+.q-tab:focus-visible {
+  outline-offset: -3px;
+}
+
+@keyframes workspace-arrive {
+  from {
+    opacity: 0.7;
+    transform: translate3d(0, 5px, 0);
+  }
+}
+@keyframes fill-bar {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .login-fields {
+    animation: q-rise 380ms var(--ease-optical) 70ms backwards;
+  }
+  .workspace > div > :where(section, .optical-pane, div:last-child) {
+    animation: workspace-arrive 230ms var(--ease-glide) backwards;
+  }
+  .coverage-fill {
+    transform-origin: left;
+    animation: fill-bar 360ms var(--ease-glide) backwards;
+  }
+  .theme-glyph {
+    animation: theme-flip 230ms var(--ease-glide);
+  }
+}
+
+@keyframes theme-flip {
+  from {
+    opacity: 0.3;
+    transform: rotate(-55deg) scale(0.65);
+  }
+}
+
+/* Subtle architectural left rail accent on interactive rows (table rows draw on first cell so table columns never shift). */
+button.draft-row,
+div.draft-row {
+  position: relative;
+}
+button.draft-row::before,
+div.draft-row::before,
+tr.draft-row > :first-child::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 2px;
+  background-color: var(--foreground);
+  transform: scaleY(0);
+  transform-origin: center;
+  transition: transform 180ms var(--ease-glide);
+  pointer-events: none;
+}
+tr.draft-row > :first-child {
+  position: relative;
+}
+button.draft-row:hover::before,
+button.draft-row[data-active="true"]::before,
+div.draft-row:hover::before,
+div.draft-row[data-active="true"]::before,
+tr.draft-row:hover > :first-child::before,
+tr.draft-row[data-active="true"] > :first-child::before {
+  transform: scaleY(1);
+}
+
+/* Dialog and AlertDialog: 280ms optical aperture in, faster 160ms out. */
 :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"])[data-state="open"] {
-  animation: q-fade-in var(--dur-3) var(--ease-out);
+  animation: q-fade-in var(--dur-enter) var(--ease-optical);
 }
 :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"])[data-state="closed"] {
-  animation: q-fade-out var(--dur-1) var(--ease-out) forwards;
+  animation: q-fade-out var(--dur-exit) var(--ease-optical) forwards;
 }
 :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"])[data-state="open"] {
-  animation: q-dialog-in var(--dur-3) var(--ease-out);
+  animation: q-dialog-in var(--dur-enter) var(--ease-optical);
 }
 :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"])[data-state="closed"] {
-  animation: q-dialog-out var(--dur-1) var(--ease-out) forwards;
+  animation: q-dialog-out var(--dur-exit) var(--ease-optical) forwards;
 }
 
-/* Sheet. */
+/* Sheet: 280ms drawer slide in, 160ms out. */
 [data-slot="sheet-overlay"][data-state="open"] {
-  animation: q-fade-in var(--dur-sheet) var(--ease-drawer);
+  animation: q-fade-in var(--dur-enter) var(--ease-drawer);
 }
 [data-slot="sheet-overlay"][data-state="closed"] {
-  animation: q-fade-out var(--dur-3) var(--ease-drawer) forwards;
+  animation: q-fade-out var(--dur-exit) var(--ease-drawer) forwards;
 }
 [data-slot="sheet-content"][data-side="right"][data-state="open"] {
-  animation: q-sheet-r-in var(--dur-sheet) var(--ease-drawer);
+  animation: q-sheet-r-in var(--dur-enter) var(--ease-drawer);
 }
 [data-slot="sheet-content"][data-side="right"][data-state="closed"] {
-  animation: q-sheet-r-out var(--dur-3) var(--ease-drawer) forwards;
+  animation: q-sheet-r-out var(--dur-exit) var(--ease-drawer) forwards;
 }
 [data-slot="sheet-content"][data-side="left"][data-state="open"] {
-  animation: q-sheet-l-in var(--dur-sheet) var(--ease-drawer);
+  animation: q-sheet-l-in var(--dur-enter) var(--ease-drawer);
 }
 [data-slot="sheet-content"][data-side="left"][data-state="closed"] {
-  animation: q-sheet-l-out var(--dur-3) var(--ease-drawer) forwards;
+  animation: q-sheet-l-out var(--dur-exit) var(--ease-drawer) forwards;
 }
 
-/* Dropdown menu and Select: move 4px away from the trigger side. */
+/* Dropdown menu and Select: 200ms crisp drop in, faster 120ms out. */
 :is([data-slot="dropdown-menu-content"], [data-slot="select-content"])[data-state="open"] {
-  animation: q-fade-in 140ms var(--ease-out);
+  animation: q-fade-in var(--dur-mid) var(--ease-optical);
 }
 :is([data-slot="dropdown-menu-content"], [data-slot="select-content"])[data-state="open"][data-side="bottom"] {
   animation-name: q-drop;
@@ -171,25 +291,36 @@
   animation-name: q-rise;
 }
 :is([data-slot="dropdown-menu-content"], [data-slot="select-content"])[data-state="closed"] {
-  animation: q-fade-out 100ms var(--ease-out) forwards;
+  animation: q-fade-out var(--dur-fast) var(--ease-optical) forwards;
 }
 
-/* Tooltip: fades only after the open delay; instant when skipping between triggers, instant close. */
+/* Tooltip: 120ms fade after open delay, instant close. */
 [data-slot="tooltip-content"][data-state="delayed-open"] {
-  animation: q-fade-in var(--dur-1) var(--ease-out);
+  animation: q-fade-in var(--dur-fast) var(--ease-optical);
 }
 
-/* Reduced motion: opacity only, no delay (except the loading guard), no pixel stepping. */
+/* Reduced motion: opacity only, zero travel, zero stagger, no pixel stepping. */
 @media (prefers-reduced-motion: reduce) {
   .q-enter,
-  .q-stagger > *,
+  .q-panel-in,
   .q-appear {
     animation-name: q-fade-in;
-    animation-duration: var(--dur-2);
+    animation-duration: var(--dur-fast);
     animation-delay: 0ms;
+  }
+  .q-tab,
+  .draft-btn,
+  .q-glide-indicator,
+  .draft-btn::before,
+  .draft-btn::after,
+  button.draft-row::before,
+  div.draft-row::before,
+  tr.draft-row > :first-child::before {
+    transition: none;
   }
   .q-check {
     animation-name: q-fade-in;
+    animation-timing-function: ease-out;
   }
   .dither-frame::before {
     animation: none;
@@ -198,7 +329,7 @@
   :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"])[data-state="open"],
   [data-slot="sheet-content"][data-side][data-state="open"] {
     animation-name: q-fade-in;
-    animation-duration: var(--dur-2);
+    animation-duration: var(--dur-fast);
   }
   :is(
     [data-slot="dialog-overlay"],
@@ -208,10 +339,51 @@
   :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"])[data-state="closed"],
   [data-slot="sheet-content"][data-side][data-state="closed"] {
     animation-name: q-fade-out;
-    animation-duration: var(--dur-1);
+    animation-duration: var(--dur-fast);
   }
   :is([data-slot="dropdown-menu-content"], [data-slot="select-content"])[data-state="open"][data-side] {
     animation-name: q-fade-in;
-    animation-duration: var(--dur-1);
+    animation-duration: var(--dur-fast);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .folder-front {
+    transform-origin: 50% 90%;
+    transition: transform 240ms var(--ease-glide);
+  }
+  .project-link:is(:hover, :focus-visible) .folder-front {
+    transform: skewX(-12deg) scaleY(0.83);
+  }
+  .project-link:is(:hover, :focus-visible) {
+    color: var(--accent-text);
+  }
+}
+
+/* Only shared elements travel between routes. Never cross-fade the old vault. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+:root:not([data-theme-reveal])::view-transition-old(root) {
+  display: none;
+}
+::view-transition-group(*.hush-reflow) {
+  animation-duration: 240ms;
+  animation-timing-function: var(--ease-glide);
+}
+::view-transition-group(*.hush-move) {
+  animation-duration: 310ms;
+  animation-timing-function: cubic-bezier(0.22, 0.75, 0.25, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none;
   }
 }

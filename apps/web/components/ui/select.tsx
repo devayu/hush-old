@@ -15,7 +15,7 @@ function SelectTrigger({ className, children, ...props }: React.ComponentProps<t
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
-        "flex h-9 w-full min-w-0 items-center justify-between gap-2 border border-frame bg-surface px-3 text-left text-base text-foreground sm:text-sm max-sm:h-11",
+        "flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-none border border-frame bg-plate px-3 text-left text-base text-foreground transition-[border-color,background-color] duration-150 hover:border-frame-strong sm:text-sm max-sm:h-11",
         "data-[placeholder]:text-foreground-3 disabled:cursor-not-allowed disabled:opacity-40 aria-invalid:border-destructive",
         "[&>span]:truncate",
         className,
@@ -44,7 +44,7 @@ function SelectContent({
         position={position}
         sideOffset={4}
         className={cn(
-          "relative z-50 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) overflow-y-auto border border-frame bg-elevated text-foreground shadow-hard",
+          "optical-float relative z-50 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) overflow-y-auto text-foreground",
           className,
         )}
         {...props}
@@ -60,7 +60,7 @@ function SelectItem({ className, children, ...props }: React.ComponentProps<type
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex h-8 cursor-default select-none items-center gap-2 pr-8 pl-2 type-body text-foreground outline-none",
+        "relative flex h-8 cursor-default select-none items-center gap-2 rounded-none pr-8 pl-2 type-body text-foreground outline-none transition-[background-color] duration-100",
         "data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-hover",
         className,
       )}

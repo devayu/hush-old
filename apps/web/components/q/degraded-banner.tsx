@@ -9,13 +9,13 @@ const COPY = {
   degraded: "The API is running but can't decrypt secrets. Reads and writes are blocked until the key check passes.",
 } as const;
 
-/** Sticky banner at the top of the main area while the API is not ok. Solid plate, 1px warning frame. */
+/** Sticky architectural banner at the top of the main area while the API is not ok. */
 export function DegradedBanner() {
   const h = useHealth();
   if (h.status !== "down" && h.status !== "degraded") return null;
   return (
-    <section className="sticky top-0 z-20 border border-warning bg-warning-subtle" aria-label="API status">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-8 py-3 max-lg:px-6 max-md:px-4">
+    <section className="draft-frame draft-frame-warn sticky top-4 z-20 mb-7 bg-chrome" aria-label="API status">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 border-l-warning bg-warning-subtle px-5 py-3 max-md:px-4">
         <p className="min-w-0 flex-1 basis-80 type-body text-foreground text-pretty">{COPY[h.status]}</p>
         <Button variant="secondary" onClick={() => void h.recheck()} disabled={h.checking} aria-busy={h.checking}>
           {h.checking ? (

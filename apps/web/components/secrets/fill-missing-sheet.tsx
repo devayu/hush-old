@@ -95,7 +95,10 @@ export function FillMissingSheet({
     <Sheet open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
       <SheetContent className="w-[560px] max-w-full max-sm:w-full">
         <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
-          <div className="flex flex-col gap-2 border-line border-b p-6 pr-12">
+          <div className="flex flex-col gap-1.5 border-line border-b p-6 pr-12">
+            <span className="type-pixel-11 text-warning-text">
+              {keys.length} MISSING · {env}
+            </span>
             <SheetTitle>Fill missing keys in {env}</SheetTitle>
             <SheetDescription className="text-pretty">
               Leave a value blank to skip that key. Values are never copied from other environments.

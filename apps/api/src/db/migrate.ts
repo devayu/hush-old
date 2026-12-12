@@ -10,7 +10,7 @@ export function runMigrations(db: Db): void {
 
 if (import.meta.main) {
   const path = process.env.HUSH_DB_PATH ?? "./data/hush.db";
-  const db = createDb(path);
+  const db = createDb(path, process.env.NODE_ENV === "production");
   runMigrations(db);
   db.$client.close();
   console.log(`migrations applied to ${path}`);

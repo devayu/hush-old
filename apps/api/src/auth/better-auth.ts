@@ -38,7 +38,7 @@ export function createAuth(db: Db, config: AuthConfig) {
         disabledAt: { type: "date", required: false, input: false },
       },
     },
-    emailAndPassword: { enabled: true, minPasswordLength: 12 },
+    emailAndPassword: { enabled: true, disableSignUp: config.signupMode === "closed", minPasswordLength: 12 },
     advanced: {
       cookiePrefix: "hush",
       database: { generateId: () => newId() },
@@ -65,7 +65,7 @@ export function createAuth(db: Db, config: AuthConfig) {
           before: async () => {
             if (config.signupMode === "open") return;
             const row = db.select({ n: count() }).from(users).get();
-            if ((row?.n ?? 0) > 0) {
+            if (config.signupMode === "closed" || (row?.n ?? 0) > 0) {
               throw new APIError("FORBIDDEN", { code: "signup_closed", message: "signup_closed" });
             }
           },

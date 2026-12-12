@@ -1,0 +1,11 @@
+**
+!package.json
+!bun.lock
+!apps/api/package.json
+!apps/web/package.json
+!apps/cli/package.json
+!packages/shared/package.json
+!packages/shared/src/**
+!apps/api/src/**
+!apps/api/drizzle/**
+!deploy/entrypoint.sh

@@ -3,6 +3,7 @@
 import { EyeIcon, EyeOffIcon } from "lucide-react";
 import * as React from "react";
 import { BlockLoader } from "@/components/q/block-loader";
+import { PixelIcon } from "@/components/q/pixel-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -155,19 +156,28 @@ export function LoginForm({ next, initialApiState }: { next: string; initialApiS
   }
 
   return (
-    <section aria-labelledby="sign-in-title" className="prism-card border border-frame p-8 max-sm:p-5">
-      <h1 id="sign-in-title" className="mb-6 type-title">
-        Sign in
-      </h1>
+    <section aria-labelledby="sign-in-title" className="flex flex-col">
+      <header className="mb-8 flex flex-col items-center gap-5 text-center">
+        <span className="inline-flex items-center gap-2 type-pixel-33 text-primary dark:text-foreground">
+          <PixelIcon name="lock" className="size-7" />
+          hush
+        </span>
+        <h1 id="sign-in-title" className="text-[28px] leading-tight font-medium tracking-[-0.04em] sm:text-[34px]">
+          Sign in to your vault
+        </h1>
+      </header>
 
       {unavailable ? (
-        <div role="alert" className="mb-6 border border-warning bg-warning-subtle p-3 type-body text-foreground">
+        <div
+          role="alert"
+          className="mb-5 border-l-2 border-l-warning bg-warning-subtle px-3.5 py-3 type-body text-foreground"
+        >
           {COPY[status.reason]}
         </div>
       ) : null}
 
-      <form onSubmit={onSubmit} className="flex flex-col gap-4" aria-describedby={message ? errorId : undefined}>
-        <div className="flex flex-col gap-2">
+      <form onSubmit={onSubmit} className="flex flex-col gap-5" aria-describedby={message ? errorId : undefined}>
+        <div className="flex flex-col gap-1.5">
           <Label htmlFor="email">Email</Label>
           <Input
             ref={emailRef}
@@ -175,15 +185,16 @@ export function LoginForm({ next, initialApiState }: { next: string; initialApiS
             name="email"
             type="email"
             autoComplete="username"
+            placeholder="you@domain.dev"
             required
-            autoFocus
             readOnly={submitting}
+            className="h-12 border-transparent bg-[#e6eaf8] dark:bg-surface px-3.5"
             aria-invalid={invalid || undefined}
             aria-describedby={invalid ? errorId : undefined}
             onChange={onFieldChange}
           />
         </div>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <Label htmlFor="password">Password</Label>
           <div className="relative">
             <Input
@@ -193,7 +204,7 @@ export function LoginForm({ next, initialApiState }: { next: string; initialApiS
               autoComplete="current-password"
               required
               readOnly={submitting}
-              className="pr-11"
+              className="h-12 border-transparent bg-[#e6eaf8] dark:bg-surface pr-11 pl-3.5"
               aria-invalid={invalid || undefined}
               aria-describedby={invalid ? errorId : undefined}
               onChange={onFieldChange}
@@ -201,8 +212,8 @@ export function LoginForm({ next, initialApiState }: { next: string; initialApiS
             <Button
               variant="ghost"
               size="icon"
-              className="absolute top-0.5 right-0.5 max-sm:top-0 max-sm:right-0"
-              aria-label="Show password"
+              className="absolute top-1/2 right-1 -translate-y-1/2"
+              aria-label={showPassword ? "Hide password" : "Show password"}
               aria-pressed={showPassword}
               onClick={() => setShowPassword((v) => !v)}
             >
@@ -215,7 +226,7 @@ export function LoginForm({ next, initialApiState }: { next: string; initialApiS
           type="submit"
           variant="primary"
           size="form"
-          className="mt-2 w-full"
+          className="mt-2 h-12 w-full"
           disabled={blocked}
           aria-busy={submitting}
         >
@@ -230,7 +241,7 @@ export function LoginForm({ next, initialApiState }: { next: string; initialApiS
         </Button>
 
         {message ? (
-          <p id={errorId} role="alert" className="type-body text-destructive-text text-pretty">
+          <p id={errorId} role="alert" className="text-center type-body text-destructive-text text-pretty">
             {message}
           </p>
         ) : null}

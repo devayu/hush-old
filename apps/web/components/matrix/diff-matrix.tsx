@@ -2,7 +2,6 @@
 
 import type { MatrixCell, MatrixEnvSummary, MatrixKeyRow } from "@hush/shared";
 import * as React from "react";
-import { Mark } from "@/components/q/mark";
 import { actorName, cellState, compactAge, shortTimestamp, spokenAge } from "@/lib/secrets";
 import { cn } from "@/lib/utils";
 import { useGridTooltip } from "./grid-tooltip";
@@ -19,10 +18,14 @@ function cellId(r: number, c: number): string {
 
 function SetCell({ cell }: { cell: MatrixCell }) {
   return (
-    <span className="inline-flex items-center gap-2">
-      <span aria-hidden="true" className="inline-block size-2 shrink-0 bg-foreground-2" />
-      <span className="type-mono-sm tabular-nums text-foreground-3" suppressHydrationWarning>
-        v{cell.version} · {compactAge(cell.updatedAt)}
+    <span className="inline-flex max-w-full items-center gap-2 max-sm:gap-1">
+      <span aria-hidden="true" className="inline-block size-2.5 shrink-0 bg-primary" />
+      <span className="min-w-0 truncate type-label tabular-nums text-foreground-3" suppressHydrationWarning>
+        v{cell.version}
+        <span className="max-sm:hidden" suppressHydrationWarning>
+          {" "}
+          · {compactAge(cell.updatedAt)}
+        </span>
       </span>
     </span>
   );
@@ -41,16 +44,19 @@ const MatrixRow = React.memo(function MatrixRow({
   activeCol: number;
 }) {
   return (
-    <tr aria-rowindex={r + 2} className="group h-10">
+    <tr aria-rowindex={r + 2} className="group h-14 hover:bg-hover">
       <th
         scope="row"
         data-cell={cellId(r, 0)}
         data-tip={row.key}
         data-tip-truncated=""
         tabIndex={activeCol === 0 ? 0 : -1}
-        className="sticky left-0 z-10 max-w-0 border-line border-r border-b bg-surface px-3 text-left font-normal group-hover:bg-hover"
+        className="sticky left-0 z-10 max-w-0 border-line border-r border-b bg-surface px-2 sm:px-5 text-left font-normal group-hover:shadow-[inset_0_0_0_9999px_var(--hover)]"
       >
-        <span data-truncates="" className="block truncate type-mono font-medium text-foreground">
+        <span
+          data-truncates=""
+          className="block truncate type-mono font-medium text-foreground max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere] max-sm:type-mono-sm"
+        >
           {row.key}
         </span>
       </th>
@@ -81,21 +87,32 @@ const MatrixRow = React.memo(function MatrixRow({
             tabIndex={activeCol === c ? 0 : -1}
             suppressHydrationWarning
             className={cn(
-              "border-line border-b px-3 whitespace-nowrap",
-              state !== "no-access" && "cursor-pointer hover:bg-elevated",
+              "group/cell relative border-line border-b px-1 text-center whitespace-nowrap sm:px-5 sm:text-left",
+              state !== "no-access" && "cursor-pointer transition-colors duration-150 hover:bg-elevated",
             )}
           >
             {state === "set" && cell ? (
               <SetCell cell={cell} />
             ) : state === "missing" ? (
-              <span className="inline-flex items-center gap-2">
-                <Mark kind="hollow-warning" />
-                <span className="type-caption text-warning-text">missing</span>
+              <span className="inline-flex max-w-full items-center gap-2 max-sm:gap-1">
+                <span
+                  aria-hidden="true"
+                  className="dither-50 dither-ink-muted max-sm:hidden inline-block size-2.5 shrink-0"
+                />
+                <span className="type-label max-sm:type-caption text-foreground-3 group-hover/cell:hidden group-focus-visible/cell:hidden">
+                  Missing
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="hidden type-label text-accent-text group-hover/cell:inline group-focus-visible/cell:inline"
+                >
+                  + Add
+                </span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-2">
-                <span aria-hidden="true" className="dither-25 inline-block size-2 shrink-0" />
-                <span className="type-caption text-foreground-3">no access</span>
+              <span className="inline-flex max-w-full items-center gap-2 max-sm:gap-1">
+                <span aria-hidden="true" className="dither-25 max-sm:hidden inline-block size-2 shrink-0" />
+                <span className="type-caption whitespace-normal text-foreground-3">No access</span>
               </span>
             )}
           </td>
@@ -237,7 +254,7 @@ export function DiffMatrix({
     <div className="relative">
       <div
         ref={scrollRef}
-        className="prism-panel max-h-[calc(100dvh-280px)] min-h-60 overflow-auto border border-line"
+        className="reading-plate max-h-[max(240px,calc(100dvh-300px))] overflow-auto"
         style={{ scrollPaddingTop: pad.top, scrollPaddingLeft: pad.left }}
         {...tooltip.handlers}
       >
@@ -247,8 +264,8 @@ export function DiffMatrix({
           aria-label={`Keys across environments in ${projectName}`}
           aria-rowcount={rows.length + 1}
           aria-colcount={envs.length + 1}
-          className="w-full table-fixed border-separate border-spacing-0 type-body"
-          style={{ minWidth: `calc(200px + ${envs.length} * 96px)` }}
+          className="w-full table-fixed border-separate border-spacing-0 type-body [--key-min:110px] [--env-min:58px] sm:[--key-min:200px] sm:[--env-min:124px]"
+          style={{ minWidth: `calc(var(--key-min) + ${envs.length} * var(--env-min))` }}
           onKeyDown={onKeyDown}
           onFocus={(e) => {
             const p = posOf(e.target);
@@ -260,8 +277,8 @@ export function DiffMatrix({
           }}
         >
           <colgroup>
-            {/* Key column clamps; env columns share the rest (112px each at seven envs, never under 96px). */}
-            <col style={{ width: "clamp(200px, 32%, 360px)" }} />
+            {/* Leave room for three compact environment columns on phones. */}
+            <col className="w-[clamp(110px,32vw,200px)] sm:w-[clamp(200px,25vw,320px)]" />
             {envs.map((e) => (
               <col key={e.slug} />
             ))}
@@ -271,7 +288,7 @@ export function DiffMatrix({
               <th
                 ref={cornerRef}
                 scope="col"
-                className="sticky top-0 left-0 z-30 h-14 border-line border-r border-b bg-surface px-3 text-left align-middle type-th text-foreground-3"
+                className="sticky top-0 left-0 z-30 h-12 border-line border-r border-b bg-surface px-2 sm:px-5 text-left align-middle type-th text-foreground-3"
               >
                 Key
               </th>
@@ -282,20 +299,17 @@ export function DiffMatrix({
                   <th
                     key={env.slug}
                     scope="col"
-                    className="sticky top-0 z-20 h-14 border-line border-b bg-surface px-3 text-left align-middle font-normal"
+                    className="sticky top-0 z-20 h-12 border-line border-b bg-surface px-1 align-middle font-normal sm:px-5 sm:text-left"
                   >
-                    <span className="block truncate type-mono font-medium text-foreground">{env.slug}</span>
-                    <span className="flex gap-2 type-mono-sm tabular-nums text-foreground-3">
-                      <span>
+                    <div className="flex flex-col items-center sm:flex-row sm:items-baseline sm:gap-2">
+                      <span className="max-w-full truncate type-body-strong max-sm:type-label" title={env.slug}>
+                        {env.slug}
+                      </span>
+                      <span className="max-w-full truncate type-caption tabular-nums text-foreground-3">
                         {set}/{totalKeys}
                       </span>
-                      {missing > 0 ? (
-                        <span className="text-warning-text">
-                          <span aria-hidden="true">−{missing}</span>
-                          <span className="sr-only">, {missing} missing</span>
-                        </span>
-                      ) : null}
-                    </span>
+                      {missing > 0 && <span className="sr-only">{missing} missing</span>}
+                    </div>
                   </th>
                 );
               })}
@@ -309,7 +323,7 @@ export function DiffMatrix({
         </table>
       </div>
       {clippedRight ? (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-y-px right-px w-px bg-frame" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-1.5 right-px w-px bg-frame" />
       ) : null}
       {tooltip.node}
     </div>

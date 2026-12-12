@@ -1,6 +1,6 @@
 "use server";
 
-import type { ProjectDetailResponse, TokenCreateResponse } from "@hush/shared";
+import type { AuditGroup, AuditListResponse, ProjectDetailResponse, TokenCreateResponse } from "@hush/shared";
 import { SLUG_RE } from "@hush/shared";
 import { type ActionResult, toActionError } from "@/lib/action-result";
 import { apiFetch } from "@/lib/api";
@@ -55,4 +55,24 @@ export async function revokeTokenAction(org: string, id: string): Promise<Action
     await apiFetch<undefined>(`${orgPath(org)}/tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
     return null;
   });
+}
+
+export type AuditQueryInput = {
+  project?: string | null;
+  group?: AuditGroup | null;
+  cursor?: string | null;
+  limit?: number;
+};
+
+export async function listAuditEventsAction(
+  org: string,
+  input: AuditQueryInput = {},
+): Promise<ActionResult<AuditListResponse>> {
+  const qs = new URLSearchParams();
+  if (input.project) qs.set("project", input.project);
+  if (input.group) qs.set("group", input.group);
+  if (input.cursor) qs.set("cursor", input.cursor);
+  if (input.limit) qs.set("limit", String(input.limit));
+  const suffix = qs.size > 0 ? `?${qs.toString()}` : "";
+  return run(() => apiFetch<AuditListResponse>(`${orgPath(org)}/audit${suffix}`));
 }

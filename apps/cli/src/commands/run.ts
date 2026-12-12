@@ -76,7 +76,17 @@ export async function run(opts: RunOpts, argv: string[]): Promise<number> {
   }
 
   const childEnv: NodeJS.ProcessEnv = { ...process.env };
-  delete childEnv.HUSH_TOKEN;
+  for (const key of [
+    "HUSH_TOKEN",
+    "HUSH_MASTER_KEYS",
+    "HUSH_MASTER_KEYS_FILE",
+    "HUSH_PROXY_SECRET",
+    "HUSH_PROXY_SECRET_FILE",
+    "BETTER_AUTH_SECRET",
+    "BETTER_AUTH_SECRET_FILE",
+    "CREDENTIALS_DIRECTORY",
+  ])
+    delete childEnv[key];
 
   const preserveAll = opts.preserveEnv === true;
   const preserveSet = Array.isArray(opts.preserveEnv) ? new Set(opts.preserveEnv) : null;

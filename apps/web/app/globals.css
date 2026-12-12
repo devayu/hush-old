@@ -3,76 +3,76 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* DESIGN.md section 2. Light values on :root, dark on .dark (the default theme). */
+/* The same surface and ink tokens apply to both the workspace and portals. */
 :root {
-  --background: #e5e9f0;
-  --sidebar: #eceff5;
-  --sidebar-glass: rgb(242 245 250 / 0.72);
-  --surface: #ffffff;
-  --surface-glass: rgb(255 255 255 / 0.78);
-  --elevated: #ffffff;
-  --hover: rgb(228 233 242 / 0.75);
-  --line: rgb(186 194 209 / 0.72);
-  --frame: #798292;
-  --dither: #adb4c2;
-  --shadow-ink: #111620;
-  --specular: rgb(255 255 255 / 0.75);
-  --shadow-ambient: 0 24px 60px -20px rgb(34 48 84 / 0.2);
-  --foreground: #11151c;
-  --foreground-2: #444d5c;
-  --foreground-3: #576071;
-  --accent: #2f7a44;
-  --accent-text: #286a3b;
-  --primary: #11151c;
-  --primary-hover: #272e3a;
-  --primary-foreground: #ffffff;
-  --destructive: #c51d28;
-  --destructive-hover: #b00a1d;
-  --destructive-text: #b71824;
-  --destructive-subtle: #fdeeec;
-  --warning: #b77610;
-  --warning-text: #875814;
-  --warning-subtle: #fef2d9;
-  --secret: #eef1f6;
-  --revealed: #fef2d9;
-  --ring: var(--accent);
+  --cobalt: #1025df;
+  --radius-pane: 0px;
+  --radius-plate: 0px;
+  --radius-ctrl: 0px;
   --radius: 0px;
-  --shadow-hard: 2px 2px 0 0 var(--shadow-ink);
   color-scheme: light;
+  --background: #f5f6fc;
+  --chrome: #f7f8ff;
+  --plate: #ffffff;
+  --surface: #eef1fb;
+  --elevated: #ffffff;
+  --hover: #e6ebfa;
+  --selected: var(--cobalt);
+  --line: #dee2f1;
+  --frame: #a5a5ae;
+  --frame-strong: #61616d;
+  --dither: #686873;
+  --shadow-ink: #08080b;
+  --shadow-pane: 0 3px 0 #e5e9fa, 0 12px 32px -18px #1f3ba72b;
+  --shadow-float: 0 12px 38px -8px rgb(0 0 0 / 0.18);
+  --foreground: #17171b;
+  --foreground-2: #42424b;
+  --foreground-3: #62626c;
+  --accent: var(--cobalt);
+  --accent-text: var(--cobalt);
+  --primary: var(--cobalt);
+  --primary-foreground: white;
+  --destructive: #c02048;
+  --destructive-hover: #9d1035;
+  --destructive-text: #b31540;
+  --destructive-subtle: #ffebf1;
+  --warning: #c45600;
+  --warning-text: #903900;
+  --warning-subtle: #fff2dd;
+  --secret: #e6ebfa;
+  --revealed: #f5f5f6;
+  --ring: var(--accent);
 }
 
 .dark {
-  --background: #0d1015;
-  --sidebar: #0b0e13;
-  --sidebar-glass: rgb(12 15 21 / 0.72);
-  --surface: #14181f;
-  --surface-glass: rgb(19 23 30 / 0.78);
-  --elevated: #1b2029;
-  --hover: rgb(35 42 54 / 0.8);
-  --line: rgb(52 61 76 / 0.78);
-  --frame: #5f6878;
-  --dither: #424956;
-  --shadow-ink: #020305;
-  --specular: rgb(255 255 255 / 0.08);
-  --shadow-ambient: 0 28px 72px -20px rgb(0 0 0 / 0.72);
-  --foreground: #eff2f6;
-  --foreground-2: #b4bbc6;
-  --foreground-3: #8c95a3;
-  --accent: #79c68a;
-  --accent-text: #8ed09c;
-  --primary: #eff2f6;
-  --primary-hover: #d5dce6;
-  --primary-foreground: #0d1015;
-  --destructive: #d53136;
-  --destructive-hover: #c2272d;
-  --destructive-text: #fb817a;
-  --destructive-subtle: #3f1917;
-  --warning: #f0b135;
-  --warning-text: #fac053;
-  --warning-subtle: #332305;
-  --secret: #0b0e12;
-  --revealed: #261b08;
   color-scheme: dark;
+  --background: #10111a;
+  --chrome: #1c1f2c;
+  --plate: #191b26;
+  --surface: #232634;
+  --elevated: #202331;
+  --hover: #282d40;
+  --line: #303447;
+  --frame: #565d75;
+  --frame-strong: #9797a2;
+  --dither: #acacb6;
+  --shadow-pane: 0 3px 0 #0a0b12, 0 12px 32px -18px #0008;
+  --shadow-float: 0 12px 38px -6px rgb(0 0 0 / 0.46);
+  --foreground: #f6f6f7;
+  --foreground-2: #d2d2d8;
+  --foreground-3: #ababb5;
+  --accent: var(--foreground);
+  --accent-text: var(--foreground);
+  --destructive: #be1742;
+  --destructive-hover: #a71236;
+  --destructive-text: #ff9bae;
+  --destructive-subtle: #451623;
+  --warning: #ffc15f;
+  --warning-text: #ffd185;
+  --warning-subtle: #342619;
+  --secret: #2c3043;
+  --revealed: #26262b;
+  --ring: var(--accent);
 }
 
 @theme inline {
@@ -80,7 +80,6 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
-  --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
   --color-muted-foreground: var(--foreground-3);
   --color-border: var(--line);
@@ -91,18 +90,18 @@
   --color-card-foreground: var(--foreground);
   --color-ring: var(--ring);
 
-  /* hush semantic tokens */
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-glass: var(--sidebar-glass);
+  /* hush optical semantic tokens */
+  --color-chrome: var(--chrome);
+  --color-plate: var(--plate);
   --color-surface: var(--surface);
-  --color-surface-glass: var(--surface-glass);
   --color-elevated: var(--elevated);
   --color-hover: var(--hover);
+  --color-selected: var(--selected);
   --color-line: var(--line);
   --color-frame: var(--frame);
+  --color-frame-strong: var(--frame-strong);
   --color-dither: var(--dither);
   --color-shadow-ink: var(--shadow-ink);
-  --color-specular: var(--specular);
   --color-foreground-2: var(--foreground-2);
   --color-foreground-3: var(--foreground-3);
   --color-accent: var(--accent);
@@ -123,17 +122,21 @@
   --radius-xl: 0px;
   --radius: 0px;
 
-  --shadow-hard: 2px 2px 0 0 var(--shadow-ink);
+  --shadow-pane: var(--shadow-pane);
+  --shadow-float: var(--shadow-float);
 }
 
-/* Fonts come from next/font variables set on <html> (app/fonts.ts). */
+/* Fonts: Fontshare General Sans (body), IBM Plex Mono (code), Departure Mono (11/22/33px pixel display). */
 @theme {
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "General Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
   --font-pixel: "IBM Plex Mono", ui-monospace, monospace;
 }
 
-/* Type roles (DESIGN.md section 3). */
+/*
+ * Type roles. Departure Mono is locked strictly to exact integer multiples of 11px
+ * (11px telemetry, 22px display/stats/wordmark, 33px page titles) so stems stay crisp.
+ */
 @utility type-pixel-33 {
   font-family: var(--font-pixel);
   font-size: 33px;
@@ -147,6 +150,15 @@
   line-height: 33px;
   font-weight: 400;
   letter-spacing: 0;
+}
+@utility type-pixel-11 {
+  font-family: var(--font-pixel);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
 }
 @utility type-title {
   font-family: var(--font-sans);
@@ -176,15 +188,13 @@
   font-family: var(--font-sans);
   font-size: 12px;
   line-height: 16px;
-  font-weight: 400;
+  font-weight: 500;
 }
 @utility type-th {
   font-family: var(--font-sans);
-  font-size: 12px;
-  line-height: 16px;
+  font-size: 13px;
+  line-height: 20px;
   font-weight: 500;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 @utility type-mono {
   font-family: var(--font-mono);
@@ -218,6 +228,11 @@
     scrollbar-color: var(--frame) transparent;
   }
 
+  button:enabled,
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
   body {
     background-color: var(--background);
     color: var(--foreground);
@@ -227,11 +242,11 @@
   }
 
   ::selection {
-    background: var(--foreground);
-    color: var(--background);
+    background: #b6cbff;
+    color: #080e54;
   }
 
-  /* One focus treatment everywhere. */
+  /* One focus treatment everywhere: never hidden by animations. */
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
@@ -244,19 +259,19 @@
   }
 }
 
-/* Pixel face: smoothing off so stems stay crisp. The only per-element override allowed. */
-.font-pixel,
-.type-pixel-33,
-.type-pixel-22 {
-  -webkit-font-smoothing: none;
-  -moz-osx-font-smoothing: auto;
-  font-synthesis: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+/* Pixel face: smoothing off strictly on exact 11px-grid roles. */
+@layer components {
+  :where(.font-pixel, .type-pixel-33, .type-pixel-22, .type-pixel-11) {
+    -webkit-font-smoothing: none;
+    -moz-osx-font-smoothing: auto;
+    font-synthesis: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
-/* Block loader: three 4x4 cells, active cell steps every 150ms. */
+/* Block loader: three 4x4 1-bit cells stepping every 150ms (active state only). */
 @keyframes q-block-step {
   0% {
     transform: translateX(0);
@@ -275,70 +290,220 @@
   }
 }
 
-/* Prismatic caustic backdrop: pure-CSS SSR & no-WebGL fallback matching the WebGL shader. */
-.prism-fallback {
-  background-color: var(--background);
-  background-image:
-    radial-gradient(62% 58% at 90% 92%, rgb(146 168 228 / 0.72), transparent 72%),
-    linear-gradient(
-      132deg,
-      rgb(186 193 206 / 0.85) 0%,
-      rgb(220 225 234 / 0.55) 28%,
-      rgb(245 214 190 / 0.78) 44%,
-      rgb(254 250 245 / 0.92) 51%,
-      rgb(194 205 238 / 0.52) 64%,
-      rgb(218 223 235 / 0.4) 100%
-    );
+/* Low-resolution blocks and a fine screen fade into flat cobalt. */
+.pixel-field {
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
 }
-.dark .prism-fallback {
-  background-image:
-    radial-gradient(62% 58% at 90% 92%, rgb(39 68 128 / 0.62), transparent 72%),
-    linear-gradient(
-      132deg,
-      rgb(9 11 15 / 0.95) 0%,
-      rgb(16 19 25 / 0.82) 30%,
-      rgb(96 68 52 / 0.42) 45%,
-      rgb(104 114 128 / 0.44) 52%,
-      rgb(46 70 118 / 0.34) 65%,
-      rgb(15 19 26 / 0.85) 100%
-    );
+.pixel-field canvas {
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
 }
-.prism-fallback-ambient {
-  opacity: 0.86;
+.pixel-field::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, var(--grid-ink, #fff2) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-ink, #fff2) 1px, transparent 1px);
+  background-size: 5px 5px;
+  mask-image:
+    radial-gradient(ellipse 48% 70% at 0 20%, #0009, transparent 74%),
+    radial-gradient(ellipse 48% 70% at 100% 95%, #0008, transparent 78%);
 }
 
-/* Satin architectural panels and cards floating on the prismatic shader. */
-.prism-panel {
-  background-color: var(--surface-glass);
-  -webkit-backdrop-filter: blur(18px) saturate(1.15);
-  backdrop-filter: blur(18px) saturate(1.15);
-  box-shadow: inset 0 1px 0 0 var(--specular);
-}
-.prism-card {
-  background-color: var(--surface-glass);
-  -webkit-backdrop-filter: blur(22px) saturate(1.2);
-  backdrop-filter: blur(22px) saturate(1.2);
-  box-shadow:
-    var(--shadow-ambient),
-    var(--shadow-hard),
-    inset 0 1px 0 0 var(--specular);
-}
-
-@media (forced-colors: active), (prefers-contrast: more) {
-  .prism-fallback {
-    background-image: none;
+/*
+ * Architectural Extended-Rule Drafting Frames (.draft-frame & .draft-btn) and Optical Layers.
+ * Wrapped in @layer components so Tailwind v4 utility classes like `fixed` (dialogs) and
+ * `sticky` (table headers, banners) always override `position: relative` cleanly.
+ * IMPORTANT: Never apply overflow:hidden directly to an element with .draft-frame or .draft-btn;
+ * clip inner content on a child wrapper instead.
+ */
+@layer components {
+  .draft-frame {
+    --draft-ext: 6px;
+    --draft-line: var(--frame);
+    position: relative;
+    border-radius: 0;
+    border-width: 0;
   }
-  .prism-fallback canvas {
+  .draft-frame::before,
+  .draft-frame::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    z-index: 2;
+    transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .draft-frame::before {
+    inset: 0 calc(var(--draft-ext) * -1);
+    border-top: 1px solid var(--draft-line);
+    border-bottom: 1px solid var(--draft-line);
+  }
+  .draft-frame::after {
+    inset: calc(var(--draft-ext) * -1) 0;
+    border-left: 1px solid var(--draft-line);
+    border-right: 1px solid var(--draft-line);
+  }
+
+  .draft-frame-warn {
+    --draft-ext: 5px;
+    --draft-line: color-mix(in srgb, var(--warning) 54%, white);
+  }
+
+  .draft-btn {
+    overflow: visible;
+    --draft-ext: 4px;
+    --draft-line: var(--frame);
+    position: relative;
+    border-radius: 0;
+    border-width: 0;
+  }
+  .draft-btn::before,
+  .draft-btn::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    z-index: 1;
+    transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .draft-btn::before {
+    inset: 0 calc(var(--draft-ext) * -1);
+    border-top: 1px solid var(--draft-line);
+    border-bottom: 1px solid var(--draft-line);
+  }
+  .draft-btn::after {
+    inset: calc(var(--draft-ext) * -1) 0;
+    border-left: 1px solid var(--draft-line);
+    border-right: 1px solid var(--draft-line);
+  }
+  .draft-btn:where(:not(.draft-btn-primary, .draft-btn-destructive)):hover:not(:disabled):not([aria-disabled="true"]) {
+    --draft-line: var(--frame-strong);
+  }
+
+  .draft-btn-primary {
+    font-weight: 600;
+    --draft-line: var(--primary);
+  }
+  .draft-btn-destructive {
+    --draft-line: color-mix(in srgb, var(--destructive) 72%, transparent);
+  }
+  .draft-btn-destructive:hover:not(:disabled):not([aria-disabled="true"]) {
+    --draft-line: var(--destructive);
+  }
+
+  /*
+   * Outer workspace frames and tabs.
+   * Sharp 0px corners with protruding architectural drafting hairlines. Never nest blur inside.
+   */
+  .optical-pane {
+    --draft-ext: 7px;
+    --draft-line: color-mix(in srgb, var(--frame) 45%, transparent);
+    position: relative;
+    border-radius: 0;
+    background-color: var(--plate);
+    box-shadow: var(--shadow-pane);
+  }
+  .optical-pane::before,
+  .optical-pane::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    z-index: 15;
+  }
+  .optical-pane::before {
+    inset: 0 calc(var(--draft-ext) * -1);
+    border-top: 1px solid var(--draft-line);
+    border-bottom: 1px solid var(--draft-line);
+  }
+  .optical-pane::after {
+    inset: calc(var(--draft-ext) * -1) 0;
+    border-left: 1px solid var(--draft-line);
+    border-right: 1px solid var(--draft-line);
+  }
+
+  /* Borderless reading surface for tables, forms and payloads. */
+  .reading-plate {
+    border-radius: 0;
+    background-color: var(--plate);
+  }
+
+  /* Elevated floating layer (dialogs, sheets, dropdowns, tooltips, toasts). */
+  .optical-float {
+    --draft-ext: 5px;
+    --draft-line: var(--frame-strong);
+    border-radius: 0;
+    background-color: var(--elevated);
+    border: 1px solid var(--frame);
+    box-shadow: var(--shadow-float);
+  }
+}
+
+@media (prefers-contrast: more), (forced-colors: active) {
+  .pixel-field {
     display: none;
   }
-  .prism-panel,
-  .prism-card {
-    background-color: var(--surface);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+  .optical-pane,
+  .optical-float {
+    --draft-line: var(--frame-strong);
     box-shadow: none;
   }
-  .prism-card {
-    box-shadow: var(--shadow-hard);
+}
+
+/* The header owns its inverse colors. Dialogs and menus render in a portal. */
+.masthead {
+  --foreground: white;
+  --foreground-2: #f2f5ff;
+  --foreground-3: #e2e8ff;
+  --hover: #ffffff1c;
+  --accent: white;
+  --ring: white;
+  --destructive: #ffaeab;
+  --frame: #bdc8ff;
+  background: var(--cobalt);
+  color: white;
+  box-shadow:
+    inset 0 -1px #0002,
+    0 3px 0 color-mix(in srgb, var(--cobalt) 14%, transparent);
+}
+/* Keep the full-width field clear of navigation labels on both layouts. */
+.masthead > .pixel-field {
+  mask-image:
+    linear-gradient(to bottom, black, transparent 24px, transparent calc(100% - 24px), black),
+    linear-gradient(to right, black, transparent min(13vw, 170px), transparent calc(100% - 48px), black);
+}
+@media (width < 48rem) {
+  .masthead > .pixel-field {
+    mask-image: linear-gradient(
+      to bottom,
+      black 56px,
+      transparent calc(100% - 32px),
+      transparent calc(100% - 12px),
+      black
+    );
   }
+}
+.pixel-control {
+  color: var(--accent);
+  --grid-ink: color-mix(in srgb, currentColor 14%, transparent);
+  mask-image:
+    linear-gradient(to bottom, black, transparent calc(50% - 10px), transparent calc(50% + 10px), black),
+    linear-gradient(to right, black, transparent 12px, transparent calc(100% - 12px), black);
+}
+.draft-btn-primary .pixel-control {
+  color: white;
+}
+.pixel-control::after {
+  background-size: 3px 3px;
+}
+.masthead .q-tab {
+  color: #ffffffca;
+}
+.masthead .q-tab:is([aria-current="page"], :hover, :focus-visible) {
+  color: white;
+}
+.masthead .q-glide-indicator {
+  z-index: 1;
 }

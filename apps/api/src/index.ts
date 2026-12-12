@@ -1,5 +1,6 @@
 import { createApp } from "./app";
 import { createAuth } from "./auth/better-auth";
+import { scheduleBackups } from "./backup";
 import { ConfigError, loadConfig } from "./config";
 import { KeyringError } from "./crypto/keyring";
 import { createDb } from "./db/client";
@@ -20,11 +21,12 @@ function boot() {
     throw e;
   }
   const log = createLogger(config.logLevel);
-  const db = createDb(config.dbPath);
+  const db = createDb(config.dbPath, process.env.NODE_ENV === "production");
   runMigrations(db);
   const auth = createAuth(db, config);
   const app = createApp({ db, auth, config, log });
-  const server = Bun.serve({ port: config.port, hostname: "127.0.0.1", fetch: app.fetch });
+  if (process.env.HUSH_BACKUP_BUCKET) scheduleBackups(db, config.masterKeys, log);
+  const server = Bun.serve({ port: config.port, hostname: process.env.HUSH_HOST ?? "127.0.0.1", fetch: app.fetch });
   log.info("listening", { port: server.port, version: config.version });
 }
 

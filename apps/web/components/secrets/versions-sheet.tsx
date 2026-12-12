@@ -126,7 +126,8 @@ export function VersionsSheet({
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-[480px] max-w-full max-sm:w-full">
-        <div className="flex flex-col gap-2 border-line border-b p-6 pr-12">
+        <div className="flex flex-col gap-1.5 border-line border-b p-6 pr-12">
+          <span className="type-pixel-11 text-foreground-3">HISTORY · {env}</span>
           <SheetTitle className="[overflow-wrap:anywhere]">
             <span className="font-mono">{key}</span> history in {env}
           </SheetTitle>
@@ -136,18 +137,32 @@ export function VersionsSheet({
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto">
           {error ? (
-            <p role="alert" className="border-line border-b px-6 py-3 type-caption text-destructive-text">
+            <p
+              role="alert"
+              className="border-line border-b bg-destructive-subtle px-6 py-3 type-caption text-destructive-text"
+            >
               {error}
             </p>
           ) : null}
           <ol aria-label={`Versions of ${key}`}>
             {rows.map((r) => (
-              <li key={r.version} className="flex min-h-12 items-center gap-3 border-line border-b px-6 py-2">
+              <li
+                key={r.version}
+                className="flex min-h-12 items-center gap-3 border-line border-b px-6 py-2.5 transition-colors duration-150 hover:bg-hover"
+              >
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span className="flex items-center gap-2 type-mono tabular-nums text-foreground">
                     v{r.version}
-                    {r.current ? <span className="type-body text-foreground-2">· current</span> : null}
-                    {r.deleted ? <span className="type-mono-sm text-destructive-text">deleted</span> : null}
+                    {r.current ? (
+                      <span className="border border-accent/35 bg-surface px-1.5 py-0.5 type-pixel-11 text-accent-text">
+                        CURRENT
+                      </span>
+                    ) : null}
+                    {r.deleted ? (
+                      <span className="border border-destructive/35 bg-destructive-subtle px-1.5 py-0.5 type-pixel-11 text-destructive-text">
+                        DELETED
+                      </span>
+                    ) : null}
                   </span>
                   <span className="truncate type-caption tabular-nums text-foreground-3" suppressHydrationWarning>
                     {shortTimestamp(r.at)} · {r.by}

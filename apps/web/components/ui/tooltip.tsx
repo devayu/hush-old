@@ -22,10 +22,7 @@ function TooltipContent({
       <TooltipPrimitive.Content
         data-slot="tooltip-content"
         sideOffset={sideOffset}
-        className={cn(
-          "z-50 border border-frame bg-elevated px-2 py-1 type-caption text-foreground shadow-hard",
-          className,
-        )}
+        className={cn("optical-float z-50 rounded-none px-2.5 py-1 type-caption text-foreground", className)}
         {...props}
       />
     </TooltipPrimitive.Portal>

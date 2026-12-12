@@ -12,8 +12,7 @@ function Toaster(props: ToasterProps) {
       toastOptions={{
         unstyled: true,
         classNames: {
-          toast:
-            "flex w-[356px] items-start gap-2 border border-frame bg-elevated p-4 type-body text-foreground shadow-hard",
+          toast: "optical-float flex w-[356px] items-start gap-2 p-4 type-body text-foreground",
           description: "type-caption text-foreground-2",
           actionButton:
             "type-body-strong text-foreground underline decoration-frame underline-offset-2 hover:decoration-foreground",

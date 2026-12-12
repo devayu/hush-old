@@ -17,19 +17,22 @@ function SheetContent({
 }: React.ComponentProps<typeof SheetPrimitive.Content> & { side?: "left" | "right" }) {
   return (
     <SheetPrimitive.Portal>
-      <SheetPrimitive.Overlay data-slot="sheet-overlay" className="fixed inset-0 z-50 bg-shadow-ink/60" />
+      <SheetPrimitive.Overlay
+        data-slot="sheet-overlay"
+        className="fixed inset-0 z-50 bg-shadow-ink/50 backdrop-blur-[2px]"
+      />
       <SheetPrimitive.Content
         data-slot="sheet-content"
         data-side={side}
         className={cn(
-          "fixed inset-y-0 z-50 flex h-full flex-col border-frame bg-elevated text-foreground shadow-hard",
+          "optical-float fixed inset-y-0 z-50 flex h-full flex-col rounded-none text-foreground",
           side === "left" ? "left-0 border-r" : "right-0 border-l",
           className,
         )}
         {...props}
       >
         {children}
-        <SheetPrimitive.Close className="absolute top-2 right-2 inline-flex size-8 items-center justify-center text-foreground-2 hover:bg-hover">
+        <SheetPrimitive.Close className="absolute top-2.5 right-2.5 inline-flex size-8 items-center justify-center rounded-none text-foreground-2 transition-[background-color,color] duration-150 hover:bg-hover hover:text-foreground">
           <XIcon className="size-4" />
           <span className="sr-only">Close</span>
         </SheetPrimitive.Close>

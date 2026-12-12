@@ -14,3 +14,8 @@ data/
 
 .DS_Store
 coverage/
+.bunshin/
+.vercel/
+.railway/
+*.sqlite*
+*.backup

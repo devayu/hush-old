@@ -23,11 +23,13 @@ export function CreateEnvDialog({
   project,
   open,
   onOpenChange,
+  returnFocusTo,
 }: {
   org: string;
   project: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  returnFocusTo?: React.RefObject<HTMLElement | null>;
 }) {
   const router = useRouter();
   const fail = useActionFailure();
@@ -94,7 +96,16 @@ export function CreateEnvDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
-      <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
+      <DialogContent
+        className="sm:max-w-md"
+        aria-describedby={undefined}
+        onCloseAutoFocus={(e) => {
+          if (returnFocusTo?.current?.isConnected) {
+            e.preventDefault();
+            returnFocusTo.current.focus();
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>New environment in {project}</DialogTitle>
         </DialogHeader>

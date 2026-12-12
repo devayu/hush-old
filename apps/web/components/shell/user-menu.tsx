@@ -1,8 +1,8 @@
 "use client";
 
-import { ChevronsUpDownIcon, LockKeyholeIcon, LogOutIcon, UserIcon } from "lucide-react";
-import { useTheme } from "next-themes";
+import { LockKeyholeIcon, LogOutIcon, UserIcon } from "lucide-react";
 import * as React from "react";
+import { useThemeReveal } from "@/components/q/use-theme-reveal";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -20,8 +20,8 @@ import { ChangePasswordDialog } from "./change-password-dialog";
 type User = { name: string; email: string } | null;
 
 /** Account menu: identity, change password, theme (Dark / Light / System) and sign out. */
-export function UserMenu({ user, compact = false }: { user: User; compact?: boolean }) {
-  const { theme, setTheme } = useTheme();
+export function UserMenu({ user }: { user: User }) {
+  const { theme, changeTheme } = useThemeReveal();
   const [signingOut, setSigningOut] = React.useState(false);
   const [passwordOpen, setPasswordOpen] = React.useState(false);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
@@ -43,28 +43,13 @@ export function UserMenu({ user, compact = false }: { user: User; compact?: bool
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          {compact ? (
-            <Button ref={triggerRef} variant="ghost" size="icon" aria-label={`Account menu: ${label}`}>
-              <UserIcon strokeWidth={1.5} />
-            </Button>
-          ) : (
-            <Button
-              ref={triggerRef}
-              variant="ghost"
-              className="h-auto min-h-11 w-full justify-between px-2 py-1.5 text-left"
-              aria-label={`Account menu: ${label}`}
-            >
-              <span className="flex min-w-0 flex-col">
-                <span className="truncate type-body-strong">{user?.name ?? "Account"}</span>
-                <span className="truncate type-caption text-foreground-3">{user?.email ?? "Unavailable"}</span>
-              </span>
-              <ChevronsUpDownIcon strokeWidth={1.5} className="text-foreground-3" />
-            </Button>
-          )}
+          <Button ref={triggerRef} variant="ghost" size="icon" aria-label={`Account menu: ${label}`}>
+            <UserIcon strokeWidth={1.5} />
+          </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          side={compact ? "right" : "top"}
-          align={compact ? "end" : "start"}
+          side="bottom"
+          align="end"
           className="w-60"
           onCloseAutoFocus={(e) => {
             // The dialog takes focus; it hands it back to the trigger when it closes.
@@ -104,7 +89,10 @@ export function UserMenu({ user, compact = false }: { user: User; compact?: bool
           )}
           <DropdownMenuSeparator />
           <DropdownMenuLabel>Theme</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={theme ?? "dark"} onValueChange={setTheme}>
+          <DropdownMenuRadioGroup
+            value={theme ?? "light"}
+            onValueChange={(value) => changeTheme(value, triggerRef.current)}
+          >
             <DropdownMenuRadioItem value="dark">Dark</DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="light">Light</DropdownMenuRadioItem>
             <DropdownMenuRadioItem value="system">System</DropdownMenuRadioItem>

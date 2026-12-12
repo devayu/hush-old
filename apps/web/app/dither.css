@@ -1,16 +1,27 @@
 /*
- * Dither and grid (DESIGN.md section 5). Tiny SVG tiles used as mask-image,
- * painted with background-color from tokens. No JS, no canvas, never behind text.
+ * Ordered 1-bit Bayer dithering (.bunshin/direction.md).
+ * Tiny SVG masks painted with monochrome ink/chalk so ambient light glows through
+ * halftone apertures. NEVER placed behind readable text or revealed secret values.
  */
 
 .dither-50,
 .dither-25,
-.dither-ramp {
+.dither-ramp,
+.bayer-veil {
   background-color: var(--dither);
   -webkit-mask-repeat: repeat;
   mask-repeat: repeat;
   -webkit-mask-position: 0 0;
   mask-position: 0 0;
+  border-radius: 0px;
+}
+
+/* 4x4 ordered Bayer matrix for fixed-width masked secret veils (112px). */
+.bayer-veil {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='1' height='1'/%3E%3Crect x='2' y='0' width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3Crect x='3' y='1' width='1' height='1'/%3E%3Crect x='0' y='2' width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3Crect x='1' y='3' width='1' height='1'/%3E%3Crect x='3' y='3' width='1' height='1'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='1' height='1'/%3E%3Crect x='2' y='0' width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3Crect x='3' y='1' width='1' height='1'/%3E%3Crect x='0' y='2' width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3Crect x='1' y='3' width='1' height='1'/%3E%3Crect x='3' y='3' width='1' height='1'/%3E%3C/svg%3E");
+  -webkit-mask-size: 4px 4px;
+  mask-size: 4px 4px;
 }
 
 .dither-50 {
@@ -27,7 +38,7 @@
   mask-size: 2px 2px;
 }
 
-/* 4x32 tile: four 8px bands at Bayer 8/16, 4/16, 2/16, 1/16. */
+/* 4x32 Bayer ramp: used strictly on EmptyState apertures. */
 .dither-ramp {
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='32' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='1' height='1'/%3E%3Crect x='2' y='0' width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3Crect x='3' y='1' width='1' height='1'/%3E%3Crect x='0' y='2' width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3Crect x='1' y='3' width='1' height='1'/%3E%3Crect x='3' y='3' width='1' height='1'/%3E%3Crect x='0' y='4' width='1' height='1'/%3E%3Crect x='2' y='4' width='1' height='1'/%3E%3Crect x='1' y='5' width='1' height='1'/%3E%3Crect x='3' y='5' width='1' height='1'/%3E%3Crect x='0' y='6' width='1' height='1'/%3E%3Crect x='2' y='6' width='1' height='1'/%3E%3Crect x='1' y='7' width='1' height='1'/%3E%3Crect x='3' y='7' width='1' height='1'/%3E%3Crect x='0' y='8' width='1' height='1'/%3E%3Crect x='2' y='8' width='1' height='1'/%3E%3Crect x='0' y='10' width='1' height='1'/%3E%3Crect x='2' y='10' width='1' height='1'/%3E%3Crect x='0' y='12' width='1' height='1'/%3E%3Crect x='2' y='12' width='1' height='1'/%3E%3Crect x='0' y='14' width='1' height='1'/%3E%3Crect x='2' y='14' width='1' height='1'/%3E%3Crect x='0' y='16' width='1' height='1'/%3E%3Crect x='2' y='18' width='1' height='1'/%3E%3Crect x='0' y='20' width='1' height='1'/%3E%3Crect x='2' y='22' width='1' height='1'/%3E%3Crect x='0' y='24' width='1' height='1'/%3E%3Crect x='0' y='28' width='1' height='1'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='32' shape-rendering='crispEdges'%3E%3Crect x='0' y='0' width='1' height='1'/%3E%3Crect x='2' y='0' width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3Crect x='3' y='1' width='1' height='1'/%3E%3Crect x='0' y='2' width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3Crect x='1' y='3' width='1' height='1'/%3E%3Crect x='3' y='3' width='1' height='1'/%3E%3Crect x='0' y='4' width='1' height='1'/%3E%3Crect x='2' y='4' width='1' height='1'/%3E%3Crect x='1' y='5' width='1' height='1'/%3E%3Crect x='3' y='5' width='1' height='1'/%3E%3Crect x='0' y='6' width='1' height='1'/%3E%3Crect x='2' y='6' width='1' height='1'/%3E%3Crect x='1' y='7' width='1' height='1'/%3E%3Crect x='3' y='7' width='1' height='1'/%3E%3Crect x='0' y='8' width='1' height='1'/%3E%3Crect x='2' y='8' width='1' height='1'/%3E%3Crect x='0' y='10' width='1' height='1'/%3E%3Crect x='2' y='10' width='1' height='1'/%3E%3Crect x='0' y='12' width='1' height='1'/%3E%3Crect x='2' y='12' width='1' height='1'/%3E%3Crect x='0' y='14' width='1' height='1'/%3E%3Crect x='2' y='14' width='1' height='1'/%3E%3Crect x='0' y='16' width='1' height='1'/%3E%3Crect x='2' y='18' width='1' height='1'/%3E%3Crect x='0' y='20' width='1' height='1'/%3E%3Crect x='2' y='22' width='1' height='1'/%3E%3Crect x='0' y='24' width='1' height='1'/%3E%3Crect x='0' y='28' width='1' height='1'/%3E%3C/svg%3E");
@@ -35,7 +46,6 @@
   mask-size: 4px 32px;
 }
 
-/* Ink overrides (the only allowed exceptions to --dither). */
 .dither-ink-accent {
   background-color: var(--accent);
 }
@@ -46,10 +56,12 @@
   background-color: var(--foreground-3);
 }
 
-/* Reveal-once frame: 4px 50% accent dither around a solid plate. */
+/* TokenRevealOnce ceremony rim: 3px accent Bayer dither around a grounded solid plate. */
 .dither-frame {
   position: relative;
-  padding: 4px;
+  padding: 3px;
+  border-radius: 0px;
+  overflow: hidden;
   isolation: isolate;
 }
 .dither-frame::before {
@@ -65,13 +77,16 @@
   mask-size: 2px 2px;
 }
 
-/* Fractional device pixel ratios (125%, 150%): double every tile to cut moire. */
 @media (min-resolution: 1.1dppx) and (max-resolution: 1.9dppx) {
   .dither-50,
   .dither-25,
   .dither-frame::before {
     -webkit-mask-size: 4px 4px;
     mask-size: 4px 4px;
+  }
+  .bayer-veil {
+    -webkit-mask-size: 8px 8px;
+    mask-size: 8px 8px;
   }
   .dither-ramp {
     -webkit-mask-size: 8px 64px;
@@ -82,43 +97,35 @@
 @media (forced-colors: active) {
   .dither-50,
   .dither-25,
-  .dither-ramp {
+  .dither-ramp,
+  .bayer-veil {
     forced-color-adjust: none;
   }
 }
 
 /*
- * Reveal dissolve (DESIGN §8): the masked bar steps 50% -> 25% -> 12% -> off,
- * three 50 ms frames, then the value appears. Discrete keyframes only.
+ * The one motion (.bunshin/direction.md): cryptographic Bayer veil dissolve
+ * in 180ms steps(6, end) when revealing a masked secret onto its solid reading plate.
  */
 @keyframes q-dissolve {
   0% {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3C/svg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3C/svg%3E");
-    -webkit-mask-size: 2px 2px;
-    mask-size: 2px 2px;
+    opacity: 1;
+    transform: scaleX(1);
   }
-  33.333% {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3C/svg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3C/svg%3E");
-    -webkit-mask-size: 2px 2px;
-    mask-size: 2px 2px;
-  }
-  66.666% {
-    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3C/svg%3E");
-    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3C/svg%3E");
-    -webkit-mask-size: 4px 4px;
-    mask-size: 4px 4px;
+  50% {
+    opacity: 0.45;
+    transform: scaleX(0.92);
   }
   100% {
     opacity: 0;
+    transform: scaleX(0.84);
   }
 }
 .q-dissolve {
-  animation: q-dissolve 150ms steps(1, end) forwards;
+  animation: q-dissolve 180ms steps(6, end) forwards;
 }
 @media (prefers-reduced-motion: reduce) {
   .q-dissolve {
-    animation: none;
+    animation: q-fade-out 120ms ease-out forwards;
   }
 }

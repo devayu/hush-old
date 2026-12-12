@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { kekCanary } from "../db/schema";
+import { kekCanary, secrets, secretVersions } from "../db/schema";
 import { DecryptError, openRaw, sealRaw } from "./envelope";
 import type { Keyring } from "./keyring";
 
@@ -24,25 +24,36 @@ function verify(kekId: string, kek: Uint8Array, blob: Uint8Array): void {
   if (dec.decode(plain) !== PLAINTEXT) throw new DecryptError();
 }
 
-/**
- * Boot check: for every keyring key, decrypt its canary row (creating it when missing).
- * Throws `CanaryMismatchError` on any failure; the caller starts in locked mode.
- */
-export function checkCanaries(db: Db, kr: Keyring): void {
-  for (const [kekId, kek] of kr.keys) {
-    const row = db.select().from(kekCanary).where(eq(kekCanary.kekId, kekId)).get();
-    if (!row) {
-      const blob = sealRaw(kek, enc.encode(PLAINTEXT), canaryAad(kekId));
-      db.insert(kekCanary)
-        .values({ kekId, ciphertext: Buffer.from(blob), createdAt: new Date() })
-        .run();
-      continue;
-    }
+/** Verify all keys needed by live and historical rows before accepting any new key. */
+export function verifyCanaries(db: Db, kr: Keyring, allowEmpty = false): void {
+  const rows = db.select().from(kekCanary).all();
+  const verified = new Set<string>();
+  for (const row of rows) {
+    const key = kr.keys.get(row.kekId);
+    if (!key) continue;
     try {
-      verify(kekId, kek, new Uint8Array(row.ciphertext));
+      verify(row.kekId, key, new Uint8Array(row.ciphertext));
+      verified.add(row.kekId);
     } catch {
       throw new CanaryMismatchError();
     }
+  }
+  if (!verified.size && (rows.length || !allowEmpty)) throw new CanaryMismatchError();
+  for (const table of [secrets, secretVersions]) {
+    for (const { id } of db.selectDistinct({ id: table.kekId }).from(table).all()) {
+      if (!verified.has(id)) throw new CanaryMismatchError();
+    }
+  }
+}
+
+export function checkCanaries(db: Db, kr: Keyring): void {
+  verifyCanaries(db, kr, true);
+  for (const [kekId, kek] of kr.keys) {
+    if (db.select().from(kekCanary).where(eq(kekCanary.kekId, kekId)).get()) continue;
+    const blob = sealRaw(kek, enc.encode(PLAINTEXT), canaryAad(kekId));
+    db.insert(kekCanary)
+      .values({ kekId, ciphertext: Buffer.from(blob), createdAt: new Date() })
+      .run();
   }
 }
 

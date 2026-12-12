@@ -5,6 +5,7 @@ import * as React from "react";
 import { createTokenAction } from "@/app/(app)/[org]/actions";
 import { FieldError } from "@/components/q/field-error";
 import { PendingLabel } from "@/components/q/pending-label";
+import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
 import { GuardedButton, useActionFailure } from "@/components/q/write-guard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -132,7 +133,16 @@ export function CreateTokenPanel({
   const describedBy = (f: Field) => (errors[f] ? `${ids}-${f}-error` : undefined);
 
   return (
-    <section aria-label="Create token" className="mb-4 border border-line bg-surface p-4">
+    <ViewfinderFrame as="section" aria-label="Create token" className="q-panel-in mb-6 p-5 max-sm:p-4">
+      <div className="mb-4 flex items-center justify-between gap-2 border-b border-line pb-3">
+        <span className="type-pixel-11 text-foreground-3">New API token</span>
+        <span
+          aria-hidden="true"
+          className="border border-line bg-plate px-1.5 py-0.5 type-pixel-11 text-foreground-3 max-sm:hidden"
+        >
+          Esc
+        </span>
+      </div>
       <form
         onSubmit={onSubmit}
         noValidate
@@ -252,7 +262,7 @@ export function CreateTokenPanel({
 
           <div className="flex min-w-0 flex-col gap-2">
             <Label htmlFor={`${ids}-expires`}>Expires</Label>
-            <div className="flex gap-2">
+            <div className="flex gap-3">
               <Select
                 value={expiry}
                 disabled={pending}
@@ -306,7 +316,7 @@ export function CreateTokenPanel({
           </p>
         ) : null}
 
-        <div className="flex gap-2">
+        <div className="flex gap-3">
           <GuardedButton type="submit" variant="primary" size="form" aria-busy={pending} disabled={pending}>
             <PendingLabel pending={pending} idle="Create token" busy="Creating…" />
           </GuardedButton>
@@ -315,6 +325,6 @@ export function CreateTokenPanel({
           </Button>
         </div>
       </form>
-    </section>
+    </ViewfinderFrame>
   );
 }

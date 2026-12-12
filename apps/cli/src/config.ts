@@ -120,10 +120,11 @@ export function writeCredentials(c: Credentials, env = process.env): void {
 export function normalizeApiUrl(url: string): string {
   try {
     const u = new URL(url);
-    if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error();
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
+    if (u.username || u.password || (u.protocol !== "https:" && !(u.protocol === "http:" && local))) throw new Error();
     return u.origin + u.pathname.replace(/\/+$/, "");
   } catch {
-    throw new CliError(`invalid API URL: ${url}`, EXIT.usage);
+    throw new CliError("invalid API URL: use HTTPS or local HTTP", EXIT.usage);
   }
 }
 
@@ -132,7 +133,7 @@ export function resolveApiUrl(flag: string | undefined, pf: ProjectFile | undefi
   const direct = nonEmpty(flag) ?? nonEmpty(env.HUSH_API_URL) ?? nonEmpty(pf?.api);
   if (direct) return normalizeApiUrl(direct);
   const hosts = Object.keys(readCredentials(env).hosts);
-  if (hosts.length === 1 && hosts[0]) return hosts[0];
+  if (hosts.length === 1 && hosts[0]) return normalizeApiUrl(hosts[0]);
   if (hosts.length > 1) throw new CliError("more than one API host is logged in; pass --api", EXIT.usage);
   throw new CliError("no API URL: pass --api, set HUSH_API_URL, or run hush login", EXIT.usage);
 }

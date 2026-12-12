@@ -59,8 +59,8 @@ export function useGridTooltip() {
       ? createPortal(
           <div
             aria-hidden="true"
-            className="pointer-events-none fixed z-50 max-w-96 -translate-y-full border border-frame bg-elevated px-2 py-1 type-caption text-foreground shadow-hard [overflow-wrap:anywhere]"
-            style={{ left: Math.max(8, tip.x), top: tip.y - 6 }}
+            className="optical-float pointer-events-none fixed z-50 max-w-96 -translate-y-full px-2.5 py-1.5 type-caption text-foreground [overflow-wrap:anywhere]"
+            style={{ left: Math.max(8, tip.x), top: Math.max(40, tip.y - 6) }}
           >
             {tip.text}
           </div>,

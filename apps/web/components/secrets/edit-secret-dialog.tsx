@@ -116,7 +116,10 @@ export function EditSecretDialog({
         </DialogHeader>
         <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
           {conflict !== null ? (
-            <div role="alert" className="flex flex-col items-start gap-3 bg-destructive-subtle p-3">
+            <div
+              role="alert"
+              className="flex flex-col items-start gap-3 border-l-2 border-l-destructive bg-destructive-subtle p-3.5"
+            >
               <p className="type-body text-foreground text-pretty [overflow-wrap:anywhere]">
                 {conflict === "gone"
                   ? `${secretKey} was deleted from ${env} since you opened it.`

@@ -26,7 +26,7 @@ export type RowApi = { toggle: () => void; copy: () => void };
 
 const COPIED_MS = 1500;
 
-/** The value well: dithered bar while masked, solid plate when revealed. Never dither behind text. */
+/** The value well: fixed-width 112px 4x4 Bayer veil while masked, solid zero-dither plate when revealed. */
 function MaskedValue({
   secretKey,
   state,
@@ -66,9 +66,9 @@ function MaskedValue({
   if (state.s === "revealed") {
     const { first, more } = valueLines(state.value);
     return (
-      <div className="flex min-w-0 flex-col gap-1">
+      <div className="q-appear flex min-w-0 flex-col gap-1.5">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="flex h-6 min-w-0 flex-1 basis-32 items-center gap-2 bg-revealed px-2">
+          <span className="relative flex h-6 min-w-0 flex-1 basis-32 items-center gap-2 overflow-hidden border border-warning/45 border-l-2 border-l-warning bg-revealed px-2">
             {state.value === "" ? (
               <span className="type-mono text-foreground-3">""</span>
             ) : (
@@ -81,6 +81,10 @@ function MaskedValue({
                 +{more} {more === 1 ? "line" : "lines"}
               </span>
             ) : null}
+            <span
+              aria-hidden="true"
+              className="q-reveal-timer pointer-events-none absolute inset-x-0 bottom-0 h-[1.5px] bg-warning/80"
+            />
           </span>
           {more > 0 ? (
             <button
@@ -93,14 +97,19 @@ function MaskedValue({
               {expanded ? "Collapse" : "Expand"}
             </button>
           ) : null}
-          <span className="shrink-0 type-caption tabular-nums whitespace-nowrap text-warning-text">
-            Hides in {secondsLeft}s
+          <span className="inline-flex shrink-0 items-center whitespace-nowrap">
+            <span aria-hidden="true" className="type-pixel-11 text-warning-text">
+              {secondsLeft}S
+            </span>
+            <span className="sr-only">
+              Hides in {secondsLeft} {secondsLeft === 1 ? "second" : "seconds"}
+            </span>
           </span>
         </div>
         {expanded ? (
           <pre
             id={blockId}
-            className="max-h-60 overflow-auto whitespace-pre-wrap bg-revealed p-2 type-mono text-foreground [overflow-wrap:anywhere]"
+            className="max-h-60 overflow-auto whitespace-pre-wrap border border-warning/45 border-l-2 border-l-warning bg-revealed p-2 type-mono text-foreground [overflow-wrap:anywhere]"
           >
             {state.value}
           </pre>
@@ -110,10 +119,10 @@ function MaskedValue({
   }
 
   return (
-    <span className="flex h-6 w-full max-w-56 items-center border border-line bg-secret px-2">
+    <span className="inline-flex h-6 w-28 items-center justify-center border border-line bg-secret px-2">
       <span
         aria-hidden="true"
-        className={cn("dither-50 dither-ink-muted h-2 w-24", state.s === "dissolving" && "q-dissolve")}
+        className={cn("bayer-veil h-2.5 w-24", state.s === "dissolving" && "q-dissolve")}
         onAnimationEnd={state.s === "dissolving" ? onDissolved : undefined}
       />
       <span className="sr-only">Hidden value of {secretKey}</span>
@@ -134,8 +143,8 @@ function ByCell({ item }: { item: SecretMetaItem }) {
 
 /**
  * One secret: key, value well, version, updated, by, and always-visible actions
- * (Show value, Copy, More). Below 768 the value and meta stack under the key and
- * Copy moves into More.
+ * (Show value, Copy, More). Below 768 the value and meta stack under the key while
+ * Show and Copy stay directly tappable with >=44px touch targets.
  */
 export const SecretRow = React.memo(function SecretRow({
   item,
@@ -193,17 +202,17 @@ export const SecretRow = React.memo(function SecretRow({
   );
 
   return (
-    <tr data-secret-key={item.key} className="group h-10 max-sm:h-14">
+    <tr data-secret-key={item.key} className="draft-row group h-12 max-md:h-14">
       <th
         scope="row"
-        className="max-w-0 border-line border-b px-3 py-2 text-left align-middle font-normal group-hover:bg-hover"
+        className="max-w-0 border-line border-b px-3 py-2 text-left align-middle font-normal transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover"
       >
         <TruncatedText
           text={item.key}
           className="type-mono font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere]"
         />
         {desktop ? null : (
-          <div className="mt-1 flex flex-col gap-1">
+          <div className="mt-1.5 flex flex-col gap-1.5">
             {value}
             <span className="truncate type-caption tabular-nums text-foreground-3" suppressHydrationWarning>
               v{item.version} · {relativeTime(item.updatedAt)} · {actorName(item.updatedBy)}
@@ -211,29 +220,30 @@ export const SecretRow = React.memo(function SecretRow({
           </div>
         )}
       </th>
-      <td className="max-w-0 border-line border-b px-3 align-middle group-hover:bg-hover max-md:hidden">
+      <td className="max-w-0 border-line border-b px-3 py-1.5 align-middle transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover max-md:hidden">
         {desktop ? value : null}
       </td>
-      <td className="border-line border-b px-3 align-middle type-mono-sm tabular-nums text-foreground-2 group-hover:bg-hover max-md:hidden">
+      <td className="border-line border-b px-3 align-middle type-mono-sm tabular-nums text-foreground-2 transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover max-md:hidden">
         v{item.version}
       </td>
-      <td className="border-line border-b px-3 align-middle whitespace-nowrap group-hover:bg-hover max-md:hidden">
+      <td className="border-line border-b px-3 align-middle whitespace-nowrap transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover max-md:hidden">
         <RelativeTime
           iso={item.updatedAt}
           extra={`by ${actorName(item.updatedBy)}${item.updatedBy.type === "token" ? " (token)" : ""}`}
         />
       </td>
       {/* Stays in the DOM below 1280 at zero width so the fixed columns after it don't shift. */}
-      <td className="max-w-40 border-line border-b px-3 align-middle group-hover:bg-hover max-md:hidden max-xl:px-0">
+      <td className="max-w-40 border-line border-b px-3 align-middle transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover max-md:hidden max-xl:px-0">
         <div className="max-xl:hidden">
           <ByCell item={item} />
         </div>
       </td>
-      <td className="border-line border-b px-1 align-middle group-hover:bg-hover max-md:w-px">
-        <div className="flex items-center justify-end gap-1">
+      <td className="border-line border-b px-1 align-middle transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover max-md:w-px">
+        <div className="flex items-center justify-end gap-0.5 sm:gap-1">
           <Button
             variant="ghost"
             size="icon"
+            className="max-md:size-11"
             data-action="reveal"
             aria-pressed={pressed}
             aria-label={`${pressed ? "Hide" : "Show"} value of ${item.key}`}
@@ -252,7 +262,7 @@ export const SecretRow = React.memo(function SecretRow({
           <Button
             variant="ghost"
             size="icon"
-            className="max-md:hidden"
+            className="max-md:size-11"
             aria-label={copied ? `Copied ${item.key}` : `Copy value of ${item.key}`}
             aria-keyshortcuts="c"
             onClick={() => void copy()}
@@ -265,12 +275,16 @@ export const SecretRow = React.memo(function SecretRow({
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label={`More actions for ${item.key}`}>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="max-md:size-11"
+                aria-label={`More actions for ${item.key}`}
+              >
                 <MoreHorizontalIcon strokeWidth={1.5} aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {desktop ? null : <DropdownMenuItem onSelect={() => void copy()}>Copy value</DropdownMenuItem>}
               <DropdownMenuItem disabled={blocked} onSelect={() => onEdit(item.key)}>
                 Edit value
               </DropdownMenuItem>

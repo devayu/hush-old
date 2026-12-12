@@ -18,7 +18,7 @@ function TableBody({ className, ...props }: React.ComponentProps<"tbody">) {
 }
 
 function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
-  return <tr className={cn("h-10 border-b border-line hover:bg-hover max-sm:h-14", className)} {...props} />;
+  return <tr className={cn("h-12 border-b border-line hover:bg-hover max-sm:h-14", className)} {...props} />;
 }
 
 function TableHead({ className, ...props }: React.ComponentProps<"th">) {

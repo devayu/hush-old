@@ -1,26 +1,27 @@
 import { cva, type VariantProps } from "class-variance-authority";
 import { Slot } from "radix-ui";
 import type * as React from "react";
+import { PixelField } from "@/components/q/pixel-field";
 import { cn } from "@/lib/utils";
 
 /**
- * Square, 1px-framed buttons. Press feedback is an instant fill swap plus a 1px
- * drop (no scale, no transition; the drop is off under reduced motion).
- * Disabled = 40% opacity, not-allowed, no hover. Primary is the inverted foreground.
+ * Sharp 0px architectural buttons. Primary, secondary, and destructive buttons wear
+ * protruding 1px drafting hairlines (.draft-btn) that extend past all four corners;
+ * ghost and inline icon actions stay clean so dense rows remain uncluttered.
  */
 const buttonVariants = cva(
-  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap border type-body-strong motion-safe:active:not-disabled:not-aria-disabled:translate-y-px disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-none type-body-strong transition-[background-color,border-color,color,transform] duration-150 motion-safe:active:not-disabled:not-aria-disabled:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        primary:
-          "border-primary bg-primary text-primary-foreground enabled:hover:border-primary-hover enabled:hover:bg-primary-hover enabled:active:bg-primary-hover",
-        secondary: "border-frame bg-surface text-foreground enabled:hover:bg-hover enabled:active:bg-hover",
-        ghost: "border-transparent bg-transparent text-foreground enabled:hover:bg-hover enabled:active:bg-hover",
+        primary: "draft-btn draft-btn-primary bg-primary text-primary-foreground",
+        secondary: "draft-btn bg-plate text-foreground",
+        ghost:
+          "border border-transparent bg-transparent text-foreground enabled:hover:bg-hover enabled:active:bg-hover",
         destructive:
-          "border-destructive bg-destructive text-white enabled:hover:border-destructive-hover enabled:hover:bg-destructive-hover",
+          "draft-btn draft-btn-destructive bg-destructive text-white enabled:hover:bg-destructive-hover enabled:active:bg-destructive-hover",
         "destructive-ghost":
-          "border-transparent bg-transparent text-destructive-text enabled:hover:bg-destructive-subtle enabled:active:bg-destructive-subtle",
+          "border border-transparent bg-transparent text-destructive-text enabled:hover:bg-destructive-subtle enabled:active:bg-destructive-subtle",
       },
       size: {
         default: "h-8 px-3 max-sm:h-11",
@@ -37,7 +38,7 @@ export type ButtonProps = React.ComponentProps<"button"> &
     asChild?: boolean;
   };
 
-function Button({ className, variant, size, asChild = false, type, ...props }: ButtonProps) {
+function Button({ className, variant, size, asChild = false, type, children, ...props }: ButtonProps) {
   const Comp = asChild ? Slot.Root : "button";
   return (
     <Comp
@@ -45,7 +46,10 @@ function Button({ className, variant, size, asChild = false, type, ...props }: B
       type={asChild ? undefined : (type ?? "button")}
       className={cn(buttonVariants({ variant, size }), className)}
       {...props}
-    />
+    >
+      {(!variant || variant === "primary" || variant === "secondary") && <PixelField compact />}
+      {asChild ? <Slot.Slottable>{children}</Slot.Slottable> : children}
+    </Comp>
   );
 }
 

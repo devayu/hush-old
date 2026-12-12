@@ -12,6 +12,7 @@ import { PageHeader } from "@/components/q/page-header";
 import { PendingLabel } from "@/components/q/pending-label";
 import { RelativeTime } from "@/components/q/relative-time";
 import { TruncatedText } from "@/components/q/truncated-text";
+import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
 import { GuardedButton, useActionFailure, useWritesBlocked } from "@/components/q/write-guard";
 import {
   AlertDialog,
@@ -71,7 +72,7 @@ function StatusCell({ token }: { token: TokenMeta }) {
 
 function TokenRow({ token, onRevoke }: { token: TokenMeta; onRevoke: (t: TokenMeta) => void }) {
   return (
-    <TableRow>
+    <TableRow className="draft-row">
       <TableCell>
         <TruncatedText
           id={nameId(token.id)}
@@ -130,41 +131,43 @@ function RevokedSection({ tokens }: { tokens: TokenMeta[] }) {
         Revoked <span className="tabular-nums">({tokens.length})</span>
       </Button>
       {open ? (
-        <div id={id} className="border border-line bg-surface text-foreground-3">
-          <Table>
-            <TableCaption>Revoked API tokens</TableCaption>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent max-sm:h-10">
-                <TableHead scope="col">Name</TableHead>
-                <TableHead scope="col" className="max-md:hidden">
-                  Token
-                </TableHead>
-                <TableHead scope="col">Access</TableHead>
-                <TableHead scope="col">Limited to</TableHead>
-                <TableHead scope="col">Revoked</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {tokens.map((t) => (
-                <TableRow key={t.id}>
-                  <TableCell>
-                    <TruncatedText text={t.name} className="max-w-56 type-body-strong" />
-                  </TableCell>
-                  <TableCell className="type-mono-sm whitespace-nowrap max-md:hidden">{tokenPrefix(t)}</TableCell>
-                  <TableCell className="whitespace-nowrap">{ACCESS[t.scope]}</TableCell>
-                  <TableCell className="max-w-48 truncate type-mono-sm">{tokenLimit(t)}</TableCell>
-                  <TableCell className="whitespace-nowrap tabular-nums">
-                    {t.revokedAt ? (
-                      <time dateTime={t.revokedAt} suppressHydrationWarning>
-                        Revoked {formatDate(t.revokedAt)}
-                      </time>
-                    ) : null}
-                  </TableCell>
+        <ViewfinderFrame id={id} className="q-panel-in">
+          <div className="reading-plate overflow-x-auto text-foreground-3">
+            <Table>
+              <TableCaption>Revoked API tokens</TableCaption>
+              <TableHeader>
+                <TableRow className="bg-chrome hover:bg-chrome max-sm:h-10">
+                  <TableHead scope="col">Name</TableHead>
+                  <TableHead scope="col" className="max-md:hidden">
+                    Token
+                  </TableHead>
+                  <TableHead scope="col">Access</TableHead>
+                  <TableHead scope="col">Limited to</TableHead>
+                  <TableHead scope="col">Revoked</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+              </TableHeader>
+              <TableBody>
+                {tokens.map((t) => (
+                  <TableRow key={t.id}>
+                    <TableCell>
+                      <TruncatedText text={t.name} className="max-w-56 type-body-strong" />
+                    </TableCell>
+                    <TableCell className="type-mono-sm whitespace-nowrap max-md:hidden">{tokenPrefix(t)}</TableCell>
+                    <TableCell className="whitespace-nowrap">{ACCESS[t.scope]}</TableCell>
+                    <TableCell className="max-w-48 truncate type-mono-sm">{tokenLimit(t)}</TableCell>
+                    <TableCell className="whitespace-nowrap tabular-nums">
+                      {t.revokedAt ? (
+                        <time dateTime={t.revokedAt} suppressHydrationWarning>
+                          Revoked {formatDate(t.revokedAt)}
+                        </time>
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </ViewfinderFrame>
       ) : null}
     </section>
   );
@@ -207,8 +210,10 @@ export function TokensView({
 
   function closeCreate() {
     setCreating(false);
-    const el = openerRef.current?.isConnected ? openerRef.current : createButtonRef.current;
-    requestAnimationFrame(() => el?.focus());
+    requestAnimationFrame(() => {
+      const el = openerRef.current?.isConnected ? openerRef.current : createButtonRef.current;
+      el?.focus();
+    });
   }
 
   function onCreated(res: TokenCreateResponse) {
@@ -267,20 +272,22 @@ export function TokensView({
   ) : null;
 
   return (
-    <div className="q-enter">
+    <div>
       <PageHeader
         title="API tokens"
         actions={
-          <GuardedButton
-            ref={createButtonRef}
-            variant="primary"
-            aria-expanded={creating}
-            disabled={created !== null}
-            onClick={(e) => openCreate(e.currentTarget)}
-          >
-            <PlusIcon strokeWidth={1.5} aria-hidden="true" />
-            Create token
-          </GuardedButton>
+          active.length > 0 ? (
+            <GuardedButton
+              ref={createButtonRef}
+              variant="primary"
+              aria-expanded={creating}
+              disabled={created !== null}
+              onClick={(e) => openCreate(e.currentTarget)}
+            >
+              <PlusIcon strokeWidth={1.5} aria-hidden="true" />
+              Create token
+            </GuardedButton>
+          ) : undefined
         }
       />
 
@@ -288,53 +295,56 @@ export function TokensView({
 
       <div className="flex flex-col gap-8">
         {active.length === 0 ? (
-          <EmptyState
-            title="No API tokens"
-            body="Create one for the CLI or a deploy server."
-            action={
-              creating || created ? null : (
-                <GuardedButton variant="primary" onClick={(e) => openCreate(e.currentTarget)}>
+          panel ? null : (
+            <EmptyState
+              icon="key"
+              title="No API tokens"
+              body="Create a token to give your CLI or deployment access to secrets."
+              action={
+                <GuardedButton ref={createButtonRef} variant="primary" onClick={(e) => openCreate(e.currentTarget)}>
                   Create token
                 </GuardedButton>
-              )
-            }
-          />
+              }
+            />
+          )
         ) : (
-          <section
-            ref={tableRef}
-            tabIndex={-1}
-            aria-label="API tokens"
-            className="prism-panel border border-line outline-offset-2"
-          >
-            <Table>
-              <TableCaption>API tokens in {org.name}</TableCaption>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent max-sm:h-10">
-                  <TableHead scope="col">Name</TableHead>
-                  <TableHead scope="col" className="max-md:hidden">
-                    Token
-                  </TableHead>
-                  <TableHead scope="col">Access</TableHead>
-                  <TableHead scope="col">Limited to</TableHead>
-                  <TableHead scope="col" className="max-md:hidden">
-                    Last used
-                  </TableHead>
-                  <TableHead scope="col" className="max-md:hidden">
-                    Created
-                  </TableHead>
-                  <TableHead scope="col">Status</TableHead>
-                  <TableHead scope="col" className="w-24 px-2">
-                    <span className="sr-only">Actions</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {active.map((t) => (
-                  <TokenRow key={t.id} token={t} onRevoke={setTarget} />
-                ))}
-              </TableBody>
-            </Table>
-          </section>
+          <ViewfinderFrame>
+            <section
+              ref={tableRef}
+              tabIndex={-1}
+              aria-label="API tokens"
+              className="reading-plate overflow-x-auto outline-offset-2"
+            >
+              <Table>
+                <TableCaption>API tokens in {org.name}</TableCaption>
+                <TableHeader>
+                  <TableRow className="bg-chrome hover:bg-chrome max-sm:h-10">
+                    <TableHead scope="col">Name</TableHead>
+                    <TableHead scope="col" className="max-md:hidden">
+                      Token
+                    </TableHead>
+                    <TableHead scope="col">Access</TableHead>
+                    <TableHead scope="col">Limited to</TableHead>
+                    <TableHead scope="col" className="max-md:hidden">
+                      Last used
+                    </TableHead>
+                    <TableHead scope="col" className="max-md:hidden">
+                      Created
+                    </TableHead>
+                    <TableHead scope="col">Status</TableHead>
+                    <TableHead scope="col" className="w-24 px-2">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {active.map((t) => (
+                    <TokenRow key={t.id} token={t} onRevoke={setTarget} />
+                  ))}
+                </TableBody>
+              </Table>
+            </section>
+          </ViewfinderFrame>
         )}
 
         <RevokedSection tokens={revoked} />

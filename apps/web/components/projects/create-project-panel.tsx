@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { createProjectAction } from "@/app/(app)/[org]/actions";
 import { FieldError } from "@/components/q/field-error";
 import { PendingLabel } from "@/components/q/pending-label";
+import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
 import { GuardedButton, useActionFailure } from "@/components/q/write-guard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -83,7 +84,16 @@ export function CreateProjectPanel({ org, onClose }: { org: string; onClose: () 
   }
 
   return (
-    <section aria-label="New project" className="mb-4 border border-line bg-surface p-4">
+    <ViewfinderFrame as="section" aria-label="New project" className="q-panel-in mb-6 p-5 max-sm:p-4">
+      <div className="mb-4 flex items-center justify-between gap-2 border-b border-line pb-3">
+        <span className="type-pixel-11 text-foreground-3">New project</span>
+        <span
+          aria-hidden="true"
+          className="border border-line bg-plate px-1.5 py-0.5 type-pixel-11 text-foreground-3 max-sm:hidden"
+        >
+          Esc
+        </span>
+      </div>
       <form
         onSubmit={onSubmit}
         noValidate
@@ -140,7 +150,7 @@ export function CreateProjectPanel({ org, onClose }: { org: string; onClose: () 
             />
             <FieldError id={`${ids}-slug-error`}>{errors.slug}</FieldError>
           </div>
-          <div className="flex gap-2 pt-7 max-sm:pt-1">
+          <div className="flex gap-3 pt-7 max-sm:pt-1">
             <GuardedButton type="submit" variant="primary" size="form" aria-busy={pending} disabled={pending}>
               <PendingLabel pending={pending} idle="Create project" busy="Creating…" />
             </GuardedButton>
@@ -155,6 +165,6 @@ export function CreateProjectPanel({ org, onClose }: { org: string; onClose: () 
           </p>
         ) : null}
       </form>
-    </section>
+    </ViewfinderFrame>
   );
 }

@@ -2,8 +2,8 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { DegradedBanner } from "@/components/q/degraded-banner";
 import { HealthProvider } from "@/components/q/health-provider";
-import { PrismaticBackdrop } from "@/components/q/prismatic-backdrop";
-import { AppSidebar } from "@/components/shell/app-sidebar";
+import { PixelField } from "@/components/q/pixel-field";
+import { AppHeader } from "@/components/shell/app-header";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { getMe } from "@/lib/session";
 
@@ -20,18 +20,24 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   return (
     <HealthProvider initialStatus={initialStatus}>
       <TooltipProvider>
-        <PrismaticBackdrop variant="ambient" />
         <a
           href="#content"
-          className="sr-only z-50 bg-elevated px-3 py-2 type-body-strong text-foreground shadow-hard focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
+          className="optical-float sr-only z-50 px-3 py-2 type-body-strong text-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
         >
           Skip to content
         </a>
-        <div className="relative z-10 flex min-h-dvh max-md:flex-col">
-          <AppSidebar me={me} />
-          <main id="content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col bg-transparent outline-none">
+        <div className="min-h-dvh bg-background">
+          <div className="masthead relative isolate">
+            <PixelField />
+            <AppHeader me={me} />
+          </div>
+          <main
+            id="content"
+            tabIndex={-1}
+            className="mx-auto w-full max-w-[1392px] px-4 py-7 outline-none sm:px-8 sm:py-10 lg:px-12"
+          >
             <DegradedBanner />
-            <div className="w-full max-w-[calc(1152px+64px)] p-8 max-lg:p-6 max-md:p-4">{children}</div>
+            <div className="workspace w-full">{children}</div>
           </main>
         </div>
       </TooltipProvider>

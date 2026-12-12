@@ -1,0 +1,63 @@
+"use client";
+
+import type { MeResponse } from "@hush/shared";
+import Link from "next/link";
+import { useParams, usePathname } from "next/navigation";
+import { useRef } from "react";
+import { StatusLight } from "@/components/q/status-light";
+import { ThemeTogglePill } from "@/components/q/theme-toggle-pill";
+import { useSlidingIndicator } from "@/components/q/use-sliding-indicator";
+import { Wordmark } from "@/components/q/wordmark";
+import { UserMenu } from "./user-menu";
+
+export function AppHeader({ me }: { me: MeResponse | null }) {
+  const params = useParams<{ org?: string }>();
+  const org = me?.orgs.find((o) => o.slug === params.org) ?? me?.orgs[0];
+  const base = org ? `/${org.slug}` : "/";
+  const pathname = usePathname();
+  const nav = [
+    { label: "Projects", href: base },
+    { label: "Tokens", href: `${base}/tokens` },
+    { label: "Audit log", href: `${base}/audit` },
+  ] as const;
+  const active = nav.find((n) => pathname === n.href)?.href ?? base;
+  const navRef = useRef<HTMLElement>(null);
+  useSlidingIndicator("main-nav", navRef, '[aria-current="page"]', active);
+  return (
+    <header className="relative mx-auto flex max-w-[1392px] flex-wrap items-center justify-between gap-y-2 px-4 pt-3 sm:px-8 md:flex-nowrap md:gap-6 lg:gap-10 md:pt-0 lg:px-12">
+      <div className="flex min-w-0 items-center gap-4">
+        <Link href={base} aria-label="hush projects" className="leading-none">
+          <Wordmark />
+        </Link>
+        <span className="hidden truncate border-l border-white/35 pl-4 type-body text-white/90 lg:block">
+          {org?.name ?? "Unavailable"}
+        </span>
+      </div>
+      <nav
+        ref={navRef}
+        aria-label="Main"
+        className="relative order-last flex w-full gap-1 md:order-none md:mr-auto md:w-auto"
+      >
+        <span aria-hidden="true" className="q-glide-indicator" />
+        {nav.map(
+          ({ href, label }) =>
+            (org || href === base) && (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active === href ? "page" : undefined}
+                className="q-tab relative flex h-11 flex-1 items-center justify-center px-2 type-body-strong whitespace-nowrap md:h-[68px] md:flex-none md:px-5"
+              >
+                {label}
+              </Link>
+            ),
+        )}
+      </nav>
+      <div className="flex items-center justify-self-end gap-2">
+        <StatusLight className="mr-3 max-lg:hidden" />
+        <ThemeTogglePill compact />
+        <UserMenu user={me?.user ?? null} />
+      </div>
+    </header>
+  );
+}

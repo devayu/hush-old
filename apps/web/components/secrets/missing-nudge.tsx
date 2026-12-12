@@ -1,13 +1,13 @@
 "use client";
 
+import { ChevronDownIcon } from "lucide-react";
 import * as React from "react";
-import { Mark } from "@/components/q/mark";
 import { GuardedButton } from "@/components/q/write-guard";
 import { Button } from "@/components/ui/button";
-import { missingSentence, plural } from "@/lib/secrets";
+import { plural } from "@/lib/secrets";
 
-/** Warning plate (no border) with a hollow mark: what this env lacks that other envs have, and a way to fill it (never by copying values). */
-export function MissingNudge({
+/** Missing keys are flagged with the same dither as the project coverage bars. */
+function MissingRow({
   env,
   keys,
   onFill,
@@ -22,58 +22,94 @@ export function MissingNudge({
   return (
     <section
       aria-label={`${env} is missing keys`}
-      className="flex items-center gap-4 bg-warning-subtle px-4 py-3 max-sm:flex-col max-sm:items-stretch"
+      className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 max-sm:justify-end"
     >
-      <p className="flex min-w-0 flex-1 items-baseline gap-3 type-body text-foreground text-pretty [overflow-wrap:anywhere]">
-        <Mark kind="hollow-warning" className="self-center" />
-        <span className="min-w-0">{missingSentence(env, keys)}</span>
-      </p>
-      <div className="flex shrink-0 gap-2 max-sm:flex-col">
-        <GuardedButton variant="secondary" onClick={onFill}>
-          Fill missing
-        </GuardedButton>
-        {onCopyFrom ? (
-          <GuardedButton variant="ghost" onClick={onCopyFrom}>
-            Copy from another environment
-          </GuardedButton>
-        ) : null}
+      <div className="flex min-w-0 flex-1 items-center gap-2.5 max-sm:basis-full">
+        <span aria-hidden="true" className="dither-50 dither-ink-muted size-3 shrink-0" />
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+            <span className="truncate type-body-strong">{env}</span>
+            <span className="type-label text-foreground-2">{plural(keys.length, "key", "keys")} missing</span>
+          </span>
+          <span className="hidden truncate type-mono-sm text-foreground-3 md:block">
+            {keys.slice(0, 3).join(", ")}
+            {keys.length > 3 && ` +${keys.length - 3} more`}
+          </span>
+        </div>
       </div>
+      {onCopyFrom && (
+        <GuardedButton
+          variant="ghost"
+          className="px-0 type-label text-foreground-2 underline decoration-frame underline-offset-4"
+          onClick={onCopyFrom}
+          aria-label={`Copy from another environment into ${env}`}
+        >
+          Copy from another env
+        </GuardedButton>
+      )}
+      <GuardedButton variant="secondary" onClick={onFill} aria-label={`Fill missing keys in ${env}`}>
+        Fill missing
+      </GuardedButton>
     </section>
   );
 }
 
-const NUDGE_LIMIT = 3;
+export function MissingNudge(props: React.ComponentProps<typeof MissingRow>) {
+  return (
+    <div className="optical-pane">
+      <MissingRow {...props} />
+    </div>
+  );
+}
 
-/** At most three nudges, then "Show 2 more environments". */
+/** Keep the grid visible until the user asks for bulk actions. */
 export function MissingNudges({
   items,
   onFill,
   onCopyFrom,
+  totalKeys,
 }: {
   items: { env: string; keys: string[]; empty: boolean }[];
   onFill: (env: string) => void;
   onCopyFrom: (env: string) => void;
+  totalKeys: number;
 }) {
-  const [all, setAll] = React.useState(false);
-  if (items.length === 0) return null;
-  const shown = all ? items : items.slice(0, NUDGE_LIMIT);
-  const hidden = items.length - shown.length;
+  const [open, setOpen] = React.useState(false);
+  const id = React.useId();
+  const total = items.reduce((count, item) => count + item.keys.length, 0);
+  if (!total) return <span className="type-label text-foreground-2">{plural(totalKeys, "key", "keys")}</span>;
   return (
-    <div className="flex flex-col gap-2">
-      {shown.map((it) => (
-        <MissingNudge
-          key={it.env}
-          env={it.env}
-          keys={it.keys}
-          onFill={() => onFill(it.env)}
-          onCopyFrom={it.empty ? () => onCopyFrom(it.env) : undefined}
+    <>
+      <Button
+        variant="ghost"
+        className="-ml-2 px-2 type-label max-sm:h-11"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+      >
+        <span aria-hidden="true" className="dither-50 size-3" />
+        {total} missing
+        <ChevronDownIcon
+          aria-hidden="true"
+          className="motion-safe:transition-transform"
+          style={{ transform: open ? "rotate(180deg)" : undefined }}
         />
-      ))}
-      {hidden > 0 ? (
-        <Button variant="ghost" className="w-fit" onClick={() => setAll(true)}>
-          Show {plural(hidden, "more environment", "more environments")}
-        </Button>
-      ) : null}
-    </div>
+      </Button>
+      <div id={id} hidden={!open} className="order-last basis-full bg-surface">
+        {open && (
+          <div className="q-panel-in divide-y divide-line">
+            {items.map((item) => (
+              <MissingRow
+                key={item.env}
+                env={item.env}
+                keys={item.keys}
+                onFill={() => onFill(item.env)}
+                onCopyFrom={item.empty ? () => onCopyFrom(item.env) : undefined}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+    </>
   );
 }

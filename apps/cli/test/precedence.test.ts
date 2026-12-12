@@ -260,3 +260,14 @@ describe("D2 resolution precedence", () => {
     expect(exitCode).toBe(EXIT.usage);
   });
 });
+
+test("refuse remote HTTP even for a saved host", () => {
+  expect(() => resolveApiUrl("http://example.com", undefined, {})).toThrow("HTTPS");
+  expect(resolveApiUrl("http://localhost:8787", undefined, {})).toBe("http://localhost:8787");
+  const env = { HUSH_CONFIG_DIR: makeTemp() };
+  writeCredentials(
+    { version: 1, hosts: { "http://example.com": { token: "unused", tokenId: "test", orgSlug: "test" } } },
+    env,
+  );
+  expect(() => resolveApiUrl(undefined, undefined, env)).toThrow("HTTPS");
+});

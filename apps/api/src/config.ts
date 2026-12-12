@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import pkg from "../package.json" with { type: "json" };
 import { type Keyring, parseKeyring } from "./crypto/keyring";
 
@@ -9,7 +9,7 @@ export type Config = {
   port: number;
   dbPath: string;
   uiOrigin: string;
-  signupMode: "first-user" | "open";
+  signupMode: "first-user" | "open" | "closed";
   masterKeys: Keyring;
   proxySecret: string;
   betterAuthSecret: string;
@@ -38,9 +38,18 @@ export function readSecret(env: Env, envName: string, credName: string): string 
 }
 
 export function loadConfig(env: Env = process.env): Config {
-  const signup = env.HUSH_SIGNUP ?? "first-user";
-  if (signup !== "first-user" && signup !== "open") {
-    throw new ConfigError("HUSH_SIGNUP must be first-user or open");
+  const production = env.NODE_ENV === "production";
+  const signup = env.HUSH_SIGNUP ?? (production ? "closed" : "first-user");
+  if (production) {
+    if (!env.HUSH_DB_PATH || !isAbsolute(env.HUSH_DB_PATH))
+      throw new ConfigError("production requires an absolute HUSH_DB_PATH");
+    if (!env.HUSH_UI_ORIGIN?.startsWith("https://") || new URL(env.HUSH_UI_ORIGIN).origin !== env.HUSH_UI_ORIGIN)
+      throw new ConfigError("production requires an HTTPS HUSH_UI_ORIGIN");
+    if (env.HUSH_MASTER_KEYS) throw new ConfigError("production requires a master key file");
+    if (signup !== "closed") throw new ConfigError("production requires closed signup");
+  }
+  if (signup !== "first-user" && signup !== "open" && signup !== "closed") {
+    throw new ConfigError("HUSH_SIGNUP must be first-user, closed or open");
   }
   const level = env.HUSH_LOG_LEVEL ?? "info";
   if (!["debug", "info", "warn", "error"].includes(level)) {

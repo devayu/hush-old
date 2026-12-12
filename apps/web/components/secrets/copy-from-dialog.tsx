@@ -205,7 +205,10 @@ export function CopyFromDialog({
             </Label>
           </div>
 
-          <div className="flex flex-col gap-1 border border-line bg-surface px-3 py-2" aria-live="polite">
+          <div
+            className="flex flex-col gap-1.5 border-l-2 border-l-warning bg-surface px-3.5 py-2.5"
+            aria-live="polite"
+          >
             {source.status === "loading" ? (
               <p className="type-caption text-foreground-3">Reading keys in {fromEnvLabel}…</p>
             ) : source.status === "error" ? (
