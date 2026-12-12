@@ -25,8 +25,8 @@ export async function apiFetch<T>(
   path: string,
   init: Omit<ApiFetchInit, "headers"> & { ifMatch?: string } = {},
 ): Promise<T> {
-  const { apiUrl, proxySecret } = serverEnv();
   const [jar, h] = await Promise.all([cookies(), headers()]);
+  const { apiUrl, proxySecret } = serverEnv();
   const forward: Record<string, string> = { "x-request-id": crypto.randomUUID() };
   const cookie = filterHushCookies(jar.getAll());
   if (cookie) forward.cookie = cookie;
