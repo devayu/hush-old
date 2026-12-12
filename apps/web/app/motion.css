@@ -3,7 +3,7 @@
  * 1. Fluid precision physics (--ease-optical / --ease-spring, 160-280ms, transform/opacity/clip-path)
  *    for route transitions, gliding tab/nav indicators, drafting line extensions, panels, dialogs, and sheets.
  * 2. Stepped 1-bit pixel motion (--ease-pixel: steps(6, end), 180ms) exclusively on cryptographic moments
- *    (secret veil dissolve, token ceremony, active block loader).
+ *    (secret veil dissolve, active block loader).
  * High-frequency navigation (j/k, matrix arrows, typing, 1-9, Esc) stays instant.
  *
  * In-flow enters use fill-mode `backwards` so finished animations hold no transform containing block.
@@ -91,15 +91,22 @@
     transform: scale(0.72);
   }
 }
-@keyframes q-materialise {
-  0% {
-    opacity: 0.25;
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes cli-step {
+    from {
+      height: 0;
+      opacity: 0;
+    }
+    to {
+      height: var(--radix-accordion-content-height);
+      opacity: 1;
+    }
   }
-  50% {
-    opacity: 0.65;
+  .cli-step[data-state="open"] {
+    animation: cli-step 210ms var(--ease-optical);
   }
-  100% {
-    opacity: 1;
+  .cli-step[data-state="closed"] {
+    animation: cli-step 160ms var(--ease-optical) reverse;
   }
 }
 @keyframes q-timer-drain {
@@ -125,9 +132,6 @@
 }
 .q-check {
   animation: q-check 180ms var(--ease-optical) backwards;
-}
-.dither-frame::before {
-  animation: q-materialise var(--dur-mid) var(--ease-pixel) backwards;
 }
 .q-reveal-timer {
   transform-origin: left center;
@@ -321,9 +325,6 @@ tr.draft-row[data-active="true"] > :first-child::before {
   .q-check {
     animation-name: q-fade-in;
     animation-timing-function: ease-out;
-  }
-  .dither-frame::before {
-    animation: none;
   }
   :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"])[data-state="open"],
   :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"])[data-state="open"],

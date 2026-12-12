@@ -56,31 +56,9 @@
   background-color: var(--foreground-3);
 }
 
-/* TokenRevealOnce ceremony rim: 3px accent Bayer dither around a grounded solid plate. */
-.dither-frame {
-  position: relative;
-  padding: 3px;
-  border-radius: 0px;
-  overflow: hidden;
-  isolation: isolate;
-}
-.dither-frame::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background-color: var(--accent);
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3C/svg%3E");
-  -webkit-mask-size: 2px 2px;
-  mask-size: 2px 2px;
-}
-
 @media (min-resolution: 1.1dppx) and (max-resolution: 1.9dppx) {
   .dither-50,
-  .dither-25,
-  .dither-frame::before {
+  .dither-25 {
     -webkit-mask-size: 4px 4px;
     mask-size: 4px 4px;
   }

@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/q/empty-state";
 import { PageHeader } from "@/components/q/page-header";
 import { TokensView } from "@/components/tokens/tokens-view";
 import { ApiError, apiFetch } from "@/lib/api";
+import { serverEnv } from "@/lib/env";
 import { requireOrg } from "@/lib/session";
 
 export const metadata: Metadata = { title: "API tokens · hush" };
@@ -45,5 +46,12 @@ export default async function TokensPage({ params }: { params: Promise<{ org: st
     envs: [...p.envs].sort((a, b) => a.position - b.position).map((e) => ({ slug: e.slug, name: e.name })),
   }));
 
-  return <TokensView org={{ slug: org.slug, name: org.name }} tokens={tokens.value.tokens} projects={projectOptions} />;
+  return (
+    <TokensView
+      apiUrl={new URL(serverEnv().apiUrl).origin}
+      org={{ slug: org.slug, name: org.name }}
+      tokens={tokens.value.tokens}
+      projects={projectOptions}
+    />
+  );
 }

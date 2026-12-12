@@ -53,7 +53,7 @@ The root palette in `apps/web/app/globals.css` also styles portal content. The m
 - `/[org]` shows a project grid with key counts and clickable environment coverage bars. With multiple projects, show search and a missing-values filter. Keep a searchable project directory beside the comparison and secrets views on desktop and behind Switch project on small screens. Each environment shows the number of keys set over the number of distinct project keys. Solid ink marks present keys, muted dither marks missing keys and a blank bar indicates an empty project.
 - `/[org]/[project]` places a single expandable missing-value count and sort control above the comparison grid. Expand the count for per-environment fill and copy actions. On phones, keep three environment columns visible by hiding the age and stacking column labels above counts. Keep arrow-key navigation and sticky columns.
 - `/[org]/[project]/[env]` keeps import and add actions in the same order as Overview. Place the key filter beside the tabs when space allows.
-- `/[org]/tokens` keeps creation inline. A newly issued token appears once on an opaque plate.
+- `/[org]/tokens` keeps creation inline. New tokens start masked in a one-time copy panel. The CLI guide opens to sign-in after creation and never puts a credential in a command.
 - `/[org]/audit` groups events by day. Keep category, project and text filters above the log, with local or UTC timestamps and NDJSON export.
 
 ## Secret safety and accessibility
