@@ -19,6 +19,21 @@
   --dur-exit: 160ms;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  [data-nav-pending] {
+    transform-origin: left;
+    animation: q-navigate 900ms var(--ease-glide) forwards;
+  }
+  @keyframes q-navigate {
+    from {
+      transform: scaleX(0.12);
+    }
+    to {
+      transform: scaleX(0.92);
+    }
+  }
+}
+
 @keyframes q-fade-in {
   from {
     opacity: 0;

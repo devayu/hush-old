@@ -165,6 +165,7 @@ export const SecretRow = React.memo(function SecretRow({
   const blocked = useWritesBlocked();
   const reveal = useReveal(item.key);
   const [copied, setCopied] = React.useState(false);
+  const [copying, setCopying] = React.useState(false);
   const loading = reveal.state.s === "loading";
   const showLoader = useDelayedFlag(loading);
   const pressed = reveal.state.s === "revealed" || reveal.state.s === "dissolving";
@@ -176,14 +177,19 @@ export const SecretRow = React.memo(function SecretRow({
   }, [copied]);
 
   const copy = React.useCallback(async () => {
+    if (copying) return;
+    setCopying(true);
+    setCopied(false);
     try {
       await copyToClipboard(reveal.getValue);
       setCopied(true);
       announce(`Copied ${item.key}`);
     } catch {
       toast(`Couldn't copy ${item.key}. Show the value and copy it by hand.`);
+    } finally {
+      setCopying(false);
     }
-  }, [reveal.getValue, announce, item.key]);
+  }, [reveal.getValue, announce, item.key, copying]);
 
   const { toggle } = reveal;
   React.useEffect(() => {
@@ -265,9 +271,13 @@ export const SecretRow = React.memo(function SecretRow({
             className="max-md:size-11"
             aria-label={copied ? `Copied ${item.key}` : `Copy value of ${item.key}`}
             aria-keyshortcuts="c"
+            aria-busy={copying || undefined}
+            disabled={copying}
             onClick={() => void copy()}
           >
-            {copied ? (
+            {copying ? (
+              <BlockLoader />
+            ) : copied ? (
               <CheckIcon strokeWidth={1.5} aria-hidden="true" className="q-check text-accent-text" />
             ) : (
               <CopyIcon strokeWidth={1.5} aria-hidden="true" />

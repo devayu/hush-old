@@ -15,25 +15,26 @@ import { ValueField } from "./value-field";
 
 type Errors = { key?: React.ReactNode; value?: string; form?: string };
 
-/**
- * Inline add row at the top of the secrets table. KEY uppercases as you type and is
- * checked like the API (pattern, HUSH_ prefix, 256 chars); the value is capped at 64 KB.
- */
-export function AddSecretRow({
-  target,
-  existing,
-  colSpan,
-  onClose,
-  onAdded,
-  onEditExisting,
-}: {
+type AddSecretProps = {
   target: EnvTarget;
   existing: ReadonlySet<string>;
-  colSpan: number;
   onClose: () => void;
   onAdded: (key: string) => void;
   onEditExisting: (key: string) => void;
-}) {
+};
+
+export function AddSecretRow({ colSpan, ...props }: AddSecretProps & { colSpan: number }) {
+  return (
+    <tr className="bg-surface">
+      <td colSpan={colSpan} className="border-line border-b p-3 sm:p-4">
+        <AddSecretForm {...props} />
+      </td>
+    </tr>
+  );
+}
+
+/** Shared by the environment table and the project overview. */
+export function AddSecretForm({ target, existing, onClose, onAdded, onEditExisting }: AddSecretProps) {
   const fail = useActionFailure();
   const ids = React.useId();
   const keyRef = React.useRef<HTMLInputElement>(null);
@@ -106,95 +107,91 @@ export function AddSecretRow({
   }
 
   return (
-    <tr className="bg-surface">
-      <td colSpan={colSpan} className="border-line border-b p-3 sm:p-4">
-        <form
-          aria-label={`Add a secret to ${env}`}
-          onSubmit={onSubmit}
-          noValidate
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && !pending) {
-              e.preventDefault();
-              onClose();
-            }
-          }}
-          className="q-panel-in flex flex-col gap-2"
-        >
-          <div className="flex items-start gap-3 max-md:flex-col max-md:items-stretch">
-            <div className="flex w-[36%] min-w-0 flex-col gap-2 max-md:w-full">
-              <Label htmlFor={`${ids}-key`}>Key</Label>
-              <Input
-                ref={keyRef}
-                id={`${ids}-key`}
-                placeholder="STRIPE_KEY"
-                autoComplete="off"
-                autoCapitalize="characters"
-                autoCorrect="off"
-                spellCheck={false}
-                className="font-mono sm:text-[13px]"
-                value={key}
-                readOnly={pending}
-                aria-invalid={errors.key ? true : undefined}
-                aria-describedby={errors.key ? `${ids}-key-error` : undefined}
-                onChange={(e) => {
-                  const el = e.target;
-                  const pos = el.selectionStart;
-                  setKey(upperKey(el.value));
-                  setErrors((x) => ({ ...x, key: undefined, form: undefined }));
-                  // Keep the caret where it was after uppercasing.
-                  requestAnimationFrame(() => {
-                    if (pos !== null && document.activeElement === el) el.setSelectionRange(pos, pos);
-                  });
-                }}
-              />
-              <FieldError id={`${ids}-key-error`}>{errors.key}</FieldError>
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-2">
-              <Label htmlFor={`${ids}-value`}>Value</Label>
-              <ValueField
-                ref={valueRef}
-                id={`${ids}-value`}
-                grow
-                rows={1}
-                value={value}
-                readOnly={pending}
-                aria-invalid={errors.value ? true : undefined}
-                aria-describedby={errors.value ? `${ids}-value-error` : undefined}
-                onChange={(e) => {
-                  setValue(e.target.value);
-                  setErrors((x) => ({ ...x, value: undefined, form: undefined }));
-                }}
-              />
-              <FieldError id={`${ids}-value-error`}>{errors.value}</FieldError>
-            </div>
-            <div className="flex gap-3 pt-7 max-md:pt-1">
-              <GuardedButton
-                type="submit"
-                variant="primary"
-                size="form"
-                aria-busy={pending}
-                disabled={pending || full}
-                aria-describedby={full ? `${ids}-full` : undefined}
-              >
-                <PendingLabel pending={pending} idle={`Add to ${env}`} busy="Adding…" />
-              </GuardedButton>
-              <Button variant="ghost" size="form" onClick={onClose} disabled={pending}>
-                Cancel
-              </Button>
-            </div>
-          </div>
-          {full ? (
-            <p id={`${ids}-full`} className="type-caption text-foreground-3">
-              {env} has {LIMITS.secretsPerEnvironment.toLocaleString("en-US")} secrets, the limit.
-            </p>
-          ) : null}
-          {errors.form ? (
-            <p role="alert" className="type-caption text-destructive-text">
-              {errors.form}
-            </p>
-          ) : null}
-        </form>
-      </td>
-    </tr>
+    <form
+      aria-label={`Add a secret to ${env}`}
+      onSubmit={onSubmit}
+      noValidate
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && !pending) {
+          e.preventDefault();
+          onClose();
+        }
+      }}
+      className="q-panel-in flex flex-col gap-2"
+    >
+      <div className="flex items-start gap-3 max-md:flex-col max-md:items-stretch">
+        <div className="flex w-[36%] min-w-0 flex-col gap-2 max-md:w-full">
+          <Label htmlFor={`${ids}-key`}>Key</Label>
+          <Input
+            ref={keyRef}
+            id={`${ids}-key`}
+            placeholder="STRIPE_KEY"
+            autoComplete="off"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            className="font-mono sm:text-[13px]"
+            value={key}
+            readOnly={pending}
+            aria-invalid={errors.key ? true : undefined}
+            aria-describedby={errors.key ? `${ids}-key-error` : undefined}
+            onChange={(e) => {
+              const el = e.target;
+              const pos = el.selectionStart;
+              setKey(upperKey(el.value));
+              setErrors((x) => ({ ...x, key: undefined, form: undefined }));
+              // Keep the caret where it was after uppercasing.
+              requestAnimationFrame(() => {
+                if (pos !== null && document.activeElement === el) el.setSelectionRange(pos, pos);
+              });
+            }}
+          />
+          <FieldError id={`${ids}-key-error`}>{errors.key}</FieldError>
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          <Label htmlFor={`${ids}-value`}>Value</Label>
+          <ValueField
+            ref={valueRef}
+            id={`${ids}-value`}
+            grow
+            rows={1}
+            value={value}
+            readOnly={pending}
+            aria-invalid={errors.value ? true : undefined}
+            aria-describedby={errors.value ? `${ids}-value-error` : undefined}
+            onChange={(e) => {
+              setValue(e.target.value);
+              setErrors((x) => ({ ...x, value: undefined, form: undefined }));
+            }}
+          />
+          <FieldError id={`${ids}-value-error`}>{errors.value}</FieldError>
+        </div>
+        <div className="flex gap-4 pt-7 max-md:pt-1">
+          <GuardedButton
+            type="submit"
+            variant="primary"
+            size="form"
+            aria-busy={pending}
+            disabled={pending || full}
+            aria-describedby={full ? `${ids}-full` : undefined}
+          >
+            <PendingLabel pending={pending} idle={`Add to ${env}`} busy="Adding…" />
+          </GuardedButton>
+          <Button variant="ghost" size="form" onClick={onClose} disabled={pending}>
+            Cancel
+          </Button>
+        </div>
+      </div>
+      {full ? (
+        <p id={`${ids}-full`} className="type-caption text-foreground-3">
+          {env} has {LIMITS.secretsPerEnvironment.toLocaleString("en-US")} secrets, the limit.
+        </p>
+      ) : null}
+      {errors.form ? (
+        <p role="alert" className="type-caption text-destructive-text">
+          {errors.form}
+        </p>
+      ) : null}
+    </form>
   );
 }

@@ -6,19 +6,19 @@ import { PageHeader } from "@/components/q/page-header";
 import { TokensView } from "@/components/tokens/tokens-view";
 import { ApiError, apiFetch } from "@/lib/api";
 import { serverEnv } from "@/lib/env";
-import { requireOrg } from "@/lib/session";
+import { loadOrgPage } from "@/lib/session";
 
 export const metadata: Metadata = { title: "API tokens · hush" };
 
 export default async function TokensPage({ params }: { params: Promise<{ org: string }> }) {
   const { org: slug } = await params;
-  const { org } = await requireOrg(slug);
-  const base = `/v1/orgs/${encodeURIComponent(org.slug)}`;
-
-  const [tokens, projects] = await Promise.allSettled([
-    apiFetch<TokensListResponse>(`${base}/tokens`),
-    apiFetch<ProjectsListResponse>(`${base}/projects`),
-  ]);
+  const [org, [tokens, projects]] = await loadOrgPage(slug, (orgSlug) => {
+    const base = `/v1/orgs/${orgSlug}`;
+    return Promise.allSettled([
+      apiFetch<TokensListResponse>(`${base}/tokens`),
+      apiFetch<ProjectsListResponse>(`${base}/projects`),
+    ]);
+  });
 
   if (tokens.status === "rejected") {
     const e = tokens.reason;

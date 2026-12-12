@@ -2,6 +2,7 @@
 
 import type { AuditGroup, AuditListResponse, ProjectDetailResponse, TokenCreateResponse } from "@hush/shared";
 import { SLUG_RE } from "@hush/shared";
+import { revalidatePath } from "next/cache";
 import { type ActionResult, toActionError } from "@/lib/action-result";
 import { apiFetch } from "@/lib/api";
 
@@ -22,12 +23,15 @@ export async function createProjectAction(
   org: string,
   input: { slug: string; name: string },
 ): Promise<ActionResult<ProjectDetailResponse>> {
-  return run(() =>
+  const result = await run(() =>
     apiFetch<ProjectDetailResponse>(`${orgPath(org)}/projects`, {
       method: "POST",
       body: { slug: input.slug, name: input.name },
     }),
   );
+  // These writes navigate away instead of refreshing. Drop preloaded project and environment lists.
+  if (result.ok) revalidatePath(`/${org}`, "layout");
+  return result;
 }
 
 export type CreateTokenInput = {

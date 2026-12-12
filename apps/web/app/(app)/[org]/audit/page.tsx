@@ -5,19 +5,19 @@ import { AuditView } from "@/components/audit/audit-view";
 import { EmptyState } from "@/components/q/empty-state";
 import { PageHeader } from "@/components/q/page-header";
 import { ApiError, apiFetch } from "@/lib/api";
-import { requireOrg } from "@/lib/session";
+import { loadOrgPage } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Audit log · hush" };
 
 export default async function AuditPage({ params }: { params: Promise<{ org: string }> }) {
   const { org: slug } = await params;
-  const { org } = await requireOrg(slug);
-  const base = `/v1/orgs/${encodeURIComponent(org.slug)}`;
-
-  const [audit, projects] = await Promise.allSettled([
-    apiFetch<AuditListResponse>(`${base}/audit?limit=50`),
-    apiFetch<ProjectsListResponse>(`${base}/projects`),
-  ]);
+  const [org, [audit, projects]] = await loadOrgPage(slug, (orgSlug) => {
+    const base = `/v1/orgs/${orgSlug}`;
+    return Promise.allSettled([
+      apiFetch<AuditListResponse>(`${base}/audit?limit=50`),
+      apiFetch<ProjectsListResponse>(`${base}/projects`),
+    ]);
+  });
 
   if (audit.status === "rejected") {
     const e = audit.reason;

@@ -1,4 +1,4 @@
-import type { SecretsListResponse } from "@hush/shared";
+import { type SecretsListResponse, SLUG_RE } from "@hush/shared";
 import type { Metadata } from "next";
 import { EnvTabs } from "@/components/env/env-tabs";
 import { EnvNotFound, ProjectNotFound } from "@/components/env/not-found-state";
@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/q/page-header";
 import { SecretsWorkspace, type WorkspaceIntent } from "@/components/secrets/secrets-workspace";
 import { apiFetch } from "@/lib/api";
 import { getProject, load, projectApiPath } from "@/lib/project";
-import { requireOrg } from "@/lib/session";
+import { loadOrgPage } from "@/lib/session";
 
 type Params = { org: string; project: string; env: string };
 type Search = { [key: string]: string | string[] | undefined };
@@ -29,9 +29,14 @@ export default async function EnvPage({
   searchParams: Promise<Search>;
 }) {
   const [{ org: orgSlug, project: projectSlug, env: envSlug }, search] = await Promise.all([params, searchParams]);
-  const { org } = await requireOrg(orgSlug);
-
-  const detail = await getProject(org.slug, projectSlug);
+  const [org, [detail, list]] = await loadOrgPage(orgSlug, (slug) =>
+    Promise.all([
+      getProject(slug, projectSlug),
+      SLUG_RE.test(projectSlug) && SLUG_RE.test(envSlug)
+        ? load(() => apiFetch<SecretsListResponse>(`${projectApiPath(slug, projectSlug)}/envs/${envSlug}/secrets`))
+        : null,
+    ]),
+  );
   if (!detail) return <ProjectNotFound org={org.slug} orgName={org.name} project={projectSlug} />;
   const envs = detail.environments.map((e) => ({ slug: e.slug, name: e.name, position: e.position }));
   const env = detail.environments.find((e) => e.slug === envSlug);
@@ -46,11 +51,6 @@ export default async function EnvPage({
     );
   }
 
-  const list = await load(() =>
-    apiFetch<SecretsListResponse>(
-      `${projectApiPath(org.slug, projectSlug)}/envs/${encodeURIComponent(env.slug)}/secrets`,
-    ),
-  );
   if (!list) {
     return (
       <>

@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { EmptyState } from "@/components/q/empty-state";
 import { PageHeader } from "@/components/q/page-header";
+import { WorkspaceLink } from "@/components/q/workspace-link";
 import { Button } from "@/components/ui/button";
 
 /** Unknown project in this org (or one the session can't see; the API answers 404 for both). */
@@ -13,7 +13,7 @@ export function ProjectNotFound({ org, orgName, project }: { org: string; orgNam
         body={`There's no project called ${project} in ${orgName}. It may have been deleted.`}
         action={
           <Button asChild variant="secondary">
-            <Link href={`/${org}`}>Back to projects</Link>
+            <WorkspaceLink href={`/${org}`}>Back to projects</WorkspaceLink>
           </Button>
         }
       />
@@ -28,7 +28,7 @@ export function EnvNotFound({ org, project, env }: { org: string; project: strin
       body={`${project} has no environment called ${env}.`}
       action={
         <Button asChild variant="secondary">
-          <Link href={`/${org}/${project}`}>Back to {project}</Link>
+          <WorkspaceLink href={`/${org}/${project}`}>Back to {project}</WorkspaceLink>
         </Button>
       }
     />

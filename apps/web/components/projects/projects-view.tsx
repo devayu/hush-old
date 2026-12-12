@@ -2,7 +2,6 @@
 
 import type { ProjectListItem } from "@hush/shared";
 import { ArrowUpRightIcon, PlusIcon, SearchIcon } from "lucide-react";
-import Link from "next/link";
 import * as React from "react";
 import { EmptyState } from "@/components/q/empty-state";
 import { EnvStrip } from "@/components/q/env-strip";
@@ -11,6 +10,7 @@ import { RelativeTime } from "@/components/q/relative-time";
 import { TruncatedText } from "@/components/q/truncated-text";
 import { useShortcut } from "@/components/q/use-shortcut";
 import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
+import { WorkspaceLink } from "@/components/q/workspace-link";
 import { GuardedButton, useWritesBlocked } from "@/components/q/write-guard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,7 +34,7 @@ function ProjectCard({ org, project }: { org: string; project: ProjectListItem }
       as="article"
       className="flex group/card min-w-0 flex-col px-5 pt-5 pb-4 sm:px-6 md:only:col-span-full md:only:grid md:only:grid-cols-[1fr_1.4fr] md:only:gap-x-12 md:only:px-9 md:only:py-8 md:only:gap-y-4"
     >
-      <Link
+      <WorkspaceLink
         href={href}
         className="project-link group flex min-w-0 items-center gap-4 outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
       >
@@ -58,7 +58,7 @@ function ProjectCard({ org, project }: { org: string; project: ProjectListItem }
           aria-hidden="true"
           className="ml-auto size-4 shrink-0 text-foreground-3 motion-safe:transition-transform motion-safe:group-hover:translate-x-1"
         />
-      </Link>
+      </WorkspaceLink>
       <div className="my-5 flex-1 md:group-only/card:col-start-2 md:group-only/card:row-span-2 md:group-only/card:row-start-1 md:group-only/card:my-0">
         <EnvStrip envs={project.envs} org={org} project={project.slug} />
       </div>

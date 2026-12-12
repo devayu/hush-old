@@ -1,10 +1,10 @@
 "use client";
 
 import { ChevronDownIcon, PlusIcon } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { useSlidingIndicator } from "@/components/q/use-sliding-indicator";
+import { WorkspaceLink } from "@/components/q/workspace-link";
 import { GuardedButton } from "@/components/q/write-guard";
 import {
   DropdownMenu,
@@ -85,13 +85,17 @@ export function EnvTabs({
         <ul ref={listRef} className="relative flex items-center gap-0.5 overflow-x-auto">
           <li aria-hidden="true" className="q-glide-indicator" />
           <li className="shrink-0 max-sm:grow">
-            <Link href={base} aria-current={active === null ? "page" : undefined} className={tabClass(active === null)}>
+            <WorkspaceLink
+              href={base}
+              aria-current={active === null ? "page" : undefined}
+              className={tabClass(active === null)}
+            >
               Overview
-            </Link>
+            </WorkspaceLink>
           </li>
           {visible.map((e, i) => (
             <li key={e.slug} className="shrink-0 max-sm:grow">
-              <Link
+              <WorkspaceLink
                 href={`${base}/${e.slug}`}
                 aria-current={active === e.slug ? "page" : undefined}
                 aria-keyshortcuts={i < 9 ? String(ordered.indexOf(e) + 1) : undefined}
@@ -104,7 +108,7 @@ export function EnvTabs({
                 ) : (
                   e.slug
                 )}
-              </Link>
+              </WorkspaceLink>
             </li>
           ))}
           {overflow.length > 0 ? (
@@ -117,7 +121,7 @@ export function EnvTabs({
                 <DropdownMenuContent align="start">
                   {overflow.map((e) => (
                     <DropdownMenuItem key={e.slug} asChild>
-                      <Link href={`${base}/${e.slug}`}>{e.slug}</Link>
+                      <WorkspaceLink href={`${base}/${e.slug}`}>{e.slug}</WorkspaceLink>
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuContent>

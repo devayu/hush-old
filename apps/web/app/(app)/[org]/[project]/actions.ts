@@ -11,6 +11,7 @@ import type {
   SecretWriteResponse,
 } from "@hush/shared";
 import { SLUG_RE } from "@hush/shared";
+import { revalidatePath } from "next/cache";
 import { type ActionResult, toActionError } from "@/lib/action-result";
 import { apiFetch } from "@/lib/api";
 
@@ -39,21 +40,27 @@ export async function createEnvAction(
   project: string,
   input: { slug: string; name: string },
 ): Promise<ActionResult<EnvironmentCreateResponse>> {
-  return run(() =>
+  const result = await run(() =>
     apiFetch<EnvironmentCreateResponse>(`${projectPath(org, project)}/envs`, {
       method: "POST",
       body: { slug: input.slug, name: input.name },
     }),
   );
+  // These writes navigate away instead of refreshing. Drop preloaded project and environment lists.
+  if (result.ok) revalidatePath(`/${org}`, "layout");
+  return result;
 }
 
 export async function deleteEnvAction(t: EnvTarget, force: boolean): Promise<ActionResult<null>> {
-  return run(async () => {
+  const result = await run(async () => {
     await apiFetch<undefined>(`${projectPath(t.org, t.project)}/envs/${slug(t.env)}${force ? "?force=true" : ""}`, {
       method: "DELETE",
     });
     return null;
   });
+  // These writes navigate away instead of refreshing. Drop preloaded project and environment lists.
+  if (result.ok) revalidatePath(`/${t.org}`, "layout");
+  return result;
 }
 
 export async function listProjectsAction(org: string): Promise<ActionResult<ProjectsListResponse>> {

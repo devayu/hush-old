@@ -1,13 +1,13 @@
 "use client";
 
 import type { MeResponse } from "@hush/shared";
-import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useRef } from "react";
 import { StatusLight } from "@/components/q/status-light";
 import { ThemeTogglePill } from "@/components/q/theme-toggle-pill";
 import { useSlidingIndicator } from "@/components/q/use-sliding-indicator";
 import { Wordmark } from "@/components/q/wordmark";
+import { WorkspaceLink } from "@/components/q/workspace-link";
 import { UserMenu } from "./user-menu";
 
 export function AppHeader({ me }: { me: MeResponse | null }) {
@@ -26,9 +26,9 @@ export function AppHeader({ me }: { me: MeResponse | null }) {
   return (
     <header className="relative mx-auto flex max-w-[1392px] flex-wrap items-center justify-between gap-y-2 px-4 pt-3 sm:px-8 md:flex-nowrap md:gap-6 lg:gap-10 md:pt-0 lg:px-12">
       <div className="flex min-w-0 items-center gap-4">
-        <Link href={base} aria-label="hush projects" className="leading-none">
+        <WorkspaceLink href={base} aria-label="hush projects" className="relative leading-none">
           <Wordmark />
-        </Link>
+        </WorkspaceLink>
         <span className="hidden truncate border-l border-white/35 pl-4 type-body text-white/90 lg:block">
           {org?.name ?? "Unavailable"}
         </span>
@@ -42,14 +42,14 @@ export function AppHeader({ me }: { me: MeResponse | null }) {
         {nav.map(
           ({ href, label }) =>
             (org || href === base) && (
-              <Link
+              <WorkspaceLink
                 key={href}
                 href={href}
                 aria-current={active === href ? "page" : undefined}
                 className="q-tab relative flex h-11 flex-1 items-center justify-center px-2 type-body-strong whitespace-nowrap md:h-[68px] md:flex-none md:px-5"
               >
                 {label}
-              </Link>
+              </WorkspaceLink>
             ),
         )}
       </nav>

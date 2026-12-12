@@ -1,5 +1,5 @@
 import "server-only";
-import type { MeResponse } from "@hush/shared";
+import { type MeResponse, SLUG_RE } from "@hush/shared";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { ApiError, apiFetch } from "./api";
@@ -40,4 +40,17 @@ export async function requireOrg(slug: string): Promise<{ me: MeResponse; org: O
   const org = result.me.orgs.find((o) => o.slug === slug);
   if (!org) notFound();
   return { me: result.me, org };
+}
+
+/**
+ * Start metadata reads alongside /me. Each API endpoint independently enforces
+ * membership. Resolve the session first so a 401 or unknown org keeps its normal
+ * redirect / not-found handling even if a parallel read also failed.
+ */
+export async function loadOrgPage<T>(slug: string, read: (org: string) => Promise<T>): Promise<[Org, T]> {
+  if (!SLUG_RE.test(slug)) notFound();
+  const [session, data] = await Promise.allSettled([requireOrg(slug), read(slug)]);
+  if (session.status === "rejected") throw session.reason;
+  if (data.status === "rejected") throw data.reason;
+  return [session.value.org, data.value];
 }

@@ -1,6 +1,6 @@
 import type { ProjectEnvStat } from "@hush/shared";
-import Link from "next/link";
 import { ViewTransition } from "react";
+import { WorkspaceLink } from "@/components/q/workspace-link";
 import { envCellState } from "@/lib/format";
 import { TruncatedText } from "./truncated-text";
 
@@ -14,7 +14,7 @@ export function EnvStrip({ envs, org, project }: { envs: ProjectEnvStat[]; org: 
           const total = env.secretCount + env.missingCount;
           const state = envCellState(env);
           return (
-            <Link
+            <WorkspaceLink
               key={env.slug}
               href={`/${org}/${project}/${env.slug}`}
               className="relative z-10 grid min-h-10 min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_auto] items-center gap-3 p-2 max-sm:min-h-11 transition-colors hover:bg-hover hover:text-accent-text focus-visible:bg-hover"
@@ -37,7 +37,7 @@ export function EnvStrip({ envs, org, project }: { envs: ProjectEnvStat[]; org: 
                 />
                 {state === "missing" && <span className="dither-50 dither-ink-muted flex-1" />}
               </span>
-            </Link>
+            </WorkspaceLink>
           );
         })}
     </span>

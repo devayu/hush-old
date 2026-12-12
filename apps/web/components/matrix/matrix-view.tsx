@@ -2,18 +2,20 @@
 
 import type { MatrixResponse } from "@hush/shared";
 import { PlusIcon, UploadIcon } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { EnvTabs } from "@/components/env/env-tabs";
 import { EmptyState } from "@/components/q/empty-state";
 import { PageHeader } from "@/components/q/page-header";
 import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
+import { GuardedButton } from "@/components/q/write-guard";
+import { AddSecretForm } from "@/components/secrets/add-secret-row";
 import { AddValueDialog } from "@/components/secrets/add-value-dialog";
 import { CopyFromDialog } from "@/components/secrets/copy-from-dialog";
+import { EditSecretDialog } from "@/components/secrets/edit-secret-dialog";
 import { FillMissingSheet } from "@/components/secrets/fill-missing-sheet";
+import { ImportSheet } from "@/components/secrets/import-sheet";
 import { MissingNudges } from "@/components/secrets/missing-nudge";
-import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { type MatrixSort, sortMatrixRows } from "@/lib/secrets";
 import { cn } from "@/lib/utils";
@@ -60,48 +62,85 @@ export function MatrixView({ org, project, matrix }: { org: Named; project: Name
     envs: envs.map((e) => ({ slug: e.slug, position: e.position })),
   };
 
-  const headerActions =
-    addEnv && first ? (
+  // The matrix already contains the names and versions required by both forms.
+  const [panel, setPanel] = React.useState<"add" | "import" | null>(null);
+  const [editKey, setEditKey] = React.useState<string | null>(null);
+  const addButton = React.useRef<HTMLButtonElement>(null);
+  function closePanel() {
+    setPanel(null);
+    requestAnimationFrame(() => addButton.current?.focus());
+  }
+
+  function actions(compact: boolean) {
+    if (!addEnv || !first || panel === "add") return null;
+    return (
       <>
-        <Button asChild variant="secondary">
-          <Link href={`${base}/${first}?import=1`}>
-            <UploadIcon strokeWidth={1.5} aria-hidden="true" />
-            <span className="max-sm:sr-only">Import .env</span>
-          </Link>
-        </Button>
-        <Button asChild variant="primary">
-          <Link href={`${base}/${addEnv}?new=1`}>
-            <PlusIcon strokeWidth={1.5} aria-hidden="true" />
-            <span className="max-sm:sr-only">Add secret</span>
-          </Link>
-        </Button>
+        <GuardedButton variant="secondary" onClick={() => setPanel("import")} aria-haspopup="dialog">
+          <UploadIcon strokeWidth={1.5} aria-hidden="true" />
+          <span className={compact ? "max-sm:sr-only" : undefined}>Import .env</span>
+        </GuardedButton>
+        <GuardedButton variant="primary" ref={compact ? addButton : undefined} onClick={() => setPanel("add")}>
+          <PlusIcon strokeWidth={1.5} aria-hidden="true" />
+          <span className={compact ? "max-sm:sr-only" : undefined}>Add secret</span>
+        </GuardedButton>
       </>
-    ) : undefined;
+    );
+  }
+  const editVersion =
+    editKey && addEnv ? matrix.keys.find((row) => row.key === editKey)?.cells[addEnv]?.version : undefined;
 
   return (
     <div>
-      <PageHeader title={project.name} projectSlug={project.slug} actions={headerActions} />
+      <PageHeader title={project.name} projectSlug={project.slug} actions={actions(true)} />
       <div className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
         <EnvTabs org={org.slug} project={project.slug} envs={envs} active={null} />
       </div>
 
-      {matrix.keys.length === 0 ? (
-        <EmptyState
-          title={`No secrets in ${project.slug} yet`}
-          body={first ? `Add one, or paste a .env file into ${addEnv}.` : "Add an environment first."}
-          action={
-            addEnv && first ? (
-              <div className="flex flex-wrap gap-4">
-                <Button asChild variant="primary">
-                  <Link href={`${base}/${addEnv}?new=1`}>Add secret</Link>
-                </Button>
-                <Button asChild variant="secondary">
-                  <Link href={`${base}/${addEnv}?import=1`}>Import .env</Link>
-                </Button>
-              </div>
-            ) : undefined
-          }
+      {panel === "add" && addEnv && (
+        <ViewfinderFrame as="section" className="mb-6 p-4">
+          <h2 className="mb-3 type-title">Add a secret to {addEnv}</h2>
+          <AddSecretForm
+            target={target(addEnv)}
+            existing={new Set(keysIn(addEnv))}
+            onClose={closePanel}
+            onAdded={() => {
+              closePanel();
+              router.refresh();
+            }}
+            onEditExisting={setEditKey}
+          />
+        </ViewfinderFrame>
+      )}
+      {editKey && addEnv && editVersion !== undefined && (
+        <EditSecretDialog
+          target={target(addEnv)}
+          secretKey={editKey}
+          version={editVersion}
+          onClose={() => setEditKey(null)}
         />
+      )}
+      {panel === "import" && first && (
+        <ImportSheet
+          target={target(first)}
+          existing={
+            new Map(
+              matrix.keys.flatMap(({ key, cells }) => (cells[first] ? [[key, cells[first].version] as const] : [])),
+            )
+          }
+          open
+          onOpenChange={(open) => {
+            if (!open) setPanel(null);
+          }}
+        />
+      )}
+      {matrix.keys.length === 0 ? (
+        panel !== "add" && (
+          <EmptyState
+            title={`No secrets in ${project.slug} yet`}
+            body={first ? `Add one, or paste a .env file into ${addEnv}.` : "Add an environment first."}
+            action={addEnv && <div className="flex flex-wrap gap-4">{actions(false)}</div>}
+          />
+        )
       ) : (
         <ViewfinderFrame as="section" aria-label="Matrix">
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-3 sm:px-5">

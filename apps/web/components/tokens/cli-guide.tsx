@@ -2,11 +2,11 @@
 
 import type { TokenMeta } from "@hush/shared";
 import { CheckIcon, ChevronDownIcon, CopyIcon, TerminalIcon } from "lucide-react";
-import Link from "next/link";
 import { Accordion } from "radix-ui";
 import * as React from "react";
 import { toast } from "sonner";
 import { PixelField } from "@/components/q/pixel-field";
+import { WorkspaceLink } from "@/components/q/workspace-link";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
@@ -171,9 +171,12 @@ alias hush="bun --no-env-file '$PWD/apps/cli/src/index.ts'"`}</Command>
             {showingToken ? (
               "Projects"
             ) : (
-              <Link className="font-medium text-accent-text underline underline-offset-4" href={`/${org}`}>
+              <WorkspaceLink
+                className="relative font-medium text-accent-text underline underline-offset-4"
+                href={`/${org}`}
+              >
                 Projects
-              </Link>
+              </WorkspaceLink>
             )}{" "}
             and create or select your app. Choose the <code>dev</code> environment, then use <strong>Add secret</strong>{" "}
             or <strong>Import .env</strong>.

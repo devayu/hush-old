@@ -1,9 +1,9 @@
 "use client";
 
 import { ArrowLeftIcon, ChevronDownIcon, FolderIcon, SearchIcon } from "lucide-react";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useRef, useState, ViewTransition } from "react";
+import { WorkspaceLink } from "@/components/q/workspace-link";
 import { Input } from "@/components/ui/input";
 import { filterProjects } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -25,12 +25,12 @@ export function ProjectDirectory({ org, projects }: { org: string; projects: Pro
   return (
     <aside className="min-w-0 self-start lg:sticky lg:top-8 lg:border-r lg:border-line lg:pr-6">
       <div className="flex items-center justify-between gap-3 lg:mb-5 lg:h-10">
-        <Link
+        <WorkspaceLink
           href={`/${org}`}
-          className="inline-flex items-center gap-2 type-body-strong text-foreground-2 hover:text-accent-text"
+          className="relative inline-flex items-center gap-2 type-body-strong text-foreground-2 hover:text-accent-text"
         >
           <ArrowLeftIcon className="size-4" /> All projects
-        </Link>
+        </WorkspaceLink>
         <button
           type="button"
           ref={trigger}
@@ -77,7 +77,7 @@ export function ProjectDirectory({ org, projects }: { org: string; projects: Pro
         </div>
         <div className="flex max-h-[min(40dvh,340px)] flex-col gap-1 overflow-auto lg:max-h-[calc(100dvh-220px)]">
           {matches.map((item) => (
-            <Link
+            <WorkspaceLink
               key={item.slug}
               href={`/${org}/${item.slug}`}
               onClick={close}
@@ -96,7 +96,7 @@ export function ProjectDirectory({ org, projects }: { org: string; projects: Pro
               <span className="truncate" title={item.name}>
                 {item.name}
               </span>
-            </Link>
+            </WorkspaceLink>
           ))}
           {query && !matches.length && (
             <p className="p-2 type-body text-foreground-3" role="status">

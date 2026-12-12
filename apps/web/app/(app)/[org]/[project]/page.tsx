@@ -1,10 +1,10 @@
-import type { MatrixResponse } from "@hush/shared";
+import { type MatrixResponse, SLUG_RE } from "@hush/shared";
 import type { Metadata } from "next";
 import { ProjectNotFound } from "@/components/env/not-found-state";
 import { MatrixView } from "@/components/matrix/matrix-view";
 import { apiFetch } from "@/lib/api";
 import { getProject, load, projectApiPath } from "@/lib/project";
-import { requireOrg } from "@/lib/session";
+import { loadOrgPage } from "@/lib/session";
 
 type Params = { org: string; project: string };
 
@@ -16,12 +16,14 @@ export async function generateMetadata({ params }: { params: Promise<Params> }):
 /** `/[org]/[project]`: keys x environments comparison matrix. */
 export default async function ProjectPage({ params }: { params: Promise<Params> }) {
   const { org: orgSlug, project: projectSlug } = await params;
-  const { org } = await requireOrg(orgSlug);
-
-  const [detail, matrix] = await Promise.all([
-    getProject(org.slug, projectSlug),
-    load(() => apiFetch<MatrixResponse>(`${projectApiPath(org.slug, projectSlug)}/matrix`)),
-  ]);
+  const [org, [detail, matrix]] = await loadOrgPage(orgSlug, (slug) =>
+    Promise.all([
+      getProject(slug, projectSlug),
+      SLUG_RE.test(projectSlug)
+        ? load(() => apiFetch<MatrixResponse>(`${projectApiPath(slug, projectSlug)}/matrix`))
+        : null,
+    ]),
+  );
   if (!detail || !matrix) return <ProjectNotFound org={org.slug} orgName={org.name} project={projectSlug} />;
 
   return (
