@@ -6,7 +6,9 @@ import { authenticate } from "./auth/principal";
 import { verifyWebSession } from "./auth/web-session";
 import type { Config } from "./config";
 import type { AppEnv } from "./context";
-import { checkCanaries } from "./crypto/canary";
+import { KeyServiceError } from "./crypto/kms";
+import { masterKeys } from "./crypto/master";
+import { createVault, type Vault } from "./crypto/vault";
 import type { Db } from "./db/client";
 import { errorBody, errorResponse, HttpError } from "./errors";
 import { type Logger, silentLogger } from "./log";
@@ -32,6 +34,7 @@ export type AppDeps = {
   db: Db;
   auth: Auth;
   config: Config;
+  vault?: Vault;
   log?: Logger;
   openSecret?: OpenSecretFn;
   rateLimits?: {
@@ -86,20 +89,22 @@ export async function normalizeAuthResponse(res: Response, requestId: string): P
   return res;
 }
 
-export function createApp({ db, auth, config, log = silentLogger, openSecret, rateLimits }: AppDeps): Hono<AppEnv> {
+export function createApp({
+  db,
+  auth,
+  config,
+  log = silentLogger,
+  vault = createVault(db, masterKeys(config), log),
+  openSecret,
+  rateLimits,
+}: AppDeps): Hono<AppEnv> {
   const failedTokenLimiter = rateLimits?.failedToken ?? new TokenBucketLimiter(30, 60);
   const principalLimiter = rateLimits?.principal ?? new TokenBucketLimiter(600, 60);
   const accountLimiters = rateLimits?.account ?? [
     new TokenBucketLimiter(1200, 60),
     new TokenBucketLimiter(30_000, 86_400),
   ];
-  let locked = false;
-  try {
-    checkCanaries(db, config.masterKeys);
-  } catch {
-    locked = true;
-    log.error("kek_canary_mismatch", { note: "starting in locked mode" });
-  }
+  void vault.isLocked();
   const startedAt = Date.now();
 
   const app = new Hono<AppEnv>();
@@ -122,14 +127,11 @@ export function createApp({ db, auth, config, log = silentLogger, openSecret, ra
     });
   });
 
-  app.route(
-    "/",
-    healthRoutes({ db, keyring: config.masterKeys, version: config.version, startedAt, isLocked: () => locked }),
-  );
+  app.route("/", healthRoutes({ db, vault, version: config.version, startedAt }));
 
   // Locked mode (B5): everything except /healthz answers 503 kek_unavailable.
   app.use("*", async (c, next) => {
-    if (locked)
+    if (await vault.isLocked())
       return errorResponse(c, 503, "kek_unavailable", "The API cannot decrypt secrets. Check the master key.");
     await next();
   });
@@ -163,8 +165,8 @@ export function createApp({ db, auth, config, log = silentLogger, openSecret, ra
   v1.route("/orgs/:org/projects", projectRoutes(db));
   v1.route("/orgs/:org/projects/:project/matrix", matrixRoutes(db));
   v1.route("/orgs/:org/projects/:project/envs", envRoutes(db));
-  v1.route("/orgs/:org/projects/:project/envs/:env", secretRoutes(db, config.masterKeys, reads, openSecret));
-  v1.route("/orgs/:org/projects/:project/envs/:env", exportRoutes(db, config.masterKeys, reads, openSecret));
+  v1.route("/orgs/:org/projects/:project/envs/:env", secretRoutes(db, vault, reads, openSecret));
+  v1.route("/orgs/:org/projects/:project/envs/:env", exportRoutes(db, vault, reads, openSecret));
   v1.route("/orgs/:org/tokens", tokenRoutes(db, auth));
   v1.route("/orgs/:org/audit", auditRoutes(db));
   app.route("/v1", v1);
@@ -176,6 +178,10 @@ export function createApp({ db, auth, config, log = silentLogger, openSecret, ra
         details: err.details,
         retryAfterSeconds: err.retryAfterSeconds,
       });
+    }
+    if (err instanceof KeyServiceError) {
+      log.error("kek_unavailable", { reqId: c.get("requestId"), reason: err.reason });
+      return errorResponse(c, 503, "kek_unavailable", "hush can't reach its key service. Try again in a minute.");
     }
     log.error("unhandled", { reqId: c.get("requestId"), err: err.name });
     return errorResponse(c, 500, "internal", "Something went wrong.");

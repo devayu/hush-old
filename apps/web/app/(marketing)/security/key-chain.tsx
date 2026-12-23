@@ -6,6 +6,7 @@ export function KeyChain({ kms }: { kms: boolean }) {
   const steps = [
     { name: "Your value", where: "Locked in the database", icon: "log" },
     { name: "Data key", where: "New for every version, stored locked", icon: "key" },
+    { name: "Environment key", where: "One for each environment, stored locked", icon: "folder" },
     {
       name: "Master key",
       where: kms ? "Inside Google Cloud KMS. Never leaves it" : "Kept outside the database",
@@ -13,7 +14,7 @@ export function KeyChain({ kms }: { kms: boolean }) {
     },
   ] as const;
   return (
-    <ol className="grid gap-px sm:grid-cols-3">
+    <ol className="grid gap-px sm:grid-cols-2 lg:grid-cols-4">
       {steps.map(({ name, where, icon }, i) => {
         const next = steps[i + 1]?.name;
         return (

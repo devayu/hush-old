@@ -6,6 +6,7 @@ import { restore, snapshot } from "../src/backup";
 import { loadConfig } from "../src/config";
 import { checkCanaries } from "../src/crypto/canary";
 import { generateKeyLine, parseKeyring } from "../src/crypto/keyring";
+import { masterKeys } from "../src/crypto/master";
 import { createDb } from "../src/db/client";
 import { kekCanary } from "../src/db/schema";
 import { createProject } from "../src/services/projects";
@@ -41,12 +42,13 @@ test("production refuses to create or adopt an empty database", () => {
     HUSH_DB_PATH: file,
     HUSH_MASTER_KEYS: generateKeyLine("k1"),
   };
-  expect(() => loadConfig(env)).toThrow("master key file");
+  expect(() => loadConfig(env)).toThrow("from files");
   expect(() => loadConfig({ ...env, HUSH_DB_PATH: "relative" })).toThrow("absolute");
 });
 
 test("an unrelated key cannot claim an existing database", async () => {
-  const { db } = makeTestApp();
+  const { db, vault } = makeTestApp();
+  await vault.check();
   const { app } = makeTestApp({ db, config: { masterKeys: testKeyring("other") } });
   expect((await app.request("/healthz")).status).toBe(503);
   expect(db.select().from(kekCanary).all()).toHaveLength(1);
@@ -62,19 +64,25 @@ test("encrypted snapshots recover live and historical secrets and refuse tamperi
   const ref = { orgId: u.orgId, projectId: p.projectId, environmentId: p.environments.dev as string };
   const actor = { type: "system" as const, id: null, name: "test" };
   const both = parseKeyring(`${k2}\n${k1}`);
+  const keys = masterKeys({ masterKeys: both });
+  const onlyK2 = masterKeys({ masterKeys: parseKeyring(k2) });
+  await t.vault.check();
   upsertSecrets(t.db, t.config.masterKeys, ref, { API_KEY: "before" }, actor);
-  checkCanaries(t.db, both);
+  await checkCanaries(t.db, keys);
   upsertSecrets(t.db, both, ref, { API_KEY: "after" }, actor);
-  expect(() => checkCanaries(t.db, parseKeyring(k2))).toThrow();
-  const copy = snapshot(t.db, both);
+  await expect(checkCanaries(t.db, onlyK2)).rejects.toThrow("kek_canary_mismatch");
+  const copy = await snapshot(t.db, keys);
   const out = temp();
-  expect(() => restore(copy, parseKeyring(k2), out)).toThrow();
+  await expect(restore(copy, onlyK2, out)).rejects.toThrow();
   expect(existsSync(out)).toBe(false);
-  restore(copy, both, out);
-  expect(() => restore(copy, both, out)).toThrow();
+  await restore(copy, keys, out);
+  await expect(restore(copy, keys, out)).rejects.toThrow();
   const db = createDb(out, true);
   expect(db.$client.query("select count(*) from secret_versions").values()).toEqual([[1]]);
   db.$client.close();
   t.db.$client.close();
-  expect(() => restore(copy.slice(1), both, temp())).toThrow();
+  await expect(restore(copy.slice(1), keys, temp())).rejects.toThrow();
+  const flipped = copy.slice();
+  flipped[flipped.length - 1] = (flipped.at(-1) ?? 0) ^ 1;
+  await expect(restore(flipped, keys, temp())).rejects.toThrow();
 });

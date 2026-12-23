@@ -1,8 +1,8 @@
-import { eq } from "drizzle-orm";
+import { eq, notInArray } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { kekCanary, secrets, secretVersions } from "../db/schema";
-import { DecryptError, openRaw, sealRaw } from "./envelope";
-import type { Keyring } from "./keyring";
+import { environmentKeys, kekCanary, secrets, secretVersions } from "../db/schema";
+import { DecryptError } from "./envelope";
+import type { MasterKey, MasterKeys } from "./master";
 
 const PLAINTEXT = "hush-kek-canary";
 const enc = new TextEncoder();
@@ -19,54 +19,55 @@ export class CanaryMismatchError extends Error {
   }
 }
 
-function verify(kekId: string, kek: Uint8Array, blob: Uint8Array): void {
-  const plain = openRaw(kek, blob, canaryAad(kekId));
-  if (dec.decode(plain) !== PLAINTEXT) throw new DecryptError();
+async function opens(master: MasterKey, blob: Uint8Array): Promise<boolean> {
+  try {
+    return dec.decode(await master.unwrap(new Uint8Array(blob), canaryAad(master.id))) === PLAINTEXT;
+  } catch (e) {
+    if (e instanceof DecryptError) return false;
+    throw e;
+  }
 }
 
-/** Verify all keys needed by live and historical rows before accepting any new key. */
-export function verifyCanaries(db: Db, kr: Keyring, allowEmpty = false): void {
+/** Verify all master keys needed by live and historical rows before accepting any new one. */
+export async function verifyCanaries(db: Db, keys: MasterKeys, allowEmpty = false): Promise<void> {
   const rows = db.select().from(kekCanary).all();
   const verified = new Set<string>();
   for (const row of rows) {
-    const key = kr.keys.get(row.kekId);
-    if (!key) continue;
-    try {
-      verify(row.kekId, key, new Uint8Array(row.ciphertext));
-      verified.add(row.kekId);
-    } catch {
-      throw new CanaryMismatchError();
-    }
+    const master = keys.byId.get(row.kekId);
+    if (!master) continue;
+    if (!(await opens(master, row.ciphertext))) throw new CanaryMismatchError();
+    verified.add(row.kekId);
   }
   if (!verified.size && (rows.length || !allowEmpty)) throw new CanaryMismatchError();
-  for (const table of [secrets, secretVersions]) {
-    for (const { id } of db.selectDistinct({ id: table.kekId }).from(table).all()) {
-      if (!verified.has(id)) throw new CanaryMismatchError();
-    }
-  }
+  const needed = db.selectDistinct({ id: environmentKeys.masterKeyId }).from(environmentKeys).all();
+  for (const table of [secrets, secretVersions]) needed.push(...legacyKeyIds(db, table));
+  if (needed.some(({ id }) => !verified.has(id))) throw new CanaryMismatchError();
 }
 
-export function checkCanaries(db: Db, kr: Keyring): void {
-  verifyCanaries(db, kr, true);
-  for (const [kekId, kek] of kr.keys) {
-    if (db.select().from(kekCanary).where(eq(kekCanary.kekId, kekId)).get()) continue;
-    const blob = sealRaw(kek, enc.encode(PLAINTEXT), canaryAad(kekId));
-    db.insert(kekCanary)
-      .values({ kekId, ciphertext: Buffer.from(blob), createdAt: new Date() })
-      .run();
-  }
+/** Master keys that lock rows directly, from before environments had their own key. */
+function legacyKeyIds(db: Db, table: typeof secrets | typeof secretVersions): { id: string }[] {
+  const ownKeys = db.select({ id: environmentKeys.id }).from(environmentKeys);
+  return db.selectDistinct({ id: table.kekId }).from(table).where(notInArray(table.kekId, ownKeys)).all();
 }
 
-/** Live decrypt of the primary canary, used by `/healthz` on every call. */
-export function primaryCanaryOk(db: Db, kr: Keyring): boolean {
-  try {
-    const kek = kr.keys.get(kr.primaryId);
-    if (!kek) return false;
-    const row = db.select().from(kekCanary).where(eq(kekCanary.kekId, kr.primaryId)).get();
-    if (!row) return false;
-    verify(kr.primaryId, kek, new Uint8Array(row.ciphertext));
-    return true;
-  } catch {
-    return false;
-  }
+export async function checkCanaries(db: Db, keys: MasterKeys): Promise<void> {
+  await verifyCanaries(db, keys, true);
+  for (const master of keys.byId.values()) await writeCanary(db, master);
+}
+
+export async function writeCanary(db: Db, master: MasterKey): Promise<void> {
+  if (db.select().from(kekCanary).where(eq(kekCanary.kekId, master.id)).get()) return;
+  const blob = await master.wrap(enc.encode(PLAINTEXT), canaryAad(master.id));
+  db.insert(kekCanary)
+    .values({ kekId: master.id, ciphertext: Buffer.from(blob), createdAt: new Date() })
+    .onConflictDoNothing()
+    .run();
+  // Two processes may start at once. Only the key that wrote the stored canary may go on.
+  if (!(await primaryCanaryOk(db, master))) throw new CanaryMismatchError();
+}
+
+/** Decrypts the canary of one master key. */
+export async function primaryCanaryOk(db: Db, master: MasterKey): Promise<boolean> {
+  const row = db.select().from(kekCanary).where(eq(kekCanary.kekId, master.id)).get();
+  return !!row && (await opens(master, row.ciphertext));
 }

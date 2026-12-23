@@ -4,6 +4,8 @@ import { createApiToken } from "../src/auth/api-token";
 import { createAuth } from "../src/auth/better-auth";
 import type { Config } from "../src/config";
 import { generateKeyLine, type Keyring, parseKeyring } from "../src/crypto/keyring";
+import { masterKeys } from "../src/crypto/master";
+import { createVault, type Vault } from "../src/crypto/vault";
 import { createDb, type Db } from "../src/db/client";
 import { runMigrations } from "../src/db/migrate";
 import { orgMembers, orgs } from "../src/db/schema";
@@ -18,7 +20,7 @@ export function testKeyring(id = "k1"): Keyring {
   return parseKeyring(generateKeyLine(id));
 }
 
-export function testConfig(over: Partial<Config> = {}): Config {
+export function testConfig(over: Partial<Config> = {}): Config & { masterKeys: Keyring } {
   return {
     port: 0,
     dbPath: ":memory:",
@@ -30,13 +32,14 @@ export function testConfig(over: Partial<Config> = {}): Config {
     logLevel: "error",
     version: "0.0.0-test",
     ...over,
-  };
+  } as Config & { masterKeys: Keyring };
 }
 
 export function makeTestApp(
   opts: {
     db?: Db;
     config?: Partial<Config>;
+    vault?: Vault;
     log?: Logger;
     openSecret?: AppDeps["openSecret"];
     rateLimits?: AppDeps["rateLimits"];
@@ -47,8 +50,17 @@ export function makeTestApp(
   const db = opts.db ?? createDb(":memory:");
   runMigrations(db);
   const auth = createAuth(db, config, opts.mailer);
-  const app = createApp({ db, auth, config, log: opts.log, openSecret: opts.openSecret, rateLimits: opts.rateLimits });
-  return { app, db, auth, config };
+  const vault = opts.vault ?? createVault(db, masterKeys(config), opts.log);
+  const app = createApp({
+    db,
+    auth,
+    config,
+    vault,
+    log: opts.log,
+    openSecret: opts.openSecret,
+    rateLimits: opts.rateLimits,
+  });
+  return { app, db, auth, config, vault };
 }
 
 export type TestApp = ReturnType<typeof makeTestApp>;

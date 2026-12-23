@@ -562,7 +562,8 @@ export function batchSecrets(
  */
 export function copySecrets(
   db: Db,
-  kr: Keyring,
+  from: Keyring,
+  to: Keyring,
   srcRef: EnvRef,
   dstRef: EnvRef,
   overwrite: boolean,
@@ -624,9 +625,9 @@ export function copySecrets(
           key: src.key,
           version: src.version,
         },
-        kr,
+        from,
       );
-      writeSecretRow(tx, kr, dstRef, src.key, plaintext, actor, now, existing);
+      writeSecretRow(tx, to, dstRef, src.key, plaintext, actor, now, existing);
       copied.push(src.key);
     }
 

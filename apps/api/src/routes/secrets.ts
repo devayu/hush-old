@@ -10,6 +10,7 @@ import { Hono } from "hono";
 import { authorize } from "../auth/policy";
 import type { AppEnv } from "../context";
 import type { Keyring } from "../crypto/keyring";
+import type { Vault } from "../crypto/vault";
 import type { Db } from "../db/client";
 import { environments, projects } from "../db/schema";
 import { HttpError, notFound } from "../errors";
@@ -30,7 +31,7 @@ import { listEnvironmentSecrets } from "../services/stats";
 import { parseJson, parseValue } from "./validate";
 
 /** Mounted at `/v1/orgs/:org/projects/:project/envs/:env`. */
-export function secretRoutes(db: Db, keyring: Keyring, reads: Reads, openSecretFn?: OpenSecretFn) {
+export function secretRoutes(db: Db, vault: Vault, reads: Reads, openSecretFn?: OpenSecretFn) {
   const app = new Hono<AppEnv>();
 
   app.get("/secrets", (c) => {
@@ -51,14 +52,16 @@ export function secretRoutes(db: Db, keyring: Keyring, reads: Reads, openSecretF
     const input = await parseJson(c, batchSecretsSchema);
     const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
     const actor = resolveActor(db, principal);
-    const result = batchSecrets(db, keyring, ref, input, actor, (tx, out) => {
-      audit(tx, c, "secrets.batch", {
-        ...ref,
-        projectSlug: project.slug,
-        environmentSlug: env.slug,
-        metadata: { created: out.created, updated: out.updated, deleted: out.deleted },
-      });
-    });
+    const result = await vault.write(ref, (kr) =>
+      batchSecrets(db, kr, ref, input, actor, (tx, out) => {
+        audit(tx, c, "secrets.batch", {
+          ...ref,
+          projectSlug: project.slug,
+          environmentSlug: env.slug,
+          metadata: { created: out.created, updated: out.updated, deleted: out.deleted },
+        });
+      }),
+    );
     return c.json(result);
   });
 
@@ -105,26 +108,28 @@ export function secretRoutes(db: Db, keyring: Keyring, reads: Reads, openSecretF
     const dstRef = { orgId: org.id, projectId: project.id, environmentId: env.id };
     const actor = resolveActor(db, principal);
 
-    const result = copySecrets(db, keyring, srcRef, dstRef, input.overwrite, actor, {
-      openSecretFn,
-      onTx: (tx, out) => {
-        audit(tx, c, "secrets.copy", {
-          ...dstRef,
-          projectSlug: project.slug,
-          environmentSlug: env.slug,
-          metadata: {
-            fromProject: srcProject.slug,
-            fromEnv: srcEnv.slug,
-            copied: out.copied,
-            skipped: out.skipped,
-          },
-        });
-      },
-    });
+    const copy = (from: Keyring, to: Keyring) =>
+      copySecrets(db, from, to, srcRef, dstRef, input.overwrite, actor, {
+        openSecretFn,
+        onTx: (tx, out) => {
+          audit(tx, c, "secrets.copy", {
+            ...dstRef,
+            projectSlug: project.slug,
+            environmentSlug: env.slug,
+            metadata: {
+              fromProject: srcProject.slug,
+              fromEnv: srcEnv.slug,
+              copied: out.copied,
+              skipped: out.skipped,
+            },
+          });
+        },
+      });
+    const result = await vault.write(dstRef, (to) => vault.read(srcRef, (from) => copy(from, to)));
     return c.json(result);
   });
 
-  app.get("/secrets/:key", (c) => {
+  app.get("/secrets/:key", async (c) => {
     const org = c.get("org");
     const project = c.get("project");
     const env = c.get("environment");
@@ -135,7 +140,7 @@ export function secretRoutes(db: Db, keyring: Keyring, reads: Reads, openSecretF
       org.role,
     );
     const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
-    const body = revealSecret(db, keyring, ref, c.req.param("key"), openSecretFn);
+    const body = await vault.read(ref, (kr) => revealSecret(db, kr, ref, c.req.param("key"), openSecretFn));
     reads.reveal(c, env.id, body.key);
     audit(db, c, "secret.reveal", {
       ...ref,
@@ -159,18 +164,20 @@ export function secretRoutes(db: Db, keyring: Keyring, reads: Reads, openSecretF
     const actor = resolveActor(db, principal);
     const ifMatch = c.req.header("if-match");
 
-    const res = putSecret(db, keyring, ref, key, input.value, actor, {
-      ifMatch,
-      onTx: (tx, out) => {
-        audit(tx, c, out.created ? "secret.create" : "secret.update", {
-          ...ref,
-          projectSlug: project.slug,
-          environmentSlug: env.slug,
-          secretKey: out.key,
-          metadata: { version: out.version },
-        });
-      },
-    });
+    const res = await vault.write(ref, (kr) =>
+      putSecret(db, kr, ref, key, input.value, actor, {
+        ifMatch,
+        onTx: (tx, out) => {
+          audit(tx, c, out.created ? "secret.create" : "secret.update", {
+            ...ref,
+            projectSlug: project.slug,
+            environmentSlug: env.slug,
+            secretKey: out.key,
+            metadata: { version: out.version },
+          });
+        },
+      }),
+    );
     return c.json({ key: res.key, version: res.version }, res.created ? 201 : 200);
   });
 
@@ -220,18 +227,20 @@ export function secretRoutes(db: Db, keyring: Keyring, reads: Reads, openSecretF
     const input = await parseJson(c, restoreSecretSchema);
     const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
     const actor = resolveActor(db, principal);
-    const result = restoreSecret(db, keyring, ref, c.req.param("key"), input.version, actor, {
-      openSecretFn,
-      onTx: (tx, info) => {
-        audit(tx, c, "secret.restore", {
-          ...ref,
-          projectSlug: project.slug,
-          environmentSlug: env.slug,
-          secretKey: info.key,
-          metadata: { fromVersion: info.fromVersion, version: info.version },
-        });
-      },
-    });
+    const result = await vault.write(ref, (kr) =>
+      restoreSecret(db, kr, ref, c.req.param("key"), input.version, actor, {
+        openSecretFn,
+        onTx: (tx, info) => {
+          audit(tx, c, "secret.restore", {
+            ...ref,
+            projectSlug: project.slug,
+            environmentSlug: env.slug,
+            secretKey: info.key,
+            metadata: { fromVersion: info.fromVersion, version: info.version },
+          });
+        },
+      }),
+    );
     return c.json(result);
   });
 

@@ -25,7 +25,8 @@ Reference for how hush is built at HEAD on `feat/m0-skeleton`. The spec is [PLAN
                                                         ├─ /healthz           public
                                                         ├─ /api/auth/*        proxyGate -> Better Auth
                                                         ├─ /v1/*              session or token
-                                                        └─ SQLite WAL file + keyring (KEKs)
+                                                        ├─ SQLite WAL file
+                                                        └─ Google Cloud KMS (master key)
 ```
 
 ## 2. Request flows
@@ -67,7 +68,8 @@ Schema: `apps/api/src/db/schema.ts`. IDs are UUIDv7 text. Timestamps are epoch m
 | `api_tokens` | `token_hash` unique, `display_prefix`, `scope` | org, user, optional project and environment, all cascade | `last_used_at`/`last_used_ip` written at most once per 60 s. |
 | `token_networks` | PK (`token_id`, `network`) | token cascade | Networks a token was used from, for alerts. |
 | `audit_log` | (`org_id`, `id` desc), (`org_id`, `action_group`, `id` desc) | none (snapshots) | `org_id` is `"-"` when unknown (failed token auth, unknown login email). Triggers abort `UPDATE`, and `DELETE` while the row's org still exists; someone who can alter the database file can still drop them. |
-| `kek_canary` | `kek_id` pk | | One encrypted canary per keyring key. |
+| `environment_keys` | `id` pk, `environment_id` unique | `environment_id` cascade | One key per environment, locked by the master key and by the recovery key. Deleting the environment deletes it. |
+| `kek_canary` | `kek_id` pk | | One encrypted canary per master key. |
 
 Ciphertext vs plaintext:
 - Ciphertext: `secrets.ciphertext`, `secrets.wrapped_dek`, the same two columns in `secret_versions`, `kek_canary.ciphertext`.
@@ -81,23 +83,40 @@ Snapshot columns (written once, never joined for display):
 
 ## 4. Crypto
 
-Code: `apps/api/src/crypto/{keyring,envelope,canary}.ts`, cipher XChaCha20-Poly1305 from `@noble/ciphers`, 24-byte random nonces.
+Code: `apps/api/src/crypto/`, cipher XChaCha20-Poly1305 from `@noble/ciphers`, 24-byte random nonces. Three keys, each locked by the next:
 
-Keyring (`HUSH_MASTER_KEYS`): one `<kek_id>:<base64 32 bytes>` per line. `kek_id` matches `^[a-z0-9]{1,16}$`. Blank lines and `#` lines ignored. The first line is the primary and seals all new writes. Others can only decrypt. `bun run admin gen-key --id k1` prints a line.
+| key | where | what it locks |
+|---|---|---|
+| data key | `secrets.wrapped_dek`, 32 random bytes, new for every version | one value |
+| environment key | `environment_keys.wrapped_key`, one per environment, made on the first write | the data keys of that environment |
+| master key | Google Cloud KMS in production; `HUSH_MASTER_KEYS` for development and self-hosting | the environment keys |
 
-Per secret write (create, update, restore, copy, batch, admin `set-secret`):
+One call to KMS unlocks an environment key, so a full export costs the same as one reveal. `vault.read(ref, fn)` and `vault.write(ref, fn)` (`crypto/vault.ts`) are the only way to get a key: it exists while `fn` runs and is then overwritten. `fn` is synchronous database work, so no transaction waits on the network.
 
 | field | content |
 |---|---|
-| DEK | 32 random bytes, new for every version, zeroed after use |
 | AAD | `hush/v1\|<orgId>\|<projectId>\|<environmentId>\|<secretId>\|<key>\|<version>` (UTF-8) |
-| `ciphertext` | `nonce(24) \|\| XChaCha20-Poly1305(DEK, nonce, AAD).encrypt(value)` |
-| `wrapped_dek` | `nonce(24) \|\| XChaCha20-Poly1305(KEK[primary], nonce, AAD \|\| "\|dek\|<kekId>").encrypt(DEK)` |
-| `kek_id`, `enc_alg` | primary id, `1` |
+| `ciphertext` | `nonce(24) \|\| XChaCha20-Poly1305(data key, nonce, AAD).encrypt(value)` |
+| `wrapped_dek` | `nonce(24) \|\| XChaCha20-Poly1305(environment key, nonce, AAD \|\| "\|dek\|<kek_id>").encrypt(data key)` |
+| `kek_id`, `enc_alg` | `environment_keys.id`, `1` |
+| `environment_keys.wrapped_key` | the environment key locked by the master key `master_key_id`, AAD `hush/v1\|env-key\|<orgId>\|<environmentId>\|<id>` |
+| `environment_keys.recovery_wrapped_key` | the same key locked by the public recovery key (X25519, HKDF-SHA256, XChaCha20-Poly1305), same AAD |
 
-Effect: a row moved to another org, project, env, key, secret id or version fails to decrypt. `openSecret` throws a detail-free `DecryptError`.
+Effect: a row moved to another org, project, env, key, secret id or version fails to decrypt, and so does an environment key moved to another environment. `openSecret` throws a detail-free `DecryptError`.
 
-Canary: plaintext `hush-kek-canary`, AAD `hush/v1|canary|<kekId>`, sealed directly with the KEK. `createApp` runs `checkCanaries` for every keyring key at boot; a missing row is created. Any failure logs `kek_canary_mismatch` and the process runs in locked mode: `/healthz` 503 with `kek:false`, every other route 503 `kek_unavailable`. `/healthz` re-decrypts the primary canary on each call.
+KMS (`crypto/kms.ts`): REST `encrypt` and `decrypt` with a token the service account signs itself, 5 s timeout, two retries. The account may only encrypt and decrypt with this one key. If KMS refuses or can't be reached, opening and saving values answer 503 `kek_unavailable`; everything else works.
+
+Local keyring (`HUSH_MASTER_KEYS`): one `<id>:<base64 32 bytes>` per line, `id` matching `^[a-z0-9]{1,16}$`. Blank lines and `#` lines ignored. Without KMS the first line locks everything new. `bun run admin gen-key --id k1` prints a line.
+
+Changing the master key: configure the new one next to the old one and restart. `vault.upkeep()` runs at boot and hourly. It locks environment keys again with the current master key and recovery key, and moves values from before environment keys (their `kek_id` is a local key id) onto their environment's key. Only locks change, never `ciphertext`. When the log says `key_upkeep` with `failed: 0`, remove the old key. Removing it too early gives locked mode, not lost data.
+
+Recovery: the private recovery key is a file kept off every server. When KMS is gone for good:
+
+1. `HUSH_MASTER_KEYS=<new line> bun apps/api/src/backup.ts restore <object> <new file> <recovery key file>`
+2. `HUSH_DB_PATH=<new file> HUSH_MASTER_KEYS=<new line> bun run admin recover --recovery-key <file>`
+3. Start the API on that file with the new master key.
+
+Canary: plaintext `hush-kek-canary`, AAD `hush/v1|canary|<id>`, locked directly by each master key and checked at boot; a missing row is created. A master key that does not match the database, or one that stored rows need and is not configured, logs `kek_canary_mismatch` and locks hush until a restart: `/healthz` 503 with `kek:false`, every other route 503 `kek_unavailable`. KMS being down does not lock anything. `/healthz` checks the primary canary, at most once a minute with KMS.
 
 Decrypt paths (the only places `openSecret` runs):
 - `GET E/secrets/:key` (reveal), audited `secret.reveal`.
@@ -106,8 +125,6 @@ Decrypt paths (the only places `openSecret` runs):
 - `POST E/secrets/copy`: decrypt source rows, re-seal under the target context.
 
 Never decrypted: projects list, matrix, `E/secrets` list, versions list, tokens, audit, `/v1/me`. Their responses carry no values.
-
-Rotation: `rewrapDek` exists in `envelope.ts`, but there is no caller. **`admin rotate-kek` is NOT BUILT.** With two keys in the keyring, old rows still decrypt and new writes use the primary, but nothing moves old rows to the new key.
 
 ## 5. Auth
 
@@ -301,7 +318,9 @@ API config (`apps/api/src/config.ts`). Secrets are read from `$CREDENTIALS_DIREC
 
 | name | credential | lost or leaked |
 |---|---|---|
-| `HUSH_MASTER_KEYS` | `master_keys` | Lost: every secret value is unrecoverable; boot goes to locked mode. No escrow. Leaked with a DB copy: all values readable. |
+| `HUSH_KMS_CREDENTIALS` | `kms_credentials` | Lost: make a new key for the service account. Leaked: with a DB copy, values are readable until the account or the KMS key is disabled; every use is in Google's log. |
+| `HUSH_MASTER_KEYS` | `master_keys` | Not used in production once KMS is set up. Lost without KMS: only the recovery key opens values. Leaked with a DB copy: all values readable. |
+| private recovery key | never on a server | Lost: make a new pair and set `HUSH_RECOVERY_KEY`; `upkeep` does the rest. Leaked with a DB copy: all values readable. |
 | `BETTER_AUTH_SECRET` | `better_auth_secret` | Lost or rotated: every dashboard session is invalid and every authenticator stops working; run `admin reset-2fa` for each affected user. CLI tokens unaffected. |
 | `RESEND_API_KEY` | - | Lost: codes and notices stop; password sign-in still works. Leaked: someone can send email from the sending domain; use a sending-only key. |
 | `TURNSTILE_SECRET_KEY` | `turnstile_secret_key` | Lost: email sign-up stops; nothing else does. Leaked: replace it in Cloudflare. |
@@ -309,11 +328,11 @@ API config (`apps/api/src/config.ts`). Secrets are read from `$CREDENTIALS_DIREC
 | `HUSH_PROXY_SECRET` | `proxy_secret` | Lost: set a new one on API and Vercel. Leaked: `/api/auth/*` reachable directly and client IP spoofable; rotate both sides. |
 | `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | planned | Backup credentials; not used by any code yet. |
 
-Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/hush.db`), `HUSH_UI_ORIGIN` (`http://localhost:3000`), `HUSH_SIGNUP` (`first-user`), `HUSH_LOG_LEVEL` (`info`), `HUSH_EMAIL_FROM`, `GITHUB_CLIENT_ID`, `TURNSTILE_SITE_KEY`. Email needs `RESEND_API_KEY` and `HUSH_EMAIL_FROM`; GitHub needs email and both `GITHUB_*` values. Web env: `HUSH_API_URL`, `HUSH_PROXY_SECRET` (server-only, `lib/env.ts`).
+Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/hush.db`), `HUSH_UI_ORIGIN` (`http://localhost:3000`), `HUSH_SIGNUP` (`first-user`), `HUSH_LOG_LEVEL` (`info`), `HUSH_EMAIL_FROM`, `GITHUB_CLIENT_ID`, `TURNSTILE_SITE_KEY`, `HUSH_KMS_KEY` (`projects/…/cryptoKeys/…`), `HUSH_RECOVERY_KEY` (public half; required with KMS in production). Email needs `RESEND_API_KEY` and `HUSH_EMAIL_FROM`; GitHub needs email and both `GITHUB_*` values. Web env: `HUSH_API_URL`, `HUSH_PROXY_SECRET` (server-only, `lib/env.ts`).
 
-Backup design (planned): the bucket holds the DB only (ciphertext, metadata, hashes). The keyring is never in the bucket; keep two copies outside the VPS and the bucket. A restore is proven only when `/healthz` shows `kek:true` and a known key decrypts.
+Backups (`backup.ts`): hourly to `daily/<day mod 14>.backup` in a private bucket. Each one has its own key, locked by the master key and by the recovery key. Before it is saved, the copy is checked and every value of 20 random environments is opened; `restore` opens all of them. A restore is proven only when `/healthz` shows `kek:true` and a known key decrypts.
 
-Admin script (`bun run admin`): built `gen-key`, `create-user`, `disable-user`, `set-password`, `reset-2fa`, `purge-user`, `create-project`, `set-secret`, `create-token`. Each change writes an audit row with actor `admin`. `set-password` revokes the user's sessions, passkeys and API tokens (`--keep-tokens` keeps the tokens). **Not built: `rotate-kek`, `purge-project`.**
+Admin script (`bun run admin`): built `gen-key`, `gen-recovery-key`, `recover`, `create-user`, `disable-user`, `set-password`, `reset-2fa`, `purge-user`, `create-project`, `set-secret`, `create-token`. Each change writes an audit row with actor `admin`. `set-password` revokes the user's sessions, passkeys and API tokens (`--keep-tokens` keeps the tokens). **Not built: `purge-project`.**
 
 Dev caveat: Bun auto-loads `.env`, `.env.local` from the cwd. `bun run cli run ...` from the repo root therefore passes the root `.env.local` (master keys, proxy secret, auth secret) into the child's environment. Use `bun --no-env-file apps/cli/src/index.ts` when the child is anything you do not trust with those values.
 
@@ -322,7 +341,7 @@ Dev caveat: Bun auto-loads `.env`, `.env.local` from the cwd. `bun run cli run .
 | failure | API | dashboard | CLI `run` (non-prod) | CLI `run` (prod) |
 |---|---|---|---|---|
 | API down or unreachable | - | `api_unreachable`, health banner `down`; sign-in proxy returns 503 `api_unreachable` | cached entry within 72 h: warning + run; else exit 4 | exit 5, child not started |
-| wrong or missing KEK | missing: exit 1 at boot; wrong: locked mode, `/healthz` 503 `kek:false`, all else 503 `kek_unavailable` | banner `degraded`; pages show `kek_unavailable` | same as API down (503 is a 5xx) | exit 5 |
+| wrong or missing KEK | missing: exit 1 at boot; wrong: locked mode, `/healthz` 503 `kek:false`, all else 503 `kek_unavailable`; KMS down: only opening and saving values answer 503 | banner `degraded`; pages show `kek_unavailable` | same as API down (503 is a 5xx) | exit 5 |
 | DB locked | `busy_timeout` 5 s, then 500 `internal`; single process makes this rare (admin script running in parallel is the usual cause) | error state | 500 -> treated as 5xx: stale or exit 4 | exit 5 |
 | disk full | SQLite write fails -> 500, transaction rolled back; reads keep working | writes fail | reads fine | reads fine |
 | token revoked or expired | 401 | n/a | token cache dir deleted, exit 3 | exit 3 |
@@ -335,7 +354,7 @@ The clock-skew and disk-full rows are derived from the code paths, not from test
 
 ## 10. Not built (spec items with no code at HEAD)
 
-- `admin rotate-kek`, `admin purge-project`; `apps/api/test/rotation.test.ts`.
+- `admin purge-project`.
 - `deploy/*`: Caddyfile, `hush-api.service`, `litestream.yml`, `litestream.service`, `deploy.sh`, `install.sh`.
 - `build:cli` script, `apps/cli/scripts/build.ts`, release binaries. The CLI runs only via Bun from a repo checkout. The Windows keychain backend exists in code, but no Windows binary does.
 - Dashboard audit page `/[org]/audit`.

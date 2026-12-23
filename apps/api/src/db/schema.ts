@@ -219,6 +219,21 @@ export const secrets = sqliteTable(
   ],
 );
 
+/** One key per environment, locked by the master key and, separately, by the offline recovery key. */
+export const environmentKeys = sqliteTable("environment_keys", {
+  id: text("id").primaryKey(),
+  orgId: text("org_id").notNull(),
+  environmentId: text("environment_id")
+    .notNull()
+    .unique()
+    .references(() => environments.id, { onDelete: "cascade" }),
+  masterKeyId: text("master_key_id").notNull(),
+  wrappedKey: bin("wrapped_key").notNull(),
+  recoveryKeyId: text("recovery_key_id"),
+  recoveryWrappedKey: bin("recovery_wrapped_key"),
+  createdAt: ts("created_at").notNull(),
+});
+
 export const secretVersions = sqliteTable(
   "secret_versions",
   {

@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import pkg from "../package.json" with { type: "json" };
 import { type Keyring, parseKeyring } from "./crypto/keyring";
+import { type KmsConfig, parseKmsConfig } from "./crypto/kms";
+import { checkRecoveryKey } from "./crypto/recovery";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -10,7 +12,12 @@ export type Config = {
   dbPath: string;
   uiOrigin: string;
   signupMode: "first-user" | "open" | "closed";
-  masterKeys: Keyring;
+  /** Master keys this process holds. Without `kms`, the first one locks everything new. */
+  masterKeys?: Keyring;
+  /** Google Cloud KMS. Holds the master key instead of this process. */
+  kms?: KmsConfig;
+  /** Public recovery key. Every environment key is also locked with it. */
+  recoveryKey?: string;
   proxySecret: string;
   betterAuthSecret: string;
   logLevel: LogLevel;
@@ -82,6 +89,28 @@ function loadTurnstile(env: Env): Config["turnstile"] {
   return { siteKey, secret };
 }
 
+/** The master key: in Google Cloud KMS, in this process, or both while moving from one to the other. */
+function loadKeys(env: Env, production: boolean): Pick<Config, "masterKeys" | "kms" | "recoveryKey"> {
+  const resource = env.HUSH_KMS_KEY?.trim();
+  const credentials = optionalSecret(env, "HUSH_KMS_CREDENTIALS", "kms_credentials");
+  if (!resource !== !credentials) throw new ConfigError("KMS needs both HUSH_KMS_KEY and HUSH_KMS_CREDENTIALS");
+  const local = resource
+    ? optionalSecret(env, "HUSH_MASTER_KEYS", "master_keys")
+    : readSecret(env, "HUSH_MASTER_KEYS", "master_keys");
+  const recovery = env.HUSH_RECOVERY_KEY?.trim();
+  // Google can close an account. Without a second way in, that would lose every value.
+  if (production && resource && !recovery) throw new ConfigError("KMS in production needs HUSH_RECOVERY_KEY");
+  try {
+    return {
+      masterKeys: local ? parseKeyring(local) : undefined,
+      kms: resource && credentials ? parseKmsConfig(resource, credentials) : undefined,
+      recoveryKey: recovery ? checkRecoveryKey(recovery) : undefined,
+    };
+  } catch (e) {
+    throw new ConfigError(e instanceof Error ? e.message : "invalid key configuration");
+  }
+}
+
 export function loadConfig(env: Env = process.env): Config {
   const production = env.NODE_ENV === "production";
   const signup = env.HUSH_SIGNUP ?? (production ? "closed" : "first-user");
@@ -95,7 +124,8 @@ export function loadConfig(env: Env = process.env): Config {
       throw new ConfigError("production requires an absolute HUSH_DB_PATH");
     if (!env.HUSH_UI_ORIGIN?.startsWith("https://") || new URL(env.HUSH_UI_ORIGIN).origin !== env.HUSH_UI_ORIGIN)
       throw new ConfigError("production requires an HTTPS HUSH_UI_ORIGIN");
-    if (env.HUSH_MASTER_KEYS) throw new ConfigError("production requires a master key file");
+    if (env.HUSH_MASTER_KEYS || env.HUSH_KMS_CREDENTIALS)
+      throw new ConfigError("production reads the master key and the KMS credentials from files");
     if (signup !== "closed" && !(signup === "open" && email && turnstile))
       throw new ConfigError(
         "production requires closed signup, or open signup with email and the bot check configured",
@@ -116,7 +146,7 @@ export function loadConfig(env: Env = process.env): Config {
     dbPath: env.HUSH_DB_PATH ?? "./data/hush.db",
     uiOrigin: env.HUSH_UI_ORIGIN ?? "http://localhost:3000",
     signupMode: signup,
-    masterKeys: parseKeyring(readSecret(env, "HUSH_MASTER_KEYS", "master_keys")),
+    ...loadKeys(env, production),
     proxySecret: readSecret(env, "HUSH_PROXY_SECRET", "proxy_secret"),
     betterAuthSecret: readSecret(env, "BETTER_AUTH_SECRET", "better_auth_secret"),
     logLevel: level as LogLevel,

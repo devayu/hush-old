@@ -18,8 +18,9 @@ export default async function SecurityPage() {
     >
       <Part title="What happens to a secret" note="Each value has its own key, and that key is locked too.">
         <p>
-          When you save a value, hush makes a new random key, encrypts the value with it (XChaCha20-Poly1305), then
-          locks that key with a master key. The database only ever gets the two locked parts.
+          When you save a value, hush makes a new random key and encrypts the value with it (XChaCha20-Poly1305). It
+          locks that key with the key of the environment, and that one with a master key. The database only ever gets
+          the locked parts.
         </p>
         <p>
           Each value is also tied to its project, environment, name and version. Copy a locked row somewhere else in the
@@ -41,7 +42,7 @@ export default async function SecurityPage() {
               ? [
                   [
                     "The master key never leaves Google Cloud KMS",
-                    "KMS is a service that holds a key and never hands it out. The hush server sends Google a locked data key and gets that one key back. An attacker on the server could ask while they are there, but could not take the master key away. Access can be switched off in one place.",
+                    "KMS is a service that holds a key and never hands it out. The hush server sends Google one locked environment key and gets that one key back. An attacker on the server could ask while they are there, but could not take the master key away. Access can be switched off in one place.",
                   ] as const,
                 ]
               : []),
@@ -84,8 +85,8 @@ export default async function SecurityPage() {
             ...(has("recoveryCopy")
               ? [
                   [
-                    "A recovery copy that is offline",
-                    "Losing the key service would otherwise lose everything. A sealed second copy of the master key is kept off every server.",
+                    "A recovery key that is offline",
+                    "Losing the key service would otherwise lose everything. Every environment key is also locked with a second key that is kept off every server. The server can lock with it but not open.",
                   ] as const,
                 ]
               : []),

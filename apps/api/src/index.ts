@@ -3,6 +3,8 @@ import { createAuth } from "./auth/better-auth";
 import { scheduleBackups } from "./backup";
 import { ConfigError, loadConfig } from "./config";
 import { KeyringError } from "./crypto/keyring";
+import { masterKeys } from "./crypto/master";
+import { createVault } from "./crypto/vault";
 import { createDb } from "./db/client";
 import { runMigrations } from "./db/migrate";
 import { createLogger } from "./log";
@@ -26,9 +28,12 @@ function boot() {
   const db = createDb(config.dbPath, process.env.NODE_ENV === "production");
   runMigrations(db);
   const auth = createAuth(db, config, createMailer(config, log));
-  const app = createApp({ db, auth, config, log });
+  const vault = createVault(db, masterKeys(config), log);
+  const app = createApp({ db, auth, config, vault, log });
   scheduleErasure(db, log);
-  if (process.env.HUSH_BACKUP_BUCKET) scheduleBackups(db, config.masterKeys, log);
+  void vault.upkeep();
+  setInterval(vault.upkeep, 3_600_000).unref();
+  if (process.env.HUSH_BACKUP_BUCKET) scheduleBackups(db, vault.keys, log);
   const server = Bun.serve({ port: config.port, hostname: process.env.HUSH_HOST ?? "127.0.0.1", fetch: app.fetch });
   log.info("listening", { port: server.port, version: config.version });
 }

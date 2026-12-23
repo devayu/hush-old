@@ -43,6 +43,13 @@
       "when": 1798015247392,
       "tag": "0005_erase_deleted_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798015909507,
+      "tag": "0006_environment_keys",
+      "breakpoints": true
     }
   ]
 }

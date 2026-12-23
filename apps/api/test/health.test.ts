@@ -19,7 +19,7 @@ describe("/healthz", () => {
 
   test("wrong master key -> locked mode: healthz 503 kek:false, everything else 503 kek_unavailable", async () => {
     const db = createDb(":memory:");
-    makeTestApp({ db, config: { masterKeys: parseKeyring(generateKeyLine("k1")) } }); // writes canary
+    await makeTestApp({ db, config: { masterKeys: parseKeyring(generateKeyLine("k1")) } }).vault.check(); // writes canary
     const { app } = makeTestApp({ db, config: { masterKeys: parseKeyring(generateKeyLine("k1")) } });
 
     const h = await app.request("/healthz");

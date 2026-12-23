@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { and, eq, isNull } from "drizzle-orm";
 import { createApiToken } from "./auth/api-token";
@@ -5,9 +6,11 @@ import { type Auth, createAuth } from "./auth/better-auth";
 import { forgetDevices } from "./auth/confirm";
 import { removePasskeys } from "./auth/passkeys";
 import { ensurePersonalOrg } from "./auth/personal-org";
-import { loadConfig } from "./config";
-import { checkCanaries } from "./crypto/canary";
+import { type Config, loadConfig } from "./config";
 import { generateKeyLine } from "./crypto/keyring";
+import { masterKeys } from "./crypto/master";
+import { generateRecoveryKey } from "./crypto/recovery";
+import { createVault, recoverKeys, type Vault } from "./crypto/vault";
 import { createDb, type Db } from "./db/client";
 import { runMigrations } from "./db/migrate";
 import { account, apiTokens, environments, orgMembers, orgs, projects, session, twoFactor, users } from "./db/schema";
@@ -20,6 +23,8 @@ import { revokeUserTokens } from "./services/tokens";
 const USAGE = `usage: bun run admin <command> [options]
 
   gen-key --id <id>                                   print a new keyring line
+  gen-recovery-key --out <new file>                   private recovery key to a file, public key printed
+  recover --recovery-key <file>                       lock every environment key with the current master key
   create-user --email <e> [--name <n>]                password from a hidden prompt (or stdin)
   disable-user --email <e>                            disable user, revoke sessions and API tokens
   set-password --email <e>                            set password from prompt/stdin, revoke sessions, passkeys and API tokens
@@ -79,16 +84,13 @@ async function readSecretInput(prompt: string): Promise<string> {
   });
 }
 
-function openDb(): { db: Db; config: ReturnType<typeof loadConfig> } {
+async function openDb(): Promise<{ db: Db; config: Config; vault: Vault }> {
   const config = loadConfig();
   const db = createDb(config.dbPath, process.env.NODE_ENV === "production");
   runMigrations(db);
-  try {
-    checkCanaries(db, config.masterKeys);
-  } catch {
-    fail("kek_canary_mismatch: the master key does not match this database");
-  }
-  return { db, config };
+  const vault = createVault(db, masterKeys(config));
+  if (await vault.isLocked()) fail("kek_canary_mismatch: the master key does not match this database");
+  return { db, config, vault };
 }
 
 function findOrg(db: Db, slug: string) {
@@ -238,6 +240,8 @@ async function main() {
       "expires-days": { type: "string" },
       "no-expiry": { type: "boolean" },
       yes: { type: "boolean" },
+      out: { type: "string" },
+      "recovery-key": { type: "string" },
     },
   });
 
@@ -246,10 +250,28 @@ async function main() {
       process.stdout.write(`${generateKeyLine(o.id ?? fail("--id is required", 2))}\n`);
       return;
     }
+    case "gen-recovery-key": {
+      const out = o.out ?? fail("--out is required", 2);
+      const pair = generateRecoveryKey();
+      writeFileSync(out, `${pair.privateKey}\n`, { mode: 0o600, flag: "wx" });
+      process.stderr.write(`private key saved to ${out}; keep it off every server. Public key:\n`);
+      process.stdout.write(`${pair.publicKey}\n`);
+      return;
+    }
+    case "recover": {
+      const file = o["recovery-key"] ?? fail("--recovery-key is required", 2);
+      const config = loadConfig();
+      const db = createDb(config.dbPath, true);
+      runMigrations(db);
+      const keys = { ...masterKeys(config), recoveryPrivate: readFileSync(file, "utf8").trim() };
+      const count = await recoverKeys(db, keys);
+      process.stdout.write(`${count} environment keys are now locked with the current master key\n`);
+      return;
+    }
     case "create-user": {
       const email = (o.email ?? fail("--email is required", 2)).trim().toLowerCase();
       const name = o.name ?? email.split("@")[0] ?? email;
-      const { db, config } = openDb();
+      const { db, config } = await openDb();
       const password = await readSecretInput(`Password for ${email} (min 12 chars): `);
       if (password.length < 12) fail("password must be at least 12 characters", 2);
       // The operator on the VPS may add users even when public signup is closed.
@@ -267,7 +289,7 @@ async function main() {
     }
     case "disable-user": {
       const email = o.email ?? fail("--email is required", 2);
-      const { db } = openDb();
+      const { db } = await openDb();
       try {
         const res = disableUser(db, email);
         process.stdout.write(`disabled user ${res.email} (${res.userId})\n`);
@@ -279,7 +301,7 @@ async function main() {
     }
     case "set-password": {
       const email = (o.email ?? fail("--email is required", 2)).trim().toLowerCase();
-      const { db, config } = openDb();
+      const { db, config } = await openDb();
       const password = await readSecretInput(`New password for ${email} (min 12 chars): `);
       const auth = createAuth(db, config);
       try {
@@ -294,7 +316,7 @@ async function main() {
       return;
     }
     case "reset-2fa": {
-      const { db } = openDb();
+      const { db } = await openDb();
       try {
         const res = resetTwoFactor(db, o.email ?? fail("--email is required", 2));
         process.stdout.write(`removed the authenticator for ${res.email} (${res.userId}); sessions ended\n`);
@@ -306,7 +328,7 @@ async function main() {
     }
     case "purge-user": {
       const email = (o.email ?? fail("--email is required", 2)).trim().toLowerCase();
-      const { db } = openDb();
+      const { db } = await openDb();
       const user = db.select({ id: users.id }).from(users).where(eq(users.email, email)).get();
       if (!user) fail(`user ${email} not found`);
       if (!o.yes) fail(`this deletes ${email} and everything they stored, for good. Add --yes to go ahead`, 2);
@@ -319,7 +341,7 @@ async function main() {
       return;
     }
     case "create-project": {
-      const { db } = openDb();
+      const { db } = await openDb();
       const org = findOrg(db, o.org ?? fail("--org is required", 2));
       const slug = o.slug ?? fail("--slug is required", 2);
       const owner = db.select().from(orgMembers).where(eq(orgMembers.orgId, org.id)).get();
@@ -337,7 +359,7 @@ async function main() {
     }
     case "set-secret": {
       const key = positionals[0] ?? fail("KEY is required", 2);
-      const { db, config } = openDb();
+      const { db, vault } = await openDb();
       const org = findOrg(db, o.org ?? fail("--org is required", 2));
       const { project, env } = findProjectEnv(
         db,
@@ -346,13 +368,9 @@ async function main() {
         o.env ?? fail("--env is required", 2),
       );
       const value = await readSecretInput(`Value for ${key}: `);
-      const r = upsertSecrets(
-        db,
-        config.masterKeys,
-        { orgId: org.id, projectId: project.id, environmentId: env.id },
-        { [key]: value },
-        { type: "system", id: null, name: "admin" },
-        (tx, out) => {
+      const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
+      const r = await vault.write(ref, (kr) =>
+        upsertSecrets(db, kr, ref, { [key]: value }, { type: "system", id: null, name: "admin" }, (tx, out) => {
           writeAuditRow(tx, {
             orgId: org.id,
             ...ADMIN_ACTOR,
@@ -363,7 +381,7 @@ async function main() {
             environmentSlug: env.slug,
             secretKey: key,
           });
-        },
+        }),
       );
       process.stdout.write(
         `${r.created.length ? "created" : "updated"} ${key} in ${org.slug}/${project.slug}/${env.slug}\n`,
@@ -371,7 +389,7 @@ async function main() {
       return;
     }
     case "create-token": {
-      const { db } = openDb();
+      const { db } = await openDb();
       const email = (o.email ?? fail("--email is required", 2)).trim().toLowerCase();
       const user = db.select().from(users).where(eq(users.email, email)).get() ?? fail(`user ${email} not found`);
       const membership = o.org
