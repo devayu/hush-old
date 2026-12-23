@@ -11,7 +11,10 @@ export function SiteHeader() {
         <Wordmark />
       </Link>
       <nav aria-label="Main" className="-mr-3 flex">
-        <Link href="/security" className={`${link} max-[22rem]:hidden`}>
+        <Link href="/agents" className={link}>
+          Agents
+        </Link>
+        <Link href="/security" className={`${link} max-[23rem]:hidden`}>
           Security
         </Link>
         <Link href="/login" className={link}>

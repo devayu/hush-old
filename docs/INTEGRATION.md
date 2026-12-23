@@ -25,6 +25,8 @@ To work on hush itself, run `apps/cli/bin/hush` from a checkout. Use that launch
 
 ## Set up a new project
 
+With a coding agent: copy the prompt from https://hush.offspace.studio/agents. By hand:
+
 1. Create the project. Use the dashboard, or on the API host:
 
 ```sh

@@ -20,10 +20,19 @@ describe("proxy", () => {
   });
 
   test("only the public pages skip the check", () => {
-    for (const path of ["/terms", "/privacy", "/security", "/login", "/opengraph-image.png"]) {
+    for (const path of ["/terms", "/privacy", "/security", "/agents", "/agents.md", "/login", "/opengraph-image.png"]) {
       expect(guarded(path)).toBe(false);
     }
-    for (const path of ["/", "/open", "/acme", "/security-team", "/terms/x", "/acme/security"]) {
+    for (const path of [
+      "/",
+      "/open",
+      "/acme",
+      "/security-team",
+      "/agents/x",
+      "/agentsxmd",
+      "/terms/x",
+      "/acme/security",
+    ]) {
       expect(guarded(path)).toBe(true);
     }
   });

@@ -4,7 +4,17 @@ import { contact, updated } from "./site";
 import { SiteHeader } from "./site-header";
 
 /** A page people read: cobalt opener, one column at a comfortable measure. */
-export function Article({ title, intro, children }: { title: string; intro: ReactNode; children: ReactNode }) {
+export function Article({
+  title,
+  intro,
+  action,
+  children,
+}: {
+  title: string;
+  intro: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <main>
       <div className="on-cobalt relative isolate">
@@ -21,6 +31,7 @@ export function Article({ title, intro, children }: { title: string; intro: Reac
         >
           <h1 className="max-w-[20ch] type-pixel-hero text-balance">{title}</h1>
           <p className="mt-6 max-w-[38rem] type-lead text-pretty">{intro}</p>
+          {action ? <div className="mt-8">{action}</div> : null}
         </div>
       </div>
       <div className="mx-auto flex w-full max-w-[1680px] flex-col gap-16 px-5 pt-16 pb-24 sm:px-8 md:pt-20 lg:px-12">

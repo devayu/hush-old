@@ -14,6 +14,7 @@ export const SITE_URL = "https://hush.offspace.studio";
 
 /** First path segments the dashboard uses itself. An org with one of these slugs could not be opened. */
 export const RESERVED_ORG_SLUGS = [
+  "agents",
   "api",
   "cli",
   "email",

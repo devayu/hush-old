@@ -72,15 +72,21 @@ export default function LandingPage() {
       </section>
 
       <section className="mx-auto grid w-full max-w-[1680px] gap-x-16 gap-y-20 px-5 py-24 sm:px-8 md:grid-cols-2 md:py-32 lg:px-12">
-        <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex min-w-0 flex-col items-start gap-3">
           <h2 className="type-section text-balance">Run your app with them</h2>
           <p className="type-read text-pretty text-foreground-2">
             Put <code className="type-mono-lg">hush run</code> in front of the command you already use. Your app gets
             the values as environment variables. No .env file is written.
           </p>
-          <pre className="mt-3 overflow-x-auto bg-(--cobalt) px-5 py-4 type-mono-lg text-white">
+          <pre className="mt-3 w-full overflow-x-auto bg-(--cobalt) px-5 py-4 type-mono-lg text-white">
             <code>hush run -p shop -e dev -- npm run dev</code>
           </pre>
+          <Link
+            href="/agents"
+            className="flex min-h-11 items-center type-read font-medium text-accent-text underline underline-offset-4 hover:decoration-2"
+          >
+            Let your coding agent set it up
+          </Link>
         </div>
         <div className="flex min-w-0 flex-col items-start gap-3">
           <h2 className="type-section text-balance">Know when something reads them</h2>

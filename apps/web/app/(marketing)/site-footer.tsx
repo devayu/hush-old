@@ -5,6 +5,7 @@ import { Space } from "./space";
 import { Start } from "./start";
 
 const links = [
+  { href: "/agents", label: "Set up with an agent" },
   { href: "/security", label: "How hush secures things" },
   { href: "/privacy", label: "Privacy" },
   { href: "/terms", label: "Terms" },
