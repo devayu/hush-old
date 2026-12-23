@@ -59,6 +59,12 @@ export default function TermsPage() {
           lost data or indirect damage from using it. Nothing here limits rights that the law doesn't let you give up.
         </p>
       </Part>
+      <Part title="Law and courts">
+        <p>
+          Indian law applies to these terms. Disputes go to the courts in Delhi, unless the law where you live gives you
+          the right to use your own courts.
+        </p>
+      </Part>
       <Part title="Changes and questions">
         <p>
           If we change these terms in a way that matters, we will email you before the change takes effect. For
