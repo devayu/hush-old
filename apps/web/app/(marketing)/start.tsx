@@ -6,11 +6,8 @@ import { getAuthConfig } from "@/lib/auth-config";
 export async function Start() {
   const { signup } = await getAuthConfig();
   return (
-    <div className="flex flex-col items-start gap-4">
-      <Button asChild variant="inverse" size="hero">
-        <Link href={signup ? "/login/sign-up" : "/login"}>{signup ? "Create an account" : "Sign in"}</Link>
-      </Button>
-      {signup ? null : <p className="type-body text-white/90">New accounts are closed for now.</p>}
-    </div>
+    <Button asChild variant="inverse" size="hero" className="w-fit">
+      <Link href={signup ? "/login/sign-up" : "/login"}>{signup ? "Create an account" : "Sign in"}</Link>
+    </Button>
   );
 }
