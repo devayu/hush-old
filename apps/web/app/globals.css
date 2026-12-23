@@ -345,8 +345,8 @@
   position: absolute;
   inset: 0;
   background-image:
-    linear-gradient(to right, var(--grid-ink, #fff2) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--grid-ink, #fff2) 1px, transparent 1px);
+    linear-gradient(to right, var(--grid-ink, #4a6dff80) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-ink, #4a6dff80) 1px, transparent 1px);
   background-size: 5px 5px;
   mask-image:
     radial-gradient(ellipse 48% 70% at 0 20%, #0009, transparent 74%),

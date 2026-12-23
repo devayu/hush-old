@@ -85,7 +85,7 @@ void main() {
   float edge = min((1. - w.x) + .75 * w.y, w.x + .75 * (1. - w.y));
   float grain = hash(cell);
   float density = clamp(1. - edge * 2.3 + wave * .085, 0., 1.) * step(grain * .42, 1. - edge * 2.3 + wave * .085);
-  color = mix(color, wave > 0. ? vec3(1.) : vec3(0., 0., .34), density * (wave > 0. ? .09 : .2));
+  color = mix(color, wave > 0. ? vec3(.18, .33, 1.) : vec3(0., 0., .34), density * (wave > 0. ? .6 : .2));
   float nearby = 1. - length(mid - cursor) / (block * 13.);
   color = mix(color, vec3(1.), step(grain, nearby * 1.1) * nearby * .22);
 

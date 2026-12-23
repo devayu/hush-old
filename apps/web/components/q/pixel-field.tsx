@@ -2,6 +2,7 @@
 
 import { usePixelCanvas } from "./use-pixel-canvas";
 
+/** Light blocks are a brighter blue, not white: white over cobalt greys it and the header looks faded. */
 function paintCorners(ctx: CanvasRenderingContext2D, seconds: number, control = false) {
   const time = seconds * 0.4;
   const { width, height } = ctx.canvas;
@@ -17,8 +18,8 @@ function paintCorners(ctx: CanvasRenderingContext2D, seconds: number, control = 
       const density = 1 - edge * 2.1 + wave * 0.085;
       const threshold = (((x * 73) ^ (y * 151) ^ (x * y * 13)) & 63) / 64;
       if (density < threshold * 0.36) continue;
-      if (!control) ctx.fillStyle = wave > 0 ? "#fff" : "#000057";
-      const opacity = control ? 0.12 + 0.035 * wave : wave > 0 ? 0.12 : 0.36;
+      if (!control) ctx.fillStyle = wave > 0 ? "#2f55ff" : "#000057";
+      const opacity = control ? 0.12 + 0.035 * wave : wave > 0 ? 0.7 : 0.36;
       ctx.globalAlpha = Math.min(1, density) * opacity;
       ctx.fillRect(x, y, 1, 1);
     }
