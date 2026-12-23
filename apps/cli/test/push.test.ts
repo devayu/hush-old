@@ -96,6 +96,36 @@ describe("CLI push vercel", () => {
     expect(r.stdout + r.stderr).not.toContain("vercel-token-xyz");
   });
 
+  test("pushes only selected keys, and nothing when one is missing", async () => {
+    const select = (vercel: unknown) => writeFileSync(join(dir, ".hush.json"), JSON.stringify({ push: { vercel } }));
+    select(["DB_URL"]);
+    envs = [{ key: "API_KEY", type: "encrypted", target: ["production"] }];
+    const listed = await push(["-e", "prod", "-y"]);
+    expect(listed.exitCode).toBe(0);
+    expect(posts()[0]?.body?.map((b) => b.key)).toEqual(["DB_URL"]);
+    expect(listed.stderr).toContain("not selected: API_KEY");
+    expect(listed.stderr).toContain("already in Vercel, left alone: API_KEY");
+    expect(listed.stderr).toContain("Pushed 1 of 1");
+    // The flag wins over the file.
+    await push(["-e", "prod", "-y", "--only", "API_KEY, DB_URL"]);
+    expect(
+      posts()[1]
+        ?.body?.map((b) => b.key)
+        .sort(),
+    ).toEqual(["API_KEY", "DB_URL"]);
+
+    const missing = await push(["-e", "prod", "-y", "--only", "DB_URL,NOPE"]);
+    expect(missing.exitCode).toBe(1);
+    expect(missing.stderr).toContain("missing from");
+    expect(missing.stderr).toContain("NOPE");
+    for (const bad of [[], "DB_URL", [1], null]) {
+      select(bad);
+      expect((await push(["-e", "prod", "-y"])).exitCode).toBe(2);
+    }
+    expect((await push(["-e", "prod", "-y", "--only", ""])).exitCode).toBe(2);
+    expect(posts()).toHaveLength(2);
+  });
+
   test("--dry-run and a missing -y write nothing and never export values", async () => {
     expect((await push(["-e", "prod", "--dry-run"])).exitCode).toBe(0);
     const noYes = await push(["-e", "prod"]);

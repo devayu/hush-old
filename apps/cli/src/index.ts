@@ -48,6 +48,7 @@ push vercel options (token from VERCEL_TOKEN or a hidden prompt):
   --target <name>         production, preview or development (default follows -e)
   --vercel-project <id>   default: VERCEL_PROJECT_ID, then .vercel/project.json
   --vercel-team <id>      team_... (default: VERCEL_ORG_ID, then .vercel/project.json)
+  --only <K1,K2>          push these keys (default: "push.vercel" in .hush.json, else all)
   --dry-run               show key names that would change, push nothing
   -y, --yes               skip the confirmation (required without a terminal)
 
@@ -91,6 +92,7 @@ const VALUE_FLAGS = new Set([
   "--target",
   "--vercel-project",
   "--vercel-team",
+  "--only",
 ]);
 
 function extractCommandName(args: string[]): string | undefined {
@@ -296,6 +298,7 @@ async function main(argv: string[]): Promise<number> {
         target: { type: "string" },
         "vercel-project": { type: "string" },
         "vercel-team": { type: "string" },
+        only: { type: "string" },
         "dry-run": { type: "boolean" },
         yes: { type: "boolean", short: "y" },
       });
@@ -312,6 +315,7 @@ async function main(argv: string[]): Promise<number> {
         target: values.target,
         vercelProject: values["vercel-project"],
         vercelTeam: values["vercel-team"],
+        only: values.only,
         dryRun: values["dry-run"],
         yes: values.yes,
       });

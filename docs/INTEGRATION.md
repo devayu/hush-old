@@ -182,7 +182,13 @@ hush push vercel -e prod                       # asks before writing; -y in CI
 vercel redeploy <deployment-url>               # Vercel applies env changes to new deployments only
 ```
 
-`prod` goes to production, `staging` to preview, `dev` to development; use `--target` for anything else. Values are stored as Vercel sensitive variables, which cannot be read back. This is a copy, not a live link: run it again after changing a secret in hush. It never deletes, so remove a retired key in Vercel yourself. A key that Vercel shares between several targets, or that an integration manages, is skipped with exit 1. hush records the push as a normal export.
+`prod` goes to production, `staging` to preview, `dev` to development; use `--target` for anything else. Values are stored as Vercel sensitive variables, which cannot be read back. By default every key goes. To keep the others out of Vercel, list the ones it needs in `.hush.json`, or pass `--only KEY,KEY` once:
+
+```json
+"push": { "vercel": ["DATABASE_URL", "BETTER_AUTH_SECRET"] }
+```
+
+If a listed key is missing from hush, nothing is pushed and it exits 1. This is a copy, not a live link: run it again after changing a secret in hush. It never deletes, so remove a retired key in Vercel yourself. A key that Vercel shares between several targets, or that an integration manages, is skipped with exit 1. hush records the push as a normal export.
 
 Node or Bun servers:
 
@@ -247,7 +253,7 @@ Exit codes: 0 ok, 1 general, 2 usage/config, 3 auth, 4 API unreachable (non-prod
 
 ## Security notes
 
-- `.hush.json` holds no secrets: `api`, `org`, `project`, `environment`, optional `required`. `init` suggests committing it, which suits a solo repo with one hosted API. If the API URL or org differs between machines (local API, a second account), do not commit it. Gitignore it and use `--api`/`HUSH_*` vars instead.
+- `.hush.json` holds no secrets: `api`, `org`, `project`, `environment`, optional `required` and `push`. `init` suggests committing it, which suits a solo repo with one hosted API. If the API URL or org differs between machines (local API, a second account), do not commit it. Gitignore it and use `--api`/`HUSH_*` vars instead.
 - Never commit, sync or bake in a pulled file. Prefer `run`.
 - Never log the environment of a process started by `hush run`.
 - A leaked value: rotate it at the provider first, then `hush set KEY`. Other machines pick up the change at their next revalidation, within 60 s. `hush run --refresh` forces it now.

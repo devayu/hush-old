@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ExportResponse } from "@hush/shared";
-import { type CommonFlags, isProdEnv, nonEmpty, resolveTarget } from "../config";
+import { type CommonFlags, isProdEnv, nonEmpty, PROJECT_FILE, type ProjectFile, resolveTarget } from "../config";
 import { CliError, EXIT } from "../errors";
 import { envPath, requestJson } from "../http";
 import { readHidden, readLine } from "../prompt";
@@ -19,12 +19,13 @@ export type PushVercelOpts = CommonFlags & {
   target?: string;
   vercelProject?: string;
   vercelTeam?: string;
+  only?: string;
   dryRun?: boolean;
   yes?: boolean;
 };
 
 export const PUSH_USAGE =
-  "usage: hush push vercel [-p project] [-e env] [--target production|preview|development] [--vercel-project ID] [--vercel-team ID] [--dry-run] [-y]";
+  "usage: hush push vercel [-p project] [-e env] [--target production|preview|development] [--vercel-project ID] [--vercel-team ID] [--only KEY,KEY] [--dry-run] [-y]";
 
 function resolveVercelTarget(flag: string | undefined, env: string): VercelTarget {
   if (flag !== undefined) {
@@ -36,6 +37,18 @@ function resolveVercelTarget(flag: string | undefined, env: string): VercelTarge
   if (env === "staging" || env === "preview") return "preview";
   if (env === "dev" || env === "development") return "development";
   throw new CliError(`no default Vercel target for environment "${env}"; pass --target`, EXIT.usage);
+}
+
+/** `--only` > `push.vercel` in `.hush.json` > null (every key). */
+function selectedKeys(only: string | undefined, pf: ProjectFile | undefined): string[] | null {
+  const fromFile: unknown = pf?.push?.vercel;
+  if (only === undefined && fromFile === undefined) return null;
+  const list = only !== undefined ? only.split(",").map((k) => k.trim()) : fromFile;
+  if (!Array.isArray(list) || list.length === 0 || !list.every((k) => typeof k === "string" && k)) {
+    const where = only !== undefined ? "--only" : `"push.vercel" in ${PROJECT_FILE}`;
+    throw new CliError(`${where} must list at least one key name`, EXIT.usage);
+  }
+  return [...new Set(list as string[])];
 }
 
 /** Flags > `VERCEL_PROJECT_ID` / `VERCEL_ORG_ID` > `.vercel/project.json` in cwd. A team never mixes with another source's project. */
@@ -72,12 +85,13 @@ function resolveVercelProject(opts: PushVercelOpts): { projectId: string; teamId
 /**
  * `hush push vercel`: copies one hush environment into one Vercel target.
  * Values go straight from this process to Vercel; nothing is written to disk and only key names are printed.
- * Never deletes: keys that exist only in Vercel are listed and left alone.
+ * Never deletes: other keys already in Vercel are listed and left alone.
  */
 export async function pushVercel(opts: PushVercelOpts): Promise<number> {
   const project = resolveVercelProject(opts);
   const source = await resolveTarget(opts);
   const target = resolveVercelTarget(opts.target, source.env);
+  const selected = selectedKeys(opts.only, source.projectFile);
   const interactive = Boolean(process.stdin.isTTY);
   if (!opts.dryRun && !opts.yes && !interactive) {
     throw new CliError("not a terminal: pass -y to push, or --dry-run to preview", EXIT.usage);
@@ -96,19 +110,24 @@ export async function pushVercel(opts: PushVercelOpts): Promise<number> {
     source.token,
     envPath(source.org, source.project, source.env, "/secrets"),
   );
+  const inHush = list.secrets.map((s) => s.key);
+  // A half-filled environment is worse than none, so a listed key that hush lacks stops the push.
+  const missing = (selected ?? []).filter((k) => !inHush.includes(k));
+  if (missing.length > 0) {
+    throw new CliError(`missing from ${from}: ${missing.join(", ")}; nothing was pushed`, EXIT.general);
+  }
+  const wanted = selected ?? inHush;
   const existing = await listProjectEnv(link, target);
-  const plan = planPush(
-    list.secrets.map((s) => s.key),
-    existing,
-    target,
-  );
+  const plan = planPush(wanted, existing, target);
 
   const say = (s: string) => process.stderr.write(`${s}\n`);
   say(`${from} -> Vercel ${name} (${link.teamId ?? "personal account"}), ${target}`);
   if (plan.create.length) say(`  create: ${plan.create.join(", ")}`);
   if (plan.update.length) say(`  overwrite: ${plan.update.join(", ")}`);
   for (const b of plan.blocked) say(`  skip: ${b.key} (${b.reason})`);
-  if (plan.extra.length) say(`  only in Vercel, left alone: ${plan.extra.join(", ")}`);
+  if (plan.extra.length) say(`  already in Vercel, left alone: ${plan.extra.join(", ")}`);
+  const unlisted = inHush.filter((k) => !wanted.includes(k));
+  if (unlisted.length) say(`  not selected: ${unlisted.sort().join(", ")}`);
 
   const keys = [...plan.create, ...plan.update];
   const skipped = plan.blocked.length > 0 ? EXIT.general : EXIT.ok;
@@ -142,6 +161,6 @@ export async function pushVercel(opts: PushVercelOpts): Promise<number> {
 
   const failed = await pushProjectEnv(link, target, values);
   for (const f of failed) say(`hush: Vercel rejected ${f.key} (${f.code})`);
-  say(`Pushed ${keys.length - failed.length} of ${list.secrets.length}. Redeploy for Vercel to use them.`);
+  say(`Pushed ${keys.length - failed.length} of ${wanted.length}. Redeploy for Vercel to use them.`);
   return failed.length > 0 ? EXIT.general : skipped;
 }

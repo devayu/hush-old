@@ -12,6 +12,8 @@ export type ProjectFile = {
   project?: string;
   environment?: string;
   required?: string[];
+  /** Keys each `hush push` destination gets. Without a list it gets every key. */
+  push?: { vercel?: string[] };
 };
 
 export type HostEntry = { token: string; tokenId: string; orgSlug: string };
