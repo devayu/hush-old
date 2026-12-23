@@ -35,7 +35,11 @@ function boot() {
   setInterval(vault.upkeep, 3_600_000).unref();
   if (process.env.HUSH_BACKUP_BUCKET) scheduleBackups(db, vault.keys, log);
   const server = Bun.serve({ port: config.port, hostname: process.env.HUSH_HOST ?? "127.0.0.1", fetch: app.fetch });
-  log.info("listening", { port: server.port, version: config.version });
+  log.info("listening", {
+    port: server.port,
+    version: config.version,
+    masterKey: config.kms ? (config.masterKeys ? "kms, local key still loaded" : "kms") : "local",
+  });
 }
 
 boot();
