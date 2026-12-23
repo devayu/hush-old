@@ -11,6 +11,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: "hush",
   description: "Developer secrets manager",
+  // Mail apps and link previews ask for this path by name.
+  icons: { icon: { url: "/icon.svg", type: "image/svg+xml", sizes: "any" }, apple: "/apple-touch-icon.png" },
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

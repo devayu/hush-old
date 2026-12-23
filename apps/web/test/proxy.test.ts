@@ -23,6 +23,7 @@ describe("proxy", () => {
     for (const path of ["/terms", "/privacy", "/security", "/agents", "/agents.md", "/login", "/opengraph-image.png"]) {
       expect(guarded(path)).toBe(false);
     }
+    for (const path of ["/favicon.ico", "/icon.svg", "/apple-touch-icon.png"]) expect(guarded(path)).toBe(false);
     for (const path of [
       "/",
       "/open",

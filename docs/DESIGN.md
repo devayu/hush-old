@@ -1,6 +1,6 @@
 # hush design system
 
-Hush uses a cobalt navigation bar, square reading surfaces and a tilted white label with a pixel lock. The same lock appears on project folders and the app icon. The sign-in page pairs a cobalt halftone astronaut in a hush pose with a plain reading surface.
+Hush uses a cobalt navigation bar, square reading surfaces and a tilted white label with a pixel lock. The same lock appears on project folders and the app icon. `app/favicon.ico` and `public/apple-touch-icon.png` are drawn from `app/icon.svg`; mail apps use them as the sender picture, so redraw both when the icon changes. The sign-in page pairs a cobalt halftone astronaut in a hush pose with a plain reading surface.
 
 ## Layout and alignment
 
