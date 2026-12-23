@@ -28,7 +28,7 @@ function fillPath(
 }
 
 describe("authz matrix over app.routes (C6)", () => {
-  test("every route except /healthz and /api/auth/* -> 401 with no auth, 404 cross-org", async () => {
+  test("every route except /healthz, /auth-config and /api/auth/* -> 401 with no auth, 404 cross-org", async () => {
     const t = makeTestApp({ config: { signupMode: "open" } });
     const alice = await seedUser(t, "alice@a.dev");
     const bob = await seedUser(t, "bob@b.dev");
@@ -51,7 +51,7 @@ describe("authz matrix over app.routes (C6)", () => {
     const protectedRoutes: { method: string; path: string }[] = [];
     for (const r of t.app.routes) {
       if (r.method === "ALL" || r.path.endsWith("/*")) continue;
-      if (r.path === "/healthz" || r.path.startsWith("/api/auth/")) continue;
+      if (r.path === "/healthz" || r.path === "/auth-config" || r.path.startsWith("/api/auth/")) continue;
       const key = `${r.method} ${r.path}`;
       if (seen.has(key)) continue;
       seen.add(key);

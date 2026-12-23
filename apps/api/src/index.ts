@@ -6,6 +6,7 @@ import { KeyringError } from "./crypto/keyring";
 import { createDb } from "./db/client";
 import { runMigrations } from "./db/migrate";
 import { createLogger } from "./log";
+import { createMailer } from "./services/mailer";
 
 function boot() {
   let config: ReturnType<typeof loadConfig>;
@@ -23,7 +24,7 @@ function boot() {
   const log = createLogger(config.logLevel);
   const db = createDb(config.dbPath, process.env.NODE_ENV === "production");
   runMigrations(db);
-  const auth = createAuth(db, config);
+  const auth = createAuth(db, config, createMailer(config, log));
   const app = createApp({ db, auth, config, log });
   if (process.env.HUSH_BACKUP_BUCKET) scheduleBackups(db, config.masterKeys, log);
   const server = Bun.serve({ port: config.port, hostname: process.env.HUSH_HOST ?? "127.0.0.1", fetch: app.fetch });

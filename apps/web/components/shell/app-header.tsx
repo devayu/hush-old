@@ -56,7 +56,7 @@ export function AppHeader({ me }: { me: MeResponse | null }) {
       <div className="flex items-center justify-self-end gap-2">
         <StatusLight className="mr-3 max-lg:hidden" />
         <ThemeTogglePill compact />
-        <UserMenu user={me?.user ?? null} />
+        <UserMenu />
       </div>
     </header>
   );

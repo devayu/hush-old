@@ -1,36 +1,293 @@
-import { betterAuth } from "better-auth";
+import { createHmac } from "node:crypto";
+import type { AuditAction } from "@hush/shared";
+import { type BetterAuthPlugin, betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { APIError, createAuthMiddleware } from "better-auth/api";
-import { count, eq } from "drizzle-orm";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
+import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
+import { emailOTP, twoFactor } from "better-auth/plugins";
+import { and, count, eq, lt, ne, notExists } from "drizzle-orm";
 import type { Config } from "../config";
 import type { Db } from "../db/client";
-import { account, session, users, verification } from "../db/schema";
+import { account, orgMembers, session, twoFactor as twoFactorTable, users, verification } from "../db/schema";
+import { HttpError } from "../errors";
 import { newId } from "../ids";
+import { TokenBucketLimiter } from "../middleware/rateLimit";
 import { primaryOrgIdForUser, writeAuditRow } from "../services/audit";
+import { CODE_TTL_MINUTES, type Mailer, type NoticeKind } from "../services/mailer";
+import { revokeUserTokens } from "../services/tokens";
+import { createConfirmIdentity, forgetTrustedDevices, signInMethods } from "./confirm";
 import { ensurePersonalOrg } from "./personal-org";
 
-type AuthConfig = Pick<Config, "uiOrigin" | "betterAuthSecret" | "signupMode">;
+type AuthConfig = Pick<Config, "uiOrigin" | "betterAuthSecret" | "signupMode" | "github">;
 
-function bodyEmail(body: unknown): string | null {
-  if (!body || typeof body !== "object") return null;
-  const email = (body as { email?: unknown }).email;
-  return typeof email === "string" && email.trim() ? email.trim().toLowerCase() : null;
+const GITHUB_CALLBACK = "/callback/:id";
+
+/**
+ * The only Better Auth endpoints the API serves. Everything else answers 404, above all
+ * `/sign-in/email-otp` (would skip the password and the authenticator) and
+ * `/two-factor/get-totp-uri` (would show the authenticator secret again).
+ */
+export const AUTH_ROUTES: ReadonlySet<string> = new Set([
+  "GET /get-session",
+  "POST /sign-in/email",
+  "POST /sign-up/email",
+  "POST /sign-in/social",
+  "GET /callback/github",
+  "POST /sign-out",
+  "POST /change-password",
+  "POST /email-otp/send-verification-otp",
+  "POST /email-otp/verify-email",
+  "POST /email-otp/request-password-reset",
+  "POST /email-otp/reset-password",
+  "POST /two-factor/enable",
+  "POST /two-factor/disable",
+  "POST /two-factor/verify-totp",
+  "POST /two-factor/verify-backup-code",
+  "POST /two-factor/generate-backup-codes",
+  "POST /link-social",
+]);
+
+/** Signed-in steps that need proof of identity again. See `createConfirmIdentity`. */
+const CONFIRMED_PATHS = new Set([
+  "/change-password",
+  "/two-factor/enable",
+  "/two-factor/disable",
+  "/two-factor/generate-backup-codes",
+  "/link-social",
+]);
+
+/** Paths that send an email to an address the caller typed. */
+const EMAILING_PATHS = new Set([
+  "/sign-up/email",
+  "/email-otp/send-verification-otp",
+  "/email-otp/request-password-reset",
+]);
+
+/**
+ * Paths that may create a session for a user with an authenticator. The two sign-in paths are safe because the
+ * two-factor hook below deletes that session and asks for a code. Any other path is refused.
+ */
+const SESSION_PATHS_WITH_2FA = new Set([
+  "/sign-in/email",
+  GITHUB_CALLBACK,
+  "/two-factor/verify-totp",
+  "/two-factor/verify-backup-code",
+  "/change-password",
+]);
+
+const DAY_MS = 86_400_000;
+
+function bodyString(body: unknown, key: string): string | undefined {
+  if (!body || typeof body !== "object") return undefined;
+  const v = (body as Record<string, unknown>)[key];
+  return typeof v === "string" ? v : undefined;
 }
 
-export function createAuth(db: Db, config: AuthConfig) {
+function bodyEmail(body: unknown): string | null {
+  return bodyString(body, "email")?.trim().toLowerCase() || null;
+}
+
+const STATUS_NAMES = {
+  400: "BAD_REQUEST",
+  403: "FORBIDDEN",
+  409: "CONFLICT",
+  429: "TOO_MANY_REQUESTS",
+} as const;
+
+function toApiError(e: unknown): unknown {
+  if (!(e instanceof HttpError)) return e;
+  const status = STATUS_NAMES[e.status as keyof typeof STATUS_NAMES] ?? "INTERNAL_SERVER_ERROR";
+  const retry = e.retryAfterSeconds === undefined ? undefined : { "x-retry-after": String(e.retryAfterSeconds) };
+  return new APIError(status, { code: e.code, message: e.message }, retry);
+}
+
+export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
   // Captures the signing-out userId before /sign-out deletes the session row.
   const signOutUserByRequest = new WeakMap<Request, string>();
+  // Marks /two-factor/verify-totp requests that turned the authenticator on (as opposed to signing in).
+  const enabledTwoFactor = new WeakSet<Request>();
+  const mailLimiter = new TokenBucketLimiter(5, 3600);
 
-  return betterAuth({
+  const key = async () => (await auth.$context).secretConfig;
+  const confirm = createConfirmIdentity(
+    db,
+    config.betterAuthSecret,
+    {
+      encrypt: async (data) => symmetricEncrypt({ key: await key(), data }),
+      decrypt: async (data) => symmetricDecrypt({ key: await key(), data }),
+      verifyPassword: async (v) => (await auth.$context).password.verify(v),
+    },
+    mailer,
+  );
+
+  type HookContext = { headers?: Headers | undefined };
+  type AuditUser = { id: string; email: string };
+
+  function auditUser(
+    ctx: HookContext,
+    action: AuditAction,
+    user: AuditUser,
+    extra: { metadata?: Record<string, unknown>; actorType?: "user" | "anonymous" } = {},
+  ) {
+    const anonymous = extra.actorType === "anonymous";
+    writeAuditRow(db, {
+      orgId: primaryOrgIdForUser(db, user.id),
+      actorType: anonymous ? "anonymous" : "user",
+      actorId: anonymous ? null : user.id,
+      actorName: anonymous ? null : user.email,
+      action,
+      target: user.email,
+      ip: ctx.headers?.get("x-hush-client-ip") || null,
+      userAgent: ctx.headers?.get("user-agent") || null,
+      requestId: ctx.headers?.get("x-request-id") || null,
+      metadata: extra.metadata,
+    });
+  }
+
+  const findUser = (where: { id: string } | { email: string }) =>
+    db
+      .select({ id: users.id, email: users.email, emailVerified: users.emailVerified })
+      .from(users)
+      .where("id" in where ? eq(users.id, where.id) : eq(users.email, where.email))
+      .get();
+
+  /** Sign-ups that never entered their code hold no data. Removing them frees the address again. */
+  function dropAbandonedSignUps() {
+    db.delete(users)
+      .where(
+        and(
+          eq(users.emailVerified, false),
+          lt(users.createdAt, new Date(Date.now() - DAY_MS)),
+          notExists(db.select({ id: orgMembers.orgId }).from(orgMembers).where(eq(orgMembers.userId, users.id))),
+        ),
+      )
+      .run();
+  }
+
+  const twoFactorPlugin = twoFactor({ issuer: "hush", allowPasswordless: true });
+  // The plugin only challenges password sign-in. GitHub sign-in must not be a way around the authenticator.
+  for (const hook of twoFactorPlugin.hooks.after) {
+    const matches = hook.matcher;
+    hook.matcher = (ctx) => ctx.path === GITHUB_CALLBACK || matches(ctx);
+  }
+
+  /** Listed last, so it sees the outcome after the two-factor plugin has replaced the session with a challenge. */
+  const auditPlugin = {
+    id: "hush-audit",
+    hooks: {
+      after: [
+        {
+          matcher: () => true,
+          handler: createAuthMiddleware(async (ctx) => {
+            const { returned, newSession } = ctx.context;
+            const notify = (kind: NoticeKind, email: string) => mailer?.notice(email, kind);
+
+            if (ctx.path === GITHUB_CALLBACK) {
+              if (newSession) {
+                auditUser(ctx, "auth.login", newSession.user, { metadata: { method: "github" } });
+              } else if (returned && typeof returned === "object" && "twoFactorRedirect" in returned) {
+                const to = ctx.context.responseHeaders?.get("location") ?? "/";
+                const target = new URL(to, config.uiOrigin);
+                const next = encodeURIComponent(target.pathname + target.search);
+                throw ctx.redirect(`${config.uiOrigin}/login/code?next=${next}`);
+              }
+              return;
+            }
+
+            const failed = returned instanceof APIError;
+            const user = ctx.context.session?.user ?? newSession?.user;
+
+            switch (ctx.path) {
+              case "/sign-in/email": {
+                if (!failed) {
+                  if (newSession) auditUser(ctx, "auth.login", newSession.user, { metadata: { method: "password" } });
+                  return;
+                }
+                const code = returned.body?.code;
+                const email = bodyEmail(ctx.body);
+                const known = email ? findUser({ email }) : undefined;
+                const disabled = code === "user_disabled" || code === "USER_DISABLED";
+                writeAuditRow(db, {
+                  orgId: known ? primaryOrgIdForUser(db, known.id) : "-",
+                  actorType: disabled && known ? "user" : "anonymous",
+                  actorId: disabled ? (known?.id ?? null) : null,
+                  actorName: disabled ? (known?.email ?? email) : null,
+                  action: disabled ? "auth.login_disabled" : "auth.login_failed",
+                  target: disabled ? (known?.email ?? email) : email,
+                  ip: ctx.headers?.get("x-hush-client-ip") || null,
+                  userAgent: ctx.headers?.get("user-agent") || null,
+                  requestId: ctx.headers?.get("x-request-id") || null,
+                });
+                return;
+              }
+
+              case "/two-factor/verify-totp":
+              case "/two-factor/verify-backup-code": {
+                if (failed) {
+                  // No session yet, so the user comes from the signed challenge cookie.
+                  const cookie = ctx.context.createAuthCookie("two_factor");
+                  const id = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+                  const challenge = id ? await ctx.context.internalAdapter.findVerificationValue(id) : null;
+                  const target = challenge ? findUser({ id: challenge.value }) : undefined;
+                  if (target) auditUser(ctx, "auth.two_factor_failed", target, { actorType: "anonymous" });
+                  return;
+                }
+                if (!newSession) return;
+                if (ctx.request && enabledTwoFactor.has(ctx.request)) {
+                  // Sessions opened before the authenticator was set up never proved the second factor.
+                  db.delete(session)
+                    .where(and(eq(session.userId, newSession.user.id), ne(session.token, newSession.session.token)))
+                    .run();
+                  auditUser(ctx, "auth.two_factor_on", newSession.user);
+                  notify("two_factor_on", newSession.user.email);
+                  return;
+                }
+                const method = ctx.path === "/two-factor/verify-totp" ? "authenticator" : "backup_code";
+                auditUser(ctx, "auth.login", newSession.user, { metadata: { secondFactor: method } });
+                return;
+              }
+
+              case "/sign-out": {
+                const id = !failed && ctx.request ? signOutUserByRequest.get(ctx.request) : undefined;
+                const target = id ? findUser({ id }) : undefined;
+                if (target) auditUser(ctx, "auth.logout", target);
+                return;
+              }
+            }
+
+            if (failed || !user) return;
+            switch (ctx.path) {
+              case "/change-password":
+                forgetTrustedDevices(db, user.id);
+                auditUser(ctx, "auth.password_change", user);
+                notify("password_changed", user.email);
+                return;
+              case "/two-factor/disable":
+                forgetTrustedDevices(db, user.id);
+                auditUser(ctx, "auth.two_factor_off", user);
+                notify("two_factor_off", user.email);
+                return;
+              case "/two-factor/generate-backup-codes":
+                auditUser(ctx, "auth.backup_codes_new", user);
+                return;
+            }
+          }),
+        },
+      ],
+    },
+  } satisfies BetterAuthPlugin;
+
+  const auth = betterAuth({
     appName: "hush",
     baseURL: config.uiOrigin,
     basePath: "/api/auth",
     trustedOrigins: [config.uiOrigin],
     secret: config.betterAuthSecret,
     telemetry: { enabled: false },
+    onAPIError: { errorURL: `${config.uiOrigin}/login` },
     database: drizzleAdapter(db, {
       provider: "sqlite",
-      schema: { users, session, account, verification },
+      schema: { users, session, account, verification, twoFactor: twoFactorTable },
     }),
     user: {
       modelName: "users",
@@ -38,7 +295,64 @@ export function createAuth(db: Db, config: AuthConfig) {
         disabledAt: { type: "date", required: false, input: false },
       },
     },
-    emailAndPassword: { enabled: true, disableSignUp: config.signupMode === "closed", minPasswordLength: 12 },
+    account: {
+      // Sign-in only needs the GitHub account id. See the `account` database hooks: tokens are never stored.
+      updateAccountOnSignIn: false,
+      accountLinking: { enabled: true, disableImplicitLinking: true, allowDifferentEmails: true },
+    },
+    socialProviders: config.github
+      ? { github: { clientId: config.github.clientId, clientSecret: config.github.clientSecret } }
+      : {},
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: config.signupMode === "closed",
+      minPasswordLength: 12,
+      requireEmailVerification: mailer !== undefined,
+      revokeSessionsOnPasswordReset: true,
+      onExistingUserSignUp: async ({ user }) => {
+        if (user.emailVerified) mailer?.notice(user.email, "account_exists");
+      },
+      onPasswordReset: async ({ user }, request) => {
+        // A reset is how a taken-over account is recovered, so credentials minted meanwhile must die too.
+        const tokensRevoked = revokeUserTokens(db, user.id);
+        forgetTrustedDevices(db, user.id);
+        auditUser({ headers: request?.headers }, "auth.password_reset", user, { metadata: { tokensRevoked } });
+        mailer?.notice(user.email, "password_reset");
+      },
+    },
+    emailVerification: {
+      autoSignInAfterVerification: false,
+      afterEmailVerification: async (user, request) => {
+        ensurePersonalOrg(db, { id: user.id, email: user.email });
+        auditUser({ headers: request?.headers }, "user.create", user, { metadata: { method: "password" } });
+      },
+    },
+    plugins: [
+      twoFactorPlugin,
+      ...(mailer
+        ? [
+            emailOTP({
+              expiresIn: CODE_TTL_MINUTES * 60,
+              allowedAttempts: 5,
+              sendVerificationOnSignUp: true,
+              rateLimit: { window: 60, max: 5 },
+              storeOTP: {
+                hash: async (otp) =>
+                  createHmac("sha256", config.betterAuthSecret).update(`hush/email-otp/${otp}`).digest("hex"),
+              },
+              sendVerificationOTP: async ({ email, otp, type }) => {
+                const user = findUser({ email });
+                if (type === "forget-password" && user) mailer.code(user.email, "reset", otp);
+                // Sign-up answers the same for a taken address; its owner gets `account_exists` instead of a code.
+                if (type === "email-verification" && user && !user.emailVerified) {
+                  mailer.code(user.email, "verify", otp);
+                }
+              },
+            }),
+          ]
+        : []),
+      auditPlugin,
+    ],
     advanced: {
       cookiePrefix: "hush",
       database: { generateId: () => newId() },
@@ -57,29 +371,77 @@ export function createAuth(db: Db, config: AuthConfig) {
       customRules: {
         "/sign-in/email": { window: 60, max: 5 },
         "/sign-up/email": { window: 3600, max: 3 },
+        "/sign-in/social": { window: 60, max: 10 },
       },
     },
     databaseHooks: {
       user: {
         create: {
-          before: async () => {
-            if (config.signupMode === "open") return;
-            const row = db.select({ n: count() }).from(users).get();
-            if (config.signupMode === "closed" || (row?.n ?? 0) > 0) {
-              throw new APIError("FORBIDDEN", { code: "signup_closed", message: "signup_closed" });
+          before: async (user, ctx) => {
+            if (config.signupMode !== "open") {
+              const row = db.select({ n: count() }).from(users).get();
+              if (config.signupMode === "closed" || (row?.n ?? 0) > 0) {
+                throw new APIError("FORBIDDEN", { code: "signup_closed", message: "signup_closed" });
+              }
+            }
+            if (ctx?.path === GITHUB_CALLBACK && !user.emailVerified) {
+              throw new APIError("FORBIDDEN", {
+                code: "github_email_unverified",
+                message: "Verify your email on GitHub first.",
+              });
+            }
+            // Without email there is nothing to verify against: the operator vouches for the account.
+            if (!mailer) return { data: { ...user, emailVerified: true } };
+          },
+          after: async (user, ctx) => {
+            // An unverified sign-up gets no org, so it cannot hold an org name it never earned.
+            if (!user.emailVerified) return;
+            ensurePersonalOrg(db, { id: user.id, email: user.email });
+            if (ctx?.path === GITHUB_CALLBACK) {
+              auditUser(ctx, "user.create", user, { metadata: { method: "github" } });
             }
           },
-          after: async (user) => {
-            ensurePersonalOrg(db, { id: user.id, email: user.email });
+        },
+        update: {
+          after: async (user, ctx) => {
+            if (ctx?.path === "/two-factor/verify-totp" && ctx.request && user.twoFactorEnabled) {
+              enabledTwoFactor.add(ctx.request);
+            }
           },
+        },
+      },
+      account: {
+        create: {
+          before: async (row) => ({ data: { ...row, accessToken: null, refreshToken: null, idToken: null } }),
+          after: async (row, ctx) => {
+            if (row.providerId !== "github" || !ctx) return;
+            const user = findUser({ id: row.userId });
+            if (!user) return;
+            auditUser(ctx, "auth.github_connect", user);
+            // A brand new GitHub sign-up has no other way in yet, so there is nothing to warn about.
+            if (signInMethods(db, user.id).password) mailer?.notice(user.email, "github_connected");
+          },
+        },
+        update: {
+          before: async (row) => ({ data: { ...row, accessToken: null, refreshToken: null, idToken: null } }),
         },
       },
       session: {
         create: {
-          before: async (s) => {
-            const u = db.select({ disabledAt: users.disabledAt }).from(users).where(eq(users.id, s.userId)).get();
+          before: async (s, ctx) => {
+            const u = db
+              .select({ disabledAt: users.disabledAt, twoFactorEnabled: users.twoFactorEnabled })
+              .from(users)
+              .where(eq(users.id, s.userId))
+              .get();
             if (u?.disabledAt) {
               throw new APIError("FORBIDDEN", { code: "user_disabled", message: "This account is disabled." });
+            }
+            if (u?.twoFactorEnabled && !SESSION_PATHS_WITH_2FA.has(ctx?.path ?? "")) {
+              throw new APIError("FORBIDDEN", {
+                code: "two_factor_required",
+                message: "Sign in with your authenticator.",
+              });
             }
           },
         },
@@ -93,102 +455,62 @@ export function createAuth(db: Db, config: AuthConfig) {
       },
     },
     hooks: {
-      after: createAuthMiddleware(async (ctx) => {
-        const ip = ctx.headers?.get("x-hush-client-ip") || null;
-        const userAgent = ctx.headers?.get("user-agent") || null;
-        const requestId = ctx.headers?.get("x-request-id") || null;
-        const returned = ctx.context.returned;
-        const isApiError = returned instanceof APIError;
-
-        if (ctx.path === "/sign-in/email") {
-          if (!isApiError && ctx.context.newSession) {
-            const u = ctx.context.newSession.user;
-            writeAuditRow(db, {
-              orgId: primaryOrgIdForUser(db, u.id),
-              actorType: "user",
-              actorId: u.id,
-              actorName: u.email,
-              action: "auth.login",
-              target: u.email,
-              ip,
-              userAgent,
-              requestId,
-            });
-            return;
+      before: createAuthMiddleware(async (ctx) => {
+        if (EMAILING_PATHS.has(ctx.path) && mailer) {
+          const email = bodyEmail(ctx.body);
+          // Per address and before any lookup, so it neither floods an inbox nor reveals who has an account.
+          const slot = email ? mailLimiter.consume(email) : { allowed: true, retryAfterSeconds: 0 };
+          if (!slot.allowed) {
+            throw new APIError(
+              "TOO_MANY_REQUESTS",
+              { code: "rate_limited", message: "Too many requests." },
+              { "x-retry-after": String(slot.retryAfterSeconds) },
+            );
           }
-          if (isApiError) {
-            const code = returned.body?.code;
-            const email = bodyEmail(ctx.body);
-            const u = email
-              ? db.select({ id: users.id, email: users.email }).from(users).where(eq(users.email, email)).get()
-              : undefined;
-            if (code === "user_disabled" || code === "USER_DISABLED") {
-              writeAuditRow(db, {
-                orgId: u ? primaryOrgIdForUser(db, u.id) : "-",
-                actorType: u ? "user" : "anonymous",
-                actorId: u?.id ?? null,
-                actorName: u?.email ?? email,
-                action: "auth.login_disabled",
-                target: u?.email ?? email,
-                ip,
-                userAgent,
-                requestId,
-              });
-              return;
-            }
-            writeAuditRow(db, {
-              orgId: u ? primaryOrgIdForUser(db, u.id) : "-",
-              actorType: "anonymous",
-              actorId: null,
-              actorName: null,
-              action: "auth.login_failed",
-              target: email,
-              ip,
-              userAgent,
-              requestId,
-            });
+        }
+
+        if (ctx.path === "/sign-up/email") {
+          dropAbandonedSignUps();
+          return;
+        }
+
+        if (ctx.path === "/email-otp/send-verification-otp" && bodyString(ctx.body, "type") !== "email-verification") {
+          throw new APIError("BAD_REQUEST", { code: "validation_failed", message: "Unsupported code type." });
+        }
+
+        if (ctx.path === "/email-otp/verify-email") {
+          // The code proves the inbox, the password proves who signed up. Without the second check, someone could
+          // sign up with a stranger's address and have the stranger's own code activate a password they chose.
+          const user = findUser({ email: bodyEmail(ctx.body) ?? "" });
+          const password = bodyString(ctx.body, "password") ?? "";
+          const hash = user
+            ? db
+                .select({ hash: account.password })
+                .from(account)
+                .where(and(eq(account.userId, user.id), eq(account.providerId, "credential")))
+                .get()?.hash
+            : undefined;
+          if (!hash || !(await ctx.context.password.verify({ hash, password }))) {
+            throw new APIError("BAD_REQUEST", { code: "INVALID_OTP", message: "Invalid code" });
           }
           return;
         }
 
-        if (ctx.path === "/sign-out" && !isApiError) {
-          const userId = ctx.request ? signOutUserByRequest.get(ctx.request) : undefined;
-          if (userId) {
-            const u = db.select({ id: users.id, email: users.email }).from(users).where(eq(users.id, userId)).get();
-            writeAuditRow(db, {
-              orgId: primaryOrgIdForUser(db, userId),
-              actorType: "user",
-              actorId: userId,
-              actorName: u?.email ?? null,
-              action: "auth.logout",
-              target: u?.email ?? null,
-              ip,
-              userAgent,
-              requestId,
-            });
-          }
-          return;
-        }
-
-        if (ctx.path === "/change-password" && !isApiError) {
-          const u = ctx.context.session?.user ?? ctx.context.newSession?.user;
-          if (u) {
-            writeAuditRow(db, {
-              orgId: primaryOrgIdForUser(db, u.id),
-              actorType: "user",
-              actorId: u.id,
-              actorName: u.email,
-              action: "auth.password_change",
-              target: u.email,
-              ip,
-              userAgent,
-              requestId,
-            });
+        if (CONFIRMED_PATHS.has(ctx.path)) {
+          const current = await getSessionFromCtx(ctx);
+          if (!current) return;
+          const password = bodyString(ctx.body, "password") ?? bodyString(ctx.body, "currentPassword");
+          try {
+            await confirm.check(current.user.id, { password, code: bodyString(ctx.body, "code") });
+          } catch (e) {
+            throw toApiError(e);
           }
         }
       }),
     },
   });
+
+  return Object.assign(auth, { confirm, mailer });
 }
 
 export type Auth = ReturnType<typeof createAuth>;

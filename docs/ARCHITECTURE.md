@@ -51,10 +51,11 @@ Schema: `apps/api/src/db/schema.ts`. IDs are UUIDv7 text. Timestamps are epoch m
 
 | table | key columns | relationships | notes |
 |---|---|---|---|
-| `users` | `email` unique, `disabled_at` | | Better Auth user model (`modelName: "users"`). |
+| `users` | `email` unique, `disabled_at`, `two_factor_enabled` | | Better Auth user model (`modelName: "users"`). |
 | `session` | `token` unique, `expires_at`, `ip_address` | `user_id` -> users, cascade | Better Auth sessions. Revoke = delete row. |
-| `account` | `provider_id`, `password` | `user_id` -> users, cascade | `credential` row holds the scrypt password hash. |
-| `verification` | `identifier`, `value` | | Better Auth; unused by v1 flows. |
+| `account` | `provider_id`, `password` | `user_id` -> users, cascade | `credential` row holds the scrypt password hash. A `github` row links a GitHub account; its OAuth tokens are never stored. |
+| `two_factor` | `secret`, `backup_codes`, `verified` | `user_id` -> users, cascade | Authenticator key and backup codes, both encrypted with `BETTER_AUTH_SECRET`. |
+| `verification` | `identifier`, `value` | | Better Auth. Emailed codes (hashed), sign-in challenges, trusted devices and OAuth state. |
 | `orgs` | `slug` unique, `plan`, `deleted_at` | | One personal org per user, created on signup. |
 | `org_members` | PK (`org_id`, `user_id`), `role` | orgs, users, cascade | Role: owner, admin, member, viewer. |
 | `project_members` | PK (`project_id`, `user_id`) | | Seam, unused in v1. |
@@ -110,11 +111,17 @@ Rotation: `rewrapDek` exists in `envelope.ts`, but there is no caller. **`admin 
 
 Better Auth (`auth/better-auth.ts`), mounted in the API process:
 - `baseURL` and `trustedOrigins` = `HUSH_UI_ORIGIN`; `basePath` `/api/auth`. The Origin check on POST is the CSRF defence, which is why the proxy forwards `origin`.
-- Email and password only, `minPasswordLength: 12`. Cookie prefix `hush`; session cookie `__Secure-hush.session_token` on https, `hush.session_token` on http. HttpOnly, SameSite=Lax, host-only on the UI origin.
+- Email and password, `minPasswordLength: 12`, plus optional GitHub. Only the routes in `AUTH_ROUTES` exist; every other Better Auth path is 404. Cookie prefix `hush`; session cookie `__Secure-hush.session_token` on https, `hush.session_token` on http. HttpOnly, SameSite=Lax, host-only on the UI origin.
 - Sessions: 14 days, refreshed after 1 day, `cookieCache` off so deleting a row revokes on the next request.
-- Signup: `HUSH_SIGNUP=first-user` (default) allows only the first user; `open` allows anyone. `admin create-user` always works.
+- Signup: `HUSH_SIGNUP=first-user` (default) allows only the first user; `open` allows anyone, and production refuses to start with it unless email is configured. With email on, a sign-up has no org and no session until its 6-digit code and password are both checked; unfinished sign-ups are dropped after 24 h. An address that already has an account gets the same response and a notice by email. `admin create-user` always works.
 - `session.create.before` rejects disabled users after password verification (403 `user_disabled`). A wrong password still gets the generic 401.
-- `hooks.after` writes `auth.login`, `auth.login_failed`, `auth.login_disabled`, `auth.logout`, `auth.password_change`.
+- Authenticator (optional per account, `twoFactor` plugin): after the password or GitHub, `/two-factor/verify-totp` or `/verify-backup-code` creates the session. No other path can create one for an account with an authenticator. "Trust this device" lasts 30 days and ends when the password changes or the authenticator is turned off. Turning it on signs out every other session.
+- Confirming identity (`auth/confirm.ts`): changing the password, setting up the authenticator, connecting or disconnecting GitHub and creating a token ask again. The method is the authenticator or a backup code if one is set up, else the password, else an emailed code. Turning the authenticator off and replacing backup codes need the password and a code. Reveals do not ask.
+- GitHub links only from a signed-in session. A GitHub sign-in whose email matches an existing account is refused, not merged.
+- Email (`services/mailer.ts`, Resend): codes last 10 minutes and are never logged. Sending runs in the background and never fails a request. Account changes send a notice.
+- Password reset by email signs out every session and revokes the user's API tokens. It does not turn the authenticator off.
+- A lost authenticator with no backup codes: `admin reset-2fa --email`.
+- The audit plugin (last in the list, so it sees the final response) writes the `auth.*` rows.
 - `normalizeAuthResponse` rewrites Better Auth 429s to `rate_limited` with `retryAfterSeconds`, `Retry-After`, `X-Retry-After`.
 
 API tokens (`auth/api-token.ts`, no Better Auth import):
@@ -126,7 +133,7 @@ API tokens (`auth/api-token.ts`, no Better Auth import):
 | scope | `read` or `write` |
 | restriction | optional project; optional environment (needs the project) |
 | expiry | optional, `expiresInDays` 1 to 3650; checked against the API server clock. The dashboard, `hush token create` and `admin create-token` default to 90 days |
-| minting | a dashboard session must also send the account password (5 attempts / 60 s per user); a token principal does not |
+| minting | a dashboard session must also confirm identity with `password` or `code` (5 attempts / 60 s per user); a token principal does not |
 | rejected when | unknown hash, `revoked_at` set, expired, owner `disabled_at` set: 401 |
 
 Disabled users (`admin disable-user --email`): one transaction sets `disabled_at`, deletes all sessions, revokes all tokens, writes `user.disable`. Both auth paths reject the user from then on.
@@ -137,6 +144,10 @@ Rate limits:
 |---|---|---|
 | Better Auth `/sign-in/email` | client IP | 5 / 60 s |
 | Better Auth `/sign-up/email` | client IP | 3 / hour |
+| `/sign-in/social` | client IP | 10 / 60 s |
+| emails to one address | email | 5 / hour |
+| identity check | userId | 5 / 60 s; codes also 10 / 15 min |
+| emailed confirmation code | userId | 3 / 10 min |
 | Better Auth, other `/api/auth/*` | client IP | 100 / 60 s |
 | failed token auth (`TokenBucketLimiter`) | client IP | 30 / 60 s; also one `token.auth_failed` audit row per IP per minute |
 | authenticated `/v1/*` | userId or tokenId | 600 / 60 s |
@@ -165,7 +176,10 @@ Common to every `/v1/*` route: 401 `unauthenticated`, 404 `not_found` (org, proj
 |---|---|---|---|---|
 | health | `GET /healthz` | none | - | 503 with `db:false` or `kek:false` |
 | auth | `GET, POST /api/auth/*` | proxy secret | - | 404 without secret, 403 `user_disabled` / `signup_closed`, 429 |
-| me | `GET /v1/me` | S, T | - | |
+| | `GET /auth-config` | none | - | `{signup, github, email}`: what the sign-in page may offer |
+| me | `GET /v1/me` | S, T | - | `security` is null for tokens |
+| | `POST /v1/me/confirm-code` | S | - | emails a code to a user with no password and no authenticator; 204 |
+| | `POST /v1/me/github/disconnect` | S | - | `{password?, code?}`; 409 if GitHub is the only way to sign in |
 | | `DELETE /v1/me/tokens` | S | - | revokes all of the caller's own tokens, `{revoked}`; 403 for tokens |
 | projects | `GET /v1/orgs/:org/projects` | S, T | project.read | |
 | | `POST /v1/orgs/:org/projects` | S, Tw | project.write | 403 restricted token, 409 slug taken |
@@ -185,13 +199,13 @@ Common to every `/v1/*` route: 401 `unauthenticated`, 404 `not_found` (org, proj
 | | `POST E/secrets/copy` | S, Tw | secret.write + secret.read on source | 400 same env, 404 source missing |
 | export | `GET E/export` | S, T | secret.export | 304 on `If-None-Match`; `ETag: W/"<envId>:<revision>"` |
 | tokens | `GET /v1/orgs/:org/tokens` | S, Twu | token.read | |
-| | `POST /v1/orgs/:org/tokens` | S, Twu | token.manage | 403 broader scope, 404 unknown project/env; sessions send `password`: 400 missing, 403 `invalid_password` |
+| | `POST /v1/orgs/:org/tokens` | S, Twu | token.manage | 403 broader scope, 404 unknown project/env; sessions send `password` or `code`: 400 missing, 403 `invalid_password` / `invalid_code` |
 | | `DELETE /v1/orgs/:org/tokens/:id` | S, Twu, or the token itself | token.manage | 404 unknown id |
 | audit | `GET /v1/orgs/:org/audit` | S, Twu | audit.read | `?group&project&cursor&limit` |
 
 The API sends no CORS headers. Only `E/secrets/:key` and `E/export` responses contain values; both send `Cache-Control: private, no-store`.
 
-Dashboard routes at HEAD: `/login`, `/`, `/[org]`, `/[org]/[project]`, `/[org]/[project]/[env]`, `/[org]/tokens`. **The audit page `/[org]/audit` is NOT BUILT**; the audit API is.
+Dashboard routes at HEAD: `/login`, `/login/code`, `/login/sign-up`, `/login/reset`, `/`, `/[org]`, `/[org]/[project]`, `/[org]/[project]/[env]`, `/[org]/tokens`. **The audit page `/[org]/audit` is NOT BUILT**; the audit API is.
 
 ## 7. CLI
 
@@ -263,15 +277,17 @@ API config (`apps/api/src/config.ts`). Secrets are read from `$CREDENTIALS_DIREC
 | name | credential | lost or leaked |
 |---|---|---|
 | `HUSH_MASTER_KEYS` | `master_keys` | Lost: every secret value is unrecoverable; boot goes to locked mode. No escrow. Leaked with a DB copy: all values readable. |
-| `BETTER_AUTH_SECRET` | `better_auth_secret` | Lost or rotated: every dashboard session is invalid; sign in again. CLI tokens unaffected. |
+| `BETTER_AUTH_SECRET` | `better_auth_secret` | Lost or rotated: every dashboard session is invalid and every authenticator stops working; run `admin reset-2fa` for each affected user. CLI tokens unaffected. |
+| `RESEND_API_KEY` | - | Lost: codes and notices stop; password sign-in still works. Leaked: someone can send email from the sending domain; use a sending-only key. |
+| `GITHUB_CLIENT_SECRET` | - | Lost or leaked: replace it in the GitHub OAuth app. |
 | `HUSH_PROXY_SECRET` | `proxy_secret` | Lost: set a new one on API and Vercel. Leaked: `/api/auth/*` reachable directly and client IP spoofable; rotate both sides. |
 | `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | planned | Backup credentials; not used by any code yet. |
 
-Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/hush.db`), `HUSH_UI_ORIGIN` (`http://localhost:3000`), `HUSH_SIGNUP` (`first-user`), `HUSH_LOG_LEVEL` (`info`). Web env: `HUSH_API_URL`, `HUSH_PROXY_SECRET` (server-only, `lib/env.ts`).
+Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/hush.db`), `HUSH_UI_ORIGIN` (`http://localhost:3000`), `HUSH_SIGNUP` (`first-user`), `HUSH_LOG_LEVEL` (`info`), `HUSH_EMAIL_FROM`, `GITHUB_CLIENT_ID`. Email needs `RESEND_API_KEY` and `HUSH_EMAIL_FROM`; GitHub needs email and both `GITHUB_*` values. Web env: `HUSH_API_URL`, `HUSH_PROXY_SECRET` (server-only, `lib/env.ts`).
 
 Backup design (planned): the bucket holds the DB only (ciphertext, metadata, hashes). The keyring is never in the bucket; keep two copies outside the VPS and the bucket. A restore is proven only when `/healthz` shows `kek:true` and a known key decrypts.
 
-Admin script (`bun run admin`): built `gen-key`, `create-user`, `disable-user`, `set-password`, `create-project`, `set-secret`, `create-token`. Each change writes an audit row with actor `admin`. `set-password` revokes the user's sessions and API tokens (`--keep-tokens` keeps the tokens). **Not built: `rotate-kek`, `purge-user`, `purge-project`.**
+Admin script (`bun run admin`): built `gen-key`, `create-user`, `disable-user`, `set-password`, `reset-2fa`, `create-project`, `set-secret`, `create-token`. Each change writes an audit row with actor `admin`. `set-password` revokes the user's sessions and API tokens (`--keep-tokens` keeps the tokens). **Not built: `rotate-kek`, `purge-user`, `purge-project`.**
 
 Dev caveat: Bun auto-loads `.env`, `.env.local` from the cwd. `bun run cli run ...` from the repo root therefore passes the root `.env.local` (master keys, proxy secret, auth secret) into the child's environment. Use `bun --no-env-file apps/cli/src/index.ts` when the child is anything you do not trust with those values.
 

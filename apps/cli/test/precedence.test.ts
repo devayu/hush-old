@@ -39,6 +39,7 @@ const stubMe = (orgSlug: string): (() => Promise<MeResponse>) => {
     user: { id: "u1", email: "me@x.dev", name: "Me" },
     orgs: [{ id: "o1", slug: orgSlug, name: "Personal", role: "owner" }],
     token: { id: "t1", name: "cli", scope: "write", projectSlug: null, envSlug: null },
+    security: null,
   });
 };
 

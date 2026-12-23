@@ -1,7 +1,7 @@
 import { createTokenSchema, type TokensListResponse } from "@hush/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
-import type { ConfirmPassword } from "../auth/password";
+import type { ConfirmIdentity } from "../auth/confirm";
 import { authorize, authorizeTokenCreate } from "../auth/policy";
 import type { AppEnv } from "../context";
 import type { Db } from "../db/client";
@@ -14,7 +14,7 @@ import { parseJson } from "./validate";
 const MS_PER_DAY = 86_400_000;
 
 /** Mounted at `/v1/orgs/:org/tokens`. */
-export function tokenRoutes(db: Db, confirmPassword: ConfirmPassword) {
+export function tokenRoutes(db: Db, confirm: ConfirmIdentity) {
   const app = new Hono<AppEnv>();
 
   app.get("/", (c) => {
@@ -62,7 +62,7 @@ export function tokenRoutes(db: Db, confirmPassword: ConfirmPassword) {
 
     authorizeTokenCreate(principal, { orgId: org.id, scope: input.scope, projectId, environmentId }, org.role);
     // A token outlives the session, so a stolen cookie alone must not be able to mint one.
-    if (principal.kind === "session") await confirmPassword(principal.userId, input.password);
+    if (principal.kind === "session") await confirm.check(principal.userId, input);
 
     const expiresAt = input.expiresInDays != null ? new Date(Date.now() + input.expiresInDays * MS_PER_DAY) : null;
 

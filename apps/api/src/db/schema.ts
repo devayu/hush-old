@@ -15,6 +15,7 @@ export const users = sqliteTable("users", {
   createdAt: ts("created_at").notNull(),
   updatedAt: ts("updated_at").notNull(),
   disabledAt: ts("disabled_at"),
+  twoFactorEnabled: integer("two_factor_enabled", { mode: "boolean" }).notNull().default(false),
 });
 
 export const session = sqliteTable(
@@ -52,13 +53,31 @@ export const account = sqliteTable("account", {
   updatedAt: ts("updated_at").notNull(),
 });
 
-export const verification = sqliteTable("verification", {
+export const verification = sqliteTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: ts("expires_at").notNull(),
+    createdAt: ts("created_at").notNull(),
+    updatedAt: ts("updated_at").notNull(),
+  },
+  (t) => [index("verification_identifier_idx").on(t.identifier)],
+);
+
+/** Authenticator setup. `secret` and `backupCodes` are encrypted with BETTER_AUTH_SECRET by Better Auth. */
+export const twoFactor = sqliteTable("two_factor", {
   id: text("id").primaryKey(),
-  identifier: text("identifier").notNull(),
-  value: text("value").notNull(),
-  expiresAt: ts("expires_at").notNull(),
-  createdAt: ts("created_at").notNull(),
-  updatedAt: ts("updated_at").notNull(),
+  userId: text("user_id")
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: "cascade" }),
+  secret: text("secret").notNull(),
+  backupCodes: text("backup_codes").notNull(),
+  verified: integer("verified", { mode: "boolean" }).notNull().default(false),
+  failedVerificationCount: integer("failed_verification_count").notNull().default(0),
+  lockedUntil: ts("locked_until"),
 });
 
 // ---------- B2. Tenancy and resources ----------

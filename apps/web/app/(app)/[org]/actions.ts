@@ -46,7 +46,8 @@ export type CreateTokenInput = {
   project: string | null;
   env: string | null;
   expiresInDays: number | null;
-  password: string;
+  password?: string;
+  code?: string;
 };
 
 /** The plaintext token reaches the browser only as this action's return value, once. */
@@ -54,7 +55,12 @@ export async function createTokenAction(
   org: string,
   input: CreateTokenInput,
 ): Promise<ActionResult<TokenCreateResponse>> {
-  const body: Record<string, unknown> = { name: input.name, scope: input.scope, password: input.password };
+  const body: Record<string, unknown> = {
+    name: input.name,
+    scope: input.scope,
+    password: input.password,
+    code: input.code,
+  };
   if (input.project) body.project = input.project;
   if (input.project && input.env) body.env = input.env;
   if (input.expiresInDays !== null) body.expiresInDays = input.expiresInDays;
@@ -71,6 +77,21 @@ export async function revokeTokenAction(org: string, id: string): Promise<Action
 /** Revokes every active token the signed-in user owns, in all orgs. */
 export async function revokeMyTokensAction(): Promise<ActionResult<TokensRevokedResponse>> {
   return run(() => apiFetch<TokensRevokedResponse>("/v1/me/tokens", { method: "DELETE" }));
+}
+
+/** Emails a confirmation code to a user who has neither a password nor an authenticator. */
+export async function sendConfirmCodeAction(): Promise<ActionResult<null>> {
+  return run(async () => {
+    await apiFetch<undefined>("/v1/me/confirm-code", { method: "POST" });
+    return null;
+  });
+}
+
+export async function disconnectGithubAction(proof: { password?: string; code?: string }): Promise<ActionResult<null>> {
+  return run(async () => {
+    await apiFetch<undefined>("/v1/me/github/disconnect", { method: "POST", body: proof });
+    return null;
+  });
 }
 
 export type AuditQueryInput = {

@@ -111,7 +111,7 @@ Create one read-only token per project and environment. Tokens expire after 90 d
 hush token create --name ci-my-app-prod -p my-app -e prod --read-only --expires-days 90
 ```
 
-The token goes to stdout once; the metadata goes to stderr. Creating tokens needs a dashboard session (which asks for your password) or a write token with no project/env restriction.
+The token goes to stdout once; the metadata goes to stderr. Creating tokens needs a dashboard session (which asks for your authenticator code, or your password if you have no authenticator) or a write token with no project/env restriction.
 
 GitHub Actions:
 
@@ -259,6 +259,7 @@ Exit codes: 0 ok, 1 general, 2 usage/config, 3 auth, 4 API unreachable (non-prod
 - A leaked value: rotate it at the provider first, then `hush set KEY`. Other machines pick up the change at their next revalidation, within 60 s. `hush run --refresh` forces it now.
 - A leaked token: `hush token revoke <ID>`. It fails on its next request. Prod runs are cut off at once. Dev/staging values already cached on that machine stay readable for up to 60 s online, or up to 72 h if that machine is offline. Rotate any value you think was exposed.
 - Review tokens with `hush token ls` (needs a write token with no restriction) or the dashboard Tokens page: last used time, last IP, expiry. Revoke what you do not recognise.
+- Turn on an authenticator from the account menu. It protects the dashboard: sign-in, new tokens and password changes. It does not protect API tokens, which work on their own until they expire or you revoke them.
 - If your account may be compromised, change your password in the dashboard with "Revoke my API tokens" ticked. A password change alone leaves tokens working. `admin set-password` revokes them by default.
 - A write token limited to a project or environment can change secrets but cannot delete that project or environment.
 - `hush logout` revokes the token on the server by default. `--keep-token` only removes it locally.

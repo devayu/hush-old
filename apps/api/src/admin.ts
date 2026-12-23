@@ -2,13 +2,14 @@ import { parseArgs } from "node:util";
 import { and, eq, isNull } from "drizzle-orm";
 import { createApiToken } from "./auth/api-token";
 import { type Auth, createAuth } from "./auth/better-auth";
+import { forgetTrustedDevices } from "./auth/confirm";
 import { ensurePersonalOrg } from "./auth/personal-org";
 import { loadConfig } from "./config";
 import { checkCanaries } from "./crypto/canary";
 import { generateKeyLine } from "./crypto/keyring";
 import { createDb, type Db } from "./db/client";
 import { runMigrations } from "./db/migrate";
-import { account, apiTokens, environments, orgMembers, orgs, projects, session, users } from "./db/schema";
+import { account, apiTokens, environments, orgMembers, orgs, projects, session, twoFactor, users } from "./db/schema";
 import { primaryOrgIdForUser, writeAuditRow } from "./services/audit";
 import { createProject } from "./services/projects";
 import { upsertSecrets } from "./services/secrets";
@@ -21,6 +22,7 @@ const USAGE = `usage: bun run admin <command> [options]
   disable-user --email <e>                            disable user, revoke sessions and API tokens
   set-password --email <e>                            set password from prompt/stdin, revoke sessions and API tokens
            [--keep-tokens]                          leave API tokens working
+  reset-2fa --email <e>                               remove a lost authenticator, revoke sessions
   create-project --org <slug> --slug <slug> [--name <n>]
   set-secret --org <o> --project <p> --env <e> KEY    value from stdin
   create-token --email <e> --name <n> [--org <o>] [--project <p> --env <e>] [--read-only]
@@ -189,6 +191,31 @@ export async function setUserPassword(
   return { userId: user.id, email: user.email, tokensRevoked };
 }
 
+/** Lost phone and no backup codes: removes the authenticator, trusted devices and sessions. The password still applies. */
+export function resetTwoFactor(db: Db, rawEmail: string): { userId: string; email: string } {
+  const email = rawEmail.trim().toLowerCase();
+  const user = db.select().from(users).where(eq(users.email, email)).get();
+  if (!user) throw new AdminError(`user ${email} not found`);
+  if (!user.twoFactorEnabled) throw new AdminError(`${email} has no authenticator`);
+  const now = new Date();
+  db.transaction((tx) => {
+    tx.update(users).set({ twoFactorEnabled: false, updatedAt: now }).where(eq(users.id, user.id)).run();
+    tx.delete(twoFactor).where(eq(twoFactor.userId, user.id)).run();
+    tx.delete(session).where(eq(session.userId, user.id)).run();
+    forgetTrustedDevices(tx, user.id);
+    writeAuditRow(tx, {
+      orgId: primaryOrgIdForUser(tx, user.id),
+      actorType: "system",
+      actorId: null,
+      actorName: "admin",
+      action: "user.two_factor_reset",
+      target: user.email,
+      createdAt: now,
+    });
+  });
+  return { userId: user.id, email: user.email };
+}
+
 async function main() {
   const [cmd, ...rest] = process.argv.slice(2);
   const { values: o, positionals } = parseArgs({
@@ -255,6 +282,17 @@ async function main() {
         process.stdout.write(
           `updated password for ${res.email} (${res.userId}); sessions and ${res.tokensRevoked} API tokens revoked\n`,
         );
+      } catch (e) {
+        if (e instanceof AdminError) fail(e.message, e.exitCode);
+        throw e;
+      }
+      return;
+    }
+    case "reset-2fa": {
+      const { db } = openDb();
+      try {
+        const res = resetTwoFactor(db, o.email ?? fail("--email is required", 2));
+        process.stdout.write(`removed the authenticator for ${res.email} (${res.userId}); sessions ended\n`);
       } catch (e) {
         if (e instanceof AdminError) fail(e.message, e.exitCode);
         throw e;

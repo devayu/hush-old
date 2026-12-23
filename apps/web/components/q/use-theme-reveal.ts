@@ -40,7 +40,7 @@ export function useThemeReveal() {
       !document.startViewTransition ||
       dark === root.classList.contains("dark") ||
       matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active)").matches ||
-      document.querySelector('.bg-revealed, input[autocomplete="current-password"][type="text"]')
+      document.querySelector('.bg-revealed, input[autocomplete$="-password"][type="text"]')
     ) {
       setTheme(next);
       return;

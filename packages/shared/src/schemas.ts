@@ -77,6 +77,12 @@ export const copySecretsSchema = z.object({
 
 export const tokenScopeSchema = z.enum(["read", "write"]);
 
+/** Proof that the signed-in user is present: password, or code when an authenticator is set up. */
+export const confirmSchema = z.object({
+  password: z.string().max(1024).optional(),
+  code: z.string().max(64).optional(),
+});
+
 export const createTokenSchema = z
   .object({
     name: displayNameSchema,
@@ -89,8 +95,8 @@ export const createTokenSchema = z
       .min(1, "Expiry must be at least 1 day.")
       .max(3650, "Expiry must be at most 3650 days.")
       .nullish(),
-    /** The signed-in user's password. Required for sessions, ignored for API tokens. */
-    password: z.string().max(1024).optional(),
+    /** Required for sessions, ignored for API tokens. */
+    ...confirmSchema.shape,
   })
   .superRefine((data, ctx) => {
     if (data.env && !data.project) {

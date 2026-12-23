@@ -1,8 +1,7 @@
 import { LIMITS } from "@hush/shared";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
-import type { Auth } from "./auth/better-auth";
-import { createConfirmPassword } from "./auth/password";
+import { AUTH_ROUTES, type Auth } from "./auth/better-auth";
 import { authenticate } from "./auth/principal";
 import { verifyWebSession } from "./auth/web-session";
 import type { Config } from "./config";
@@ -17,6 +16,7 @@ import { principalRateLimit, TokenBucketLimiter } from "./middleware/rateLimit";
 import { requestId } from "./middleware/requestId";
 import { resolveEnv, resolveOrg, resolveProject } from "./middleware/resolve";
 import { auditRoutes } from "./routes/audit";
+import { authConfigRoutes } from "./routes/auth-config";
 import { envRoutes } from "./routes/envs";
 import { exportRoutes } from "./routes/export";
 import { healthRoutes } from "./routes/health";
@@ -45,7 +45,10 @@ export type AppDeps = {
  */
 export async function normalizeAuthResponse(res: Response, requestId: string): Promise<Response> {
   if (res.status === 429) {
-    const raw = res.headers.get("x-retry-after") ?? res.headers.get("retry-after") ?? "60";
+    const body = (await res.json().catch(() => null)) as { code?: string } | null;
+    // The two-factor plugin locks sign-in codes for 15 minutes and sends no header for it.
+    const fallback = body?.code === "ACCOUNT_TEMPORARILY_LOCKED" ? "900" : "60";
+    const raw = res.headers.get("x-retry-after") ?? res.headers.get("retry-after") ?? fallback;
     const retryAfterSeconds = Math.max(1, Math.ceil(Number(raw) || 60));
     return new Response(
       JSON.stringify(errorBody("rate_limited", "Too many requests.", requestId, { retryAfterSeconds })),
@@ -124,9 +127,13 @@ export function createApp({ db, auth, config, log = silentLogger, openSecret, ra
     await next();
   });
 
-  app.on(["GET", "POST"], "/api/auth/*", proxyGate, async (c) =>
-    normalizeAuthResponse(await auth.handler(c.get("authRequest")), c.get("requestId")),
-  );
+  app.route("/", authConfigRoutes(db, config));
+
+  app.on(["GET", "POST"], "/api/auth/*", proxyGate, async (c) => {
+    const path = new URL(c.req.url).pathname.slice("/api/auth".length);
+    if (!AUTH_ROUTES.has(`${c.req.method} ${path}`)) return errorResponse(c, 404, "not_found", "Not found.");
+    return normalizeAuthResponse(await auth.handler(c.get("authRequest")), c.get("requestId"));
+  });
 
   const v1 = new Hono<AppEnv>();
   v1.use(
@@ -137,7 +144,7 @@ export function createApp({ db, auth, config, log = silentLogger, openSecret, ra
   );
   v1.use(authenticate(db, (c) => verifyWebSession(c, auth, db), { failedTokenLimiter }));
   v1.use(principalRateLimit(principalLimiter));
-  v1.route("/", meRoutes(db));
+  v1.route("/", meRoutes(db, auth));
   v1.use("/orgs/:org/*", resolveOrg(db));
   v1.use("/orgs/:org/projects/:project/*", resolveProject(db));
   v1.use("/orgs/:org/projects/:project/envs/:env/*", resolveEnv(db));
@@ -146,7 +153,7 @@ export function createApp({ db, auth, config, log = silentLogger, openSecret, ra
   v1.route("/orgs/:org/projects/:project/envs", envRoutes(db));
   v1.route("/orgs/:org/projects/:project/envs/:env", secretRoutes(db, config.masterKeys, openSecret));
   v1.route("/orgs/:org/projects/:project/envs/:env", exportRoutes(db, config.masterKeys, openSecret));
-  v1.route("/orgs/:org/tokens", tokenRoutes(db, createConfirmPassword(db, auth)));
+  v1.route("/orgs/:org/tokens", tokenRoutes(db, auth.confirm));
   v1.route("/orgs/:org/audit", auditRoutes(db));
   app.route("/v1", v1);
 

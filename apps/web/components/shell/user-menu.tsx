@@ -1,7 +1,8 @@
 "use client";
 
-import { LockKeyholeIcon, LogOutIcon, UserIcon } from "lucide-react";
+import { LockKeyholeIcon, LogOutIcon, ShieldCheckIcon, UserIcon } from "lucide-react";
 import * as React from "react";
+import { GithubMark } from "@/components/q/github-mark";
 import { useThemeReveal } from "@/components/q/use-theme-reveal";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,15 +16,20 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth-client";
+import { useAccount } from "./account";
+import { AuthenticatorDialog } from "./authenticator-dialog";
 import { ChangePasswordDialog } from "./change-password-dialog";
+import { GithubDialog, useGithubReturn } from "./github-dialog";
 
-type User = { name: string; email: string } | null;
+type OpenDialog = "password" | "authenticator" | "github" | null;
 
-/** Account menu: identity, change password, theme (Dark / Light / System) and sign out. */
-export function UserMenu({ user }: { user: User }) {
+/** Account menu: identity, password, authenticator, GitHub, theme (Dark / Light / System) and sign out. */
+export function UserMenu() {
+  const user = useAccount();
+  useGithubReturn();
   const { theme, changeTheme } = useThemeReveal();
   const [signingOut, setSigningOut] = React.useState(false);
-  const [passwordOpen, setPasswordOpen] = React.useState(false);
+  const [dialog, setDialog] = React.useState<OpenDialog>(null);
   const triggerRef = React.useRef<HTMLButtonElement>(null);
   const openingDialog = React.useRef(false);
 
@@ -36,6 +42,16 @@ export function UserMenu({ user }: { user: User }) {
       window.location.assign("/login");
     }
   }
+
+  function show(next: OpenDialog) {
+    openingDialog.current = true;
+    setDialog(next);
+  }
+  const dialogProps = (name: OpenDialog) => ({
+    open: dialog === name,
+    onOpenChange: (open: boolean) => setDialog(open ? name : null),
+    returnFocusTo: triggerRef,
+  });
 
   const label = user ? `${user.name}, ${user.email}` : "Account unavailable";
 
@@ -69,15 +85,33 @@ export function UserMenu({ user }: { user: User }) {
           )}
           <DropdownMenuSeparator />
           {user ? (
-            <DropdownMenuItem
-              onSelect={() => {
-                openingDialog.current = true;
-                setPasswordOpen(true);
-              }}
-            >
-              <LockKeyholeIcon strokeWidth={1.5} />
-              Change password
-            </DropdownMenuItem>
+            <>
+              {user.security.password ? (
+                <DropdownMenuItem onSelect={() => show("password")}>
+                  <LockKeyholeIcon strokeWidth={1.5} />
+                  Change password
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onSelect={() => window.location.assign("/login/reset")}>
+                  <LockKeyholeIcon strokeWidth={1.5} />
+                  Set a password
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem onSelect={() => show("authenticator")}>
+                <ShieldCheckIcon strokeWidth={1.5} />
+                {user.security.twoFactor ? "Authenticator" : "Set up authenticator"}
+                {user.security.twoFactor ? <span className="ml-auto type-caption text-foreground-3">On</span> : null}
+              </DropdownMenuItem>
+              {user.githubEnabled || user.security.github ? (
+                <DropdownMenuItem onSelect={() => show("github")}>
+                  <GithubMark />
+                  {user.security.github ? "GitHub" : "Connect GitHub"}
+                  {user.security.github ? (
+                    <span className="ml-auto type-caption text-foreground-3">Connected</span>
+                  ) : null}
+                </DropdownMenuItem>
+              ) : null}
+            </>
           ) : (
             <DropdownMenuItem disabled className="h-auto flex-col items-start gap-0 py-1.5">
               <span className="flex items-center gap-2">
@@ -111,7 +145,11 @@ export function UserMenu({ user }: { user: User }) {
         </DropdownMenuContent>
       </DropdownMenu>
       {user ? (
-        <ChangePasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} returnFocusTo={triggerRef} />
+        <>
+          <ChangePasswordDialog {...dialogProps("password")} />
+          <AuthenticatorDialog {...dialogProps("authenticator")} />
+          <GithubDialog {...dialogProps("github")} />
+        </>
       ) : null}
     </>
   );

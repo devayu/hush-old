@@ -1,91 +1,87 @@
 "use client";
 
-import { EyeIcon, EyeOffIcon } from "lucide-react";
+import type { AuthConfigResponse } from "@hush/shared";
 import * as React from "react";
-import { BlockLoader } from "@/components/q/block-loader";
-import { PixelIcon } from "@/components/q/pixel-icon";
+import { GithubMark } from "@/components/q/github-mark";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { authClient } from "@/lib/auth-client";
+import { githubErrorMessage, postAuth } from "@/lib/auth-request";
+import {
+  AUTH_DOWN,
+  AUTH_LOCKED,
+  AUTH_UNKNOWN,
+  AuthField,
+  AuthHeader,
+  AuthSubmit,
+  TextLink,
+  useAuthForm,
+} from "./auth-form";
+import { VerifyEmail } from "./verify-email";
+import { withNext } from "./with-next";
 
 type ApiState = "ok" | "down" | "degraded";
 
-type Status =
-  | { kind: "idle" }
-  | { kind: "submitting" }
-  | { kind: "invalid" }
-  | { kind: "rate_limited"; until: number; announced: number }
-  | { kind: "disabled" }
-  | { kind: "unavailable"; reason: "down" | "degraded" }
-  | { kind: "error" };
+const INVALID = "Email or password is incorrect.";
+const DISABLED = "This account is disabled. Ask the server administrator to re-enable it.";
 
-const COPY = {
-  invalid: "Email or password is incorrect.",
-  disabled: "This account is disabled. Ask the server administrator to re-enable it.",
-  down: "Sign-in is unavailable because the hush API is not responding. Try again in a minute.",
-  degraded: "The API is running but can't decrypt secrets. Reads and writes are blocked until the key check passes.",
-  error: "Something went wrong. Try again.",
-} as const;
-
-type ErrorLike = {
-  status?: number;
-  code?: string;
-  error?: { code?: string; retryAfterSeconds?: number };
-  retryAfterSeconds?: number;
-};
-
-function classify(err: ErrorLike, headerRetry: number | null): Status {
-  const code = err.error?.code ?? err.code;
-  const status = err.status ?? 0;
-  if (status === 429 || code === "rate_limited") {
-    const secs = err.error?.retryAfterSeconds ?? err.retryAfterSeconds ?? headerRetry ?? 60;
-    return { kind: "rate_limited", until: Date.now() + secs * 1000, announced: secs };
+export function GithubButton({ next, disabled }: { next: string; disabled?: boolean }) {
+  const form = useAuthForm();
+  async function go() {
+    form.setPending(true);
+    form.setMessage(null);
+    const res = await postAuth<{ url?: string }>("/sign-in/social", {
+      provider: "github",
+      callbackURL: next,
+      errorCallbackURL: withNext("/login", next),
+      disableRedirect: true,
+    });
+    if (res.ok && res.data.url) return window.location.assign(res.data.url);
+    if (res.ok || !form.failed(res.error)) form.setMessage(githubErrorMessage(""));
+    form.setPending(false);
   }
-  if (code === "user_disabled" || code === "USER_DISABLED") return { kind: "disabled" };
-  if (code === "kek_unavailable") return { kind: "unavailable", reason: "degraded" };
-  if (code === "api_unreachable" || status === 502 || status === 503 || status === 504) {
-    return { kind: "unavailable", reason: "down" };
-  }
-  if (status === 400 || status === 401 || status === 403) return { kind: "invalid" };
-  return { kind: "error" };
-}
-
-function useNow(active: boolean): number {
-  const [now, setNow] = React.useState(() => Date.now());
-  React.useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const t = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(t);
-  }, [active]);
-  return now;
-}
-
-export function LoginForm({ next, initialApiState }: { next: string; initialApiState: ApiState }) {
-  const [status, setStatus] = React.useState<Status>(
-    initialApiState === "ok" ? { kind: "idle" } : { kind: "unavailable", reason: initialApiState },
+  return (
+    <div className="mt-6 flex flex-col gap-3">
+      <Button size="form" className="h-12 w-full" onClick={go} disabled={form.blocked || disabled}>
+        <GithubMark />
+        {form.pending ? "Opening GitHub…" : "Continue with GitHub"}
+      </Button>
+      <p role="alert" className="text-center type-body text-destructive-text empty:hidden">
+        {form.retry.active ? "Too many attempts. Try again in a minute." : form.message}
+      </p>
+    </div>
   );
-  const [showPassword, setShowPassword] = React.useState(false);
-  const emailRef = React.useRef<HTMLInputElement>(null);
-  const errorId = React.useId();
+}
 
-  const limited = status.kind === "rate_limited";
-  const now = useNow(limited);
-  const remaining = limited ? Math.max(0, Math.ceil((status.until - now) / 1000)) : 0;
+export function LoginForm({
+  next,
+  config,
+  initialApiState,
+  githubError,
+}: {
+  next: string;
+  config: AuthConfigResponse;
+  initialApiState: ApiState;
+  githubError: string | null;
+}) {
+  const form = useAuthForm();
+  const [apiState, setApiState] = React.useState<ApiState>(initialApiState);
+  const [invalid, setInvalid] = React.useState(false);
+  const [notice, setNotice] = React.useState(githubError);
+  const [unverified, setUnverified] = React.useState<{ email: string; password: string } | null>(null);
+  const emailRef = React.useRef<HTMLInputElement>(null);
+
+  // The message was read from the URL once; a reload should not repeat it.
   React.useEffect(() => {
-    if (limited && remaining === 0) setStatus({ kind: "idle" });
-  }, [limited, remaining]);
+    if (githubError) window.history.replaceState(null, "", withNext("/login", next));
+  }, [githubError, next]);
 
   // While the API is unavailable, re-check every 30 s and re-enable the form when it is back.
-  const unavailable = status.kind === "unavailable";
+  const unavailable = apiState !== "ok";
   React.useEffect(() => {
     if (!unavailable) return;
     const t = setInterval(async () => {
       try {
         const res = await fetch("/api/health", { cache: "no-store" });
-        const body = (await res.json()) as { status?: string };
-        if (body.status === "ok") setStatus({ kind: "idle" });
+        if (((await res.json()) as { status?: string }).status === "ok") setApiState("ok");
       } catch {
         // still down
       }
@@ -93,159 +89,98 @@ export function LoginForm({ next, initialApiState }: { next: string; initialApiS
     return () => clearInterval(t);
   }, [unavailable]);
 
-  const submitting = status.kind === "submitting";
-  const invalid = status.kind === "invalid";
-  const blocked = submitting || limited || unavailable || status.kind === "disabled";
-
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (blocked) return;
-    const form = new FormData(e.currentTarget);
-    const email = String(form.get("email") ?? "").trim();
-    const password = String(form.get("password") ?? "");
-    setStatus({ kind: "submitting" });
+    if (form.blocked || unavailable) return;
+    const data = new FormData(e.currentTarget);
+    const email = String(data.get("email") ?? "").trim();
+    const password = String(data.get("password") ?? "");
+    form.setPending(true);
+    form.setMessage(null);
+    setNotice(null);
 
-    let headerRetry: number | null = null;
-    let next_: Status;
-    try {
-      const { error } = await authClient.signIn.email(
-        { email, password },
-        {
-          onError: (ctx) => {
-            const h = ctx.response.headers.get("x-retry-after") ?? ctx.response.headers.get("retry-after");
-            headerRetry = h && Number.isFinite(Number(h)) ? Number(h) : null;
-          },
-        },
-      );
-      if (!error) {
-        window.location.assign(next);
-        return;
-      }
-      next_ = classify(error as ErrorLike, headerRetry);
-    } catch {
-      next_ = { kind: "unavailable", reason: "down" };
+    const res = await postAuth<{ twoFactorRedirect?: boolean }>("/sign-in/email", { email, password });
+    if (res.ok) {
+      window.location.assign(res.data.twoFactorRedirect ? withNext("/login/code", next) : next);
+      return;
     }
-    setStatus(next_);
-    if (next_.kind === "invalid") {
+    const { code, status } = res.error;
+    if (code === "EMAIL_NOT_VERIFIED") {
+      // The password was right, so this is the person who signed up. Send a fresh code and finish that step.
+      await postAuth("/email-otp/send-verification-otp", { email, type: "email-verification" });
+      setUnverified({ email, password });
+      return;
+    }
+    if (code === "api_unreachable" || code === "kek_unavailable") {
+      form.setPending(false);
+      setApiState(code === "kek_unavailable" ? "degraded" : "down");
+      return;
+    }
+    if (form.failed(res.error)) return;
+    if (code.toLowerCase() === "user_disabled") form.setMessage(DISABLED);
+    else if (status === 400 || status === 401 || status === 403) {
+      form.setMessage(INVALID);
+      setInvalid(true);
       emailRef.current?.focus();
       emailRef.current?.select();
-    }
+    } else form.setMessage(AUTH_UNKNOWN);
   }
 
-  // A change to either field clears a wrong-credentials or disabled message.
   function onFieldChange() {
-    if (status.kind === "invalid" || status.kind === "disabled" || status.kind === "error") {
-      setStatus({ kind: "idle" });
-    }
+    form.setMessage(null);
+    setInvalid(false);
   }
 
-  let message: React.ReactNode = null;
-  if (invalid) message = COPY.invalid;
-  else if (status.kind === "disabled") message = COPY.disabled;
-  else if (status.kind === "error") message = COPY.error;
-  else if (limited) {
-    message = (
-      <>
-        <span aria-hidden="true">
-          Too many sign-in attempts. Try again in <span className="tabular-nums">{remaining}</span>{" "}
-          {remaining === 1 ? "second" : "seconds"}.
-        </span>
-        <span className="sr-only">Too many sign-in attempts. Try again in {status.announced} seconds.</span>
-      </>
-    );
-  }
+  if (unverified) return <VerifyEmail {...unverified} next={next} />;
 
+  const banner = unavailable ? (apiState === "degraded" ? AUTH_LOCKED : AUTH_DOWN) : notice;
   return (
-    <section aria-labelledby="sign-in-title" className="flex flex-col">
-      <header className="mb-8 flex flex-col items-center gap-5 text-center">
-        <span className="inline-flex items-center gap-2 type-pixel-33 text-primary dark:text-foreground">
-          <PixelIcon name="lock" className="size-7" />
-          hush
-        </span>
-        <h1 id="sign-in-title" className="text-[28px] leading-tight font-medium tracking-[-0.04em] sm:text-[34px]">
-          Sign in to your vault
-        </h1>
-      </header>
+    <section>
+      <AuthHeader title="Sign in to your vault" />
 
-      {unavailable ? (
+      {banner ? (
         <div
           role="alert"
           className="mb-5 border-l-2 border-l-warning bg-warning-subtle px-3.5 py-3 type-body text-foreground"
         >
-          {COPY[status.reason]}
+          {banner}
         </div>
       ) : null}
 
-      <form onSubmit={onSubmit} className="flex flex-col gap-5" aria-describedby={message ? errorId : undefined}>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="email">Email</Label>
-          <Input
-            ref={emailRef}
-            id="email"
-            name="email"
-            type="email"
-            autoComplete="username"
-            placeholder="you@domain.dev"
-            required
-            readOnly={submitting}
-            className="h-12 border-transparent bg-[#e6eaf8] dark:bg-surface px-3.5"
-            aria-invalid={invalid || undefined}
-            aria-describedby={invalid ? errorId : undefined}
-            onChange={onFieldChange}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="password">Password</Label>
-          <div className="relative">
-            <Input
-              id="password"
-              name="password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="current-password"
-              required
-              readOnly={submitting}
-              className="h-12 border-transparent bg-[#e6eaf8] dark:bg-surface pr-11 pl-3.5"
-              aria-invalid={invalid || undefined}
-              aria-describedby={invalid ? errorId : undefined}
-              onChange={onFieldChange}
-            />
-            <Button
-              variant="ghost"
-              size="icon"
-              className="absolute top-1/2 right-1 -translate-y-1/2"
-              aria-label={showPassword ? "Hide password" : "Show password"}
-              aria-pressed={showPassword}
-              onClick={() => setShowPassword((v) => !v)}
-            >
-              {showPassword ? <EyeOffIcon strokeWidth={1.5} /> : <EyeIcon strokeWidth={1.5} />}
-            </Button>
-          </div>
-        </div>
-
-        <Button
-          type="submit"
-          variant="primary"
-          size="form"
-          className="mt-2 h-12 w-full"
-          disabled={blocked}
-          aria-busy={submitting}
-        >
-          {submitting ? (
-            <>
-              <BlockLoader />
-              Signing in…
-            </>
-          ) : (
-            "Sign in"
-          )}
-        </Button>
-
-        {message ? (
-          <p id={errorId} role="alert" className="text-center type-body text-destructive-text text-pretty">
-            {message}
-          </p>
-        ) : null}
+      <form onSubmit={onSubmit} className="flex flex-col gap-5">
+        <AuthField
+          ref={emailRef}
+          id="email"
+          label="Email"
+          type="email"
+          autoComplete="username"
+          placeholder="you@domain.dev"
+          required
+          readOnly={form.pending}
+          aria-invalid={invalid || undefined}
+          onChange={onFieldChange}
+        />
+        <AuthField
+          id="password"
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          required
+          readOnly={form.pending}
+          aria-invalid={invalid || undefined}
+          onChange={onFieldChange}
+        />
+        <AuthSubmit form={form} idle="Sign in" busy="Signing in…" disabled={unavailable} />
       </form>
+
+      {config.github ? <GithubButton next={next} disabled={form.pending || unavailable} /> : null}
+
+      {config.email || config.signup ? (
+        <nav aria-label="Account help" className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-3">
+          {config.email ? <TextLink href="/login/reset">Reset password</TextLink> : null}
+          {config.signup ? <TextLink href={withNext("/login/sign-up", next)}>Create an account</TextLink> : null}
+        </nav>
+      ) : null}
     </section>
   );
 }

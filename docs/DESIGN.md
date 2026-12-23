@@ -42,14 +42,17 @@ The root palette in `apps/web/app/globals.css` also styles portal content. The m
 - The sign-in portrait has a 10px pixel field at its edges. The visor reflects a moving horizon sampled on a convex surface. The reflection follows the pointer and stays behind the glove. Keep the lens mask aligned with the portrait's crop.
 - Reuse the portrait's moving square blocks and fine grid in opposite corners of the full cobalt masthead. Keep navigation tabs transparent. Brighten the label on hover and use the sliding white underline for the current page. Primary and secondary drafting buttons continuously show a smaller version of the field in their corners, even on touchscreens. Keep labels clear and destructive actions in their warning colors.
 - Pause decorative canvases offscreen and in hidden tabs. High contrast and forced colors hide the pixel field. Reduced motion leaves the portrait and field still and switches themes immediately.
-- Theme changes use a 560ms full-screen View Transition. The new theme spreads from the triggering control with a stepped pixel edge. Switch immediately if a password, secret or newly issued token is visible.
+- Theme changes use a 560ms full-screen View Transition. The new theme spreads from the triggering control with a stepped pixel edge. Switch immediately if a password, secret, newly issued token or backup code is visible.
 - Use shared View Transitions for project titles, the selected environment and the directory marker. Reposition project cards when filtering by status. Keep typing immediate and never cross-fade a previous vault into the next one.
 - Navigation, environment tabs and segmented controls share `useSlidingIndicator`. The active plate glides for 255ms. Keep the current workspace visible during route changes. Inline forms, sheets and dialogs animate separately.
 - Masked values dissolve in six steps over 180ms. The 30s timer stays visible while a value is revealed. Reduced motion replaces the dissolve with a short fade.
 
 ## Screen contracts
 
-- `/login` places the astronaut on the left and an unboxed email and password form on the right. Stack the artwork above the form on mobile.
+- `/login` places the astronaut on the left and an unboxed email and password form on the right. Stack the artwork above the form on mobile. The same layout holds `/login/code`, `/login/sign-up` and `/login/reset`. Reset, sign-up and GitHub appear only when the API has them turned on.
+- `/login/code` asks for an authenticator code and offers a backup code as the alternative. Trusting the device is off by default.
+- The account menu opens password, authenticator and GitHub in dialogs. Authenticator setup has three steps: confirm it's you, scan, save backup codes. The QR code is always black on white. Closing before the backup codes are copied or downloaded warns once.
+- `ProofFields` in `components/shell/account.tsx` is the only place that asks a signed-in user to confirm who they are. Reuse it for new sensitive actions.
 - `/[org]` shows a project grid with key counts and clickable environment coverage bars. With multiple projects, show search and a missing-values filter. Keep a searchable project directory beside the comparison and secrets views on desktop and behind Switch project on small screens. Each environment shows the number of keys set over the number of distinct project keys. Solid ink marks present keys, muted dither marks missing keys and a blank bar indicates an empty project.
 - `/[org]/[project]` places a single expandable missing-value count and sort control above the comparison grid. Expand the count for per-environment fill and copy actions. On phones, keep three environment columns visible by hiding the age and stacking column labels above counts. Keep arrow-key navigation and sticky columns.
 - `/[org]/[project]/[env]` keeps import and add actions in the same order as Overview. Place the key filter beside the tabs when space allows.

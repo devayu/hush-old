@@ -5,6 +5,7 @@ export const ERROR_CODES = [
   "forbidden",
   "user_disabled",
   "invalid_password",
+  "invalid_code",
   "signup_closed",
   "not_found",
   "conflict",
@@ -61,9 +62,17 @@ export const AUDIT_ACTIONS = {
   "auth.login_disabled": "auth",
   "auth.logout": "auth",
   "auth.password_change": "auth",
+  "auth.password_reset": "auth",
+  "auth.two_factor_on": "auth",
+  "auth.two_factor_off": "auth",
+  "auth.two_factor_failed": "auth",
+  "auth.backup_codes_new": "auth",
+  "auth.github_connect": "auth",
+  "auth.github_disconnect": "auth",
   "user.create": "auth",
   "user.disable": "auth",
   "user.password_set": "auth",
+  "user.two_factor_reset": "auth",
   "token.create": "tokens",
   "token.revoke": "tokens",
   "token.auth_failed": "tokens",
@@ -135,7 +144,12 @@ export type MeResponse = {
     projectSlug: string | null;
     envSlug: string | null;
   } | null;
+  /** How this user signs in. Null for API tokens. */
+  security: { twoFactor: boolean; password: boolean; github: boolean } | null;
 };
+
+/** GET /auth-config (public): what the sign-in page may offer. */
+export type AuthConfigResponse = { signup: boolean; github: boolean; email: boolean };
 
 /** `GET E/export` body: flat KEY -> value map, keys sorted. */
 export type ExportResponse = Record<string, string>;

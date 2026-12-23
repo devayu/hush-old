@@ -17,6 +17,10 @@ export type Config = {
   version: string;
   /** Header in which a trusted edge puts the caller's IP. Only read from the edge's own address range. */
   edgeIpHeader?: string;
+  /** Resend. Turns on email verification, password reset by email and security notices. */
+  email?: { apiKey: string; from: string };
+  /** GitHub OAuth app. Turns on "Continue with GitHub". */
+  github?: { clientId: string; clientSecret: string };
 };
 
 export class ConfigError extends Error {
@@ -39,16 +43,49 @@ export function readSecret(env: Env, envName: string, credName: string): string 
   throw new ConfigError(`missing secret ${envName} (credential ${credName})`);
 }
 
+/** Same lookup as `readSecret`; undefined when nothing is set. */
+function optionalSecret(env: Env, envName: string, credName: string): string | undefined {
+  try {
+    return readSecret(env, envName, credName) || undefined;
+  } catch (e) {
+    if (e instanceof ConfigError) return undefined;
+    throw e;
+  }
+}
+
+function loadEmail(env: Env): Config["email"] {
+  const apiKey = optionalSecret(env, "RESEND_API_KEY", "resend_api_key");
+  const from = env.HUSH_EMAIL_FROM?.trim();
+  if (!apiKey && !from) return undefined;
+  if (!apiKey || !from) throw new ConfigError("email needs both RESEND_API_KEY and HUSH_EMAIL_FROM");
+  return { apiKey, from };
+}
+
+function loadGithub(env: Env): Config["github"] {
+  const clientId = env.GITHUB_CLIENT_ID?.trim();
+  const clientSecret = optionalSecret(env, "GITHUB_CLIENT_SECRET", "github_client_secret");
+  if (!clientId && !clientSecret) return undefined;
+  if (!clientId || !clientSecret) {
+    throw new ConfigError("GitHub sign-in needs both GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET");
+  }
+  return { clientId, clientSecret };
+}
+
 export function loadConfig(env: Env = process.env): Config {
   const production = env.NODE_ENV === "production";
   const signup = env.HUSH_SIGNUP ?? (production ? "closed" : "first-user");
+  const email = loadEmail(env);
+  const github = loadGithub(env);
+  // An account that only has GitHub confirms sensitive changes with an emailed code.
+  if (github && !email) throw new ConfigError("GitHub sign-in needs email: set RESEND_API_KEY and HUSH_EMAIL_FROM");
   if (production) {
     if (!env.HUSH_DB_PATH || !isAbsolute(env.HUSH_DB_PATH))
       throw new ConfigError("production requires an absolute HUSH_DB_PATH");
     if (!env.HUSH_UI_ORIGIN?.startsWith("https://") || new URL(env.HUSH_UI_ORIGIN).origin !== env.HUSH_UI_ORIGIN)
       throw new ConfigError("production requires an HTTPS HUSH_UI_ORIGIN");
     if (env.HUSH_MASTER_KEYS) throw new ConfigError("production requires a master key file");
-    if (signup !== "closed") throw new ConfigError("production requires closed signup");
+    if (signup !== "closed" && !(signup === "open" && email))
+      throw new ConfigError("production requires closed signup, or open signup with email configured");
   }
   if (signup !== "first-user" && signup !== "open" && signup !== "closed") {
     throw new ConfigError("HUSH_SIGNUP must be first-user, closed or open");
@@ -72,5 +109,7 @@ export function loadConfig(env: Env = process.env): Config {
     version: pkg.version,
     // Railway sets RAILWAY_ENVIRONMENT_ID on every deployment and X-Real-IP on every public request.
     edgeIpHeader: env.RAILWAY_ENVIRONMENT_ID ? "x-real-ip" : undefined,
+    email,
+    github,
   };
 }

@@ -22,7 +22,7 @@ describe("audit read API & event coverage (M4)", () => {
     expect(AUDIT_GROUPS).toEqual(["writes", "reveals", "auth", "tokens"]);
 
     const actions = Object.keys(AUDIT_ACTIONS);
-    expect(actions.length).toBe(25);
+    expect(actions.length).toBe(33);
     for (const [action, group] of Object.entries(AUDIT_ACTIONS)) {
       expect(typeof action).toBe("string");
       expect(validGroups.has(group)).toBe(true);

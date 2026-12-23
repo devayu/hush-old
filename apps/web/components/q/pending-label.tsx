@@ -26,7 +26,11 @@ export function PendingLabel({ pending, idle, busy }: { pending: boolean; idle: 
   return (
     <span className="inline-grid">
       <span
-        className={pending ? "invisible col-start-1 row-start-1" : "col-start-1 row-start-1 inline-flex gap-2"}
+        className={
+          pending
+            ? "invisible col-start-1 row-start-1"
+            : "col-start-1 row-start-1 inline-flex items-center justify-center gap-2"
+        }
         aria-hidden={pending || undefined}
       >
         {idle}

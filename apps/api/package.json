@@ -8,11 +8,13 @@
     "start": "bun src/index.ts"
   },
   "dependencies": {
-    "@noble/ciphers": "^2.5.0",
+    "@better-auth/utils": "0.5.2",
     "@hush/shared": "workspace:*",
+    "@noble/ciphers": "^2.5.0",
     "better-auth": "^1.7.30",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.24",
+    "resend": "^6.51.0",
     "zod": "^4.6.7"
   }
 }

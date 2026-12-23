@@ -154,6 +154,7 @@ export function startMockApi(opts: { orgSlug?: string } = {}): MockApiServer {
             projectSlug: tok.meta.projectSlug,
             envSlug: tok.meta.envSlug,
           },
+          security: null,
         };
         return Response.json(body);
       }
