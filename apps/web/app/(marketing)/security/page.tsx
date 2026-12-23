@@ -93,7 +93,7 @@ export default async function SecurityPage() {
               ? [
                   [
                     "Limits for each account",
-                    "Every account has a cap on use, and sign-up checks for bots, so one person can't slow hush down for everyone.",
+                    "Every account has a cap on requests, stored secrets and tokens, so one person can't slow hush down for everyone. Signing up with an email address checks for bots.",
                   ] as const,
                 ]
               : []),
@@ -101,7 +101,7 @@ export default async function SecurityPage() {
               ? [
                   [
                     "Deleting your account",
-                    "One button deletes your account and every secret in it. Backups that still hold a copy are gone after 14 days.",
+                    "One button deletes your account with every secret in it, and the space they took up is overwritten. Backups that still hold a copy are gone after 14 days.",
                   ] as const,
                 ]
               : []),

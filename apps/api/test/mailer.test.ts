@@ -100,11 +100,13 @@ test("config: open sign-up in production needs email, GitHub needs email, halves
       HUSH_PROXY_SECRET: "p",
       BETTER_AUTH_SECRET: "b",
     };
+    const bots = { TURNSTILE_SITE_KEY: "s", TURNSTILE_SECRET_KEY: "k" };
     const email = { RESEND_API_KEY: "re_x", HUSH_EMAIL_FROM: "hush <a@example.org>" };
     expect(loadConfig(base)).toMatchObject({ signupMode: "closed", email: undefined, github: undefined });
-    expect(() => loadConfig({ ...base, HUSH_SIGNUP: "open" })).toThrow("email configured");
+    expect(() => loadConfig({ ...base, HUSH_SIGNUP: "open" })).toThrow("bot check configured");
+    expect(() => loadConfig({ ...base, ...email, HUSH_SIGNUP: "open" })).toThrow("bot check configured");
     expect(() => loadConfig({ ...base, ...email, HUSH_SIGNUP: "first-user" })).toThrow("closed signup");
-    expect(loadConfig({ ...base, ...email, HUSH_SIGNUP: "open" }).signupMode).toBe("open");
+    expect(loadConfig({ ...base, ...email, ...bots, HUSH_SIGNUP: "open" }).signupMode).toBe("open");
     expect(() => loadConfig({ ...base, RESEND_API_KEY: "re_x" })).toThrow("HUSH_EMAIL_FROM");
     expect(() => loadConfig({ ...base, GITHUB_CLIENT_ID: "a", GITHUB_CLIENT_SECRET: "b" })).toThrow("needs email");
     expect(() => loadConfig({ ...base, ...email, GITHUB_CLIENT_ID: "a" })).toThrow("GITHUB_CLIENT_SECRET");

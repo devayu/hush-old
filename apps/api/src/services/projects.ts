@@ -5,6 +5,7 @@ import { environments, projects, secrets } from "../db/schema";
 import { HttpError } from "../errors";
 import { newId } from "../ids";
 import type { DbOrTx } from "./audit";
+import { assertRoomForEnvironment, assertRoomForProject } from "./quota";
 
 const DEFAULT_ENVS = [
   { slug: "dev", name: "Development" },
@@ -64,6 +65,7 @@ export function createProject(
       if (existing) {
         throw new HttpError(409, "conflict", "A project with this slug already exists.");
       }
+      assertRoomForProject(tx, opts.orgId);
 
       const now = new Date();
       const projectId = newId();
@@ -147,7 +149,7 @@ export function renameProject(
   });
 }
 
-/** Soft-delete a project (sets `deleted_at`). */
+/** Hides a project. `eraseOldProjects` removes it for good 30 days later. */
 export function softDeleteProject(db: Db, projectId: string, onTx?: (tx: DbOrTx) => void): void {
   db.transaction((tx) => {
     const now = new Date();
@@ -179,6 +181,7 @@ export function createEnvironment(
       if (existing) {
         throw new HttpError(409, "conflict", "An environment with this slug already exists.");
       }
+      assertRoomForEnvironment(tx, opts.projectId);
 
       const maxRow = tx
         .select({ maxPos: sql<number | null>`max(${environments.position})` })

@@ -1,6 +1,6 @@
 "use client";
 
-import { FingerprintIcon, LockKeyholeIcon, LogOutIcon, ShieldCheckIcon, UserIcon } from "lucide-react";
+import { FingerprintIcon, LockKeyholeIcon, LogOutIcon, ShieldCheckIcon, Trash2Icon, UserIcon } from "lucide-react";
 import * as React from "react";
 import { GithubMark } from "@/components/q/github-mark";
 import { useThemeReveal } from "@/components/q/use-theme-reveal";
@@ -19,12 +19,13 @@ import { authClient } from "@/lib/auth-client";
 import { useAccount } from "./account";
 import { AuthenticatorDialog } from "./authenticator-dialog";
 import { ChangePasswordDialog } from "./change-password-dialog";
+import { DeleteAccountDialog } from "./delete-account-dialog";
 import { GithubDialog, useGithubReturn } from "./github-dialog";
 import { PasskeysDialog } from "./passkeys-dialog";
 
-type OpenDialog = "password" | "passkeys" | "authenticator" | "github" | null;
+type OpenDialog = "password" | "passkeys" | "authenticator" | "github" | "delete" | null;
 
-/** Account menu: identity, password, passkeys, authenticator, GitHub, theme (Dark / Light / System) and sign out. */
+/** Account menu: identity, password, passkeys, authenticator, GitHub, deletion, theme (Dark / Light / System) and sign out. */
 export function UserMenu() {
   const user = useAccount();
   useGithubReturn();
@@ -117,6 +118,10 @@ export function UserMenu() {
                   ) : null}
                 </DropdownMenuItem>
               ) : null}
+              <DropdownMenuItem variant="destructive" onSelect={() => show("delete")}>
+                <Trash2Icon strokeWidth={1.5} />
+                Delete account
+              </DropdownMenuItem>
             </>
           ) : (
             <DropdownMenuItem disabled className="h-auto flex-col items-start gap-0 py-1.5">
@@ -156,6 +161,7 @@ export function UserMenu() {
           <PasskeysDialog {...dialogProps("passkeys")} />
           <AuthenticatorDialog {...dialogProps("authenticator")} />
           <GithubDialog {...dialogProps("github")} />
+          <DeleteAccountDialog {...dialogProps("delete")} />
         </>
       ) : null}
     </>

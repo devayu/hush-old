@@ -13,8 +13,8 @@ const live = {
   passkeys: true,
   kms: false,
   recoveryCopy: false,
-  accountLimits: false,
-  accountDeletion: false,
+  accountLimits: true,
+  accountDeletion: true,
 };
 
 /**

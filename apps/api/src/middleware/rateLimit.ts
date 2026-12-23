@@ -72,14 +72,19 @@ export class TokenBucketLimiter {
   }
 }
 
-/** C6 step 5 / C7: 600 req/min per authenticated principal (userId or tokenId). */
-export function principalRateLimit(limiter: TokenBucketLimiter) {
+/**
+ * C6 step 5 / C7: 600 req/min per authenticated principal (userId or tokenId). `account` limits then cover the
+ * user's sessions and all their tokens together, so making more tokens does not buy more requests.
+ */
+export function principalRateLimit(limiter: TokenBucketLimiter, account: TokenBucketLimiter[] = []) {
   return createMiddleware<AppEnv>(async (c, next) => {
     const p = c.get("principal");
     const key = p.kind === "token" ? `token:${p.tokenId}` : `user:${p.userId}`;
-    const res = limiter.consume(key);
-    if (!res.allowed) {
-      throw new HttpError(429, "rate_limited", "Too many requests.", undefined, res.retryAfterSeconds);
+    for (const [l, k] of [[limiter, key] as const, ...account.map((a) => [a, p.userId] as const)]) {
+      const res = l.consume(k);
+      if (!res.allowed) {
+        throw new HttpError(429, "rate_limited", "Too many requests.", undefined, res.retryAfterSeconds);
+      }
     }
     await next();
   });

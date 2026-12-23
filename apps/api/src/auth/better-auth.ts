@@ -17,11 +17,12 @@ import { createAlerts } from "../services/alerts";
 import { primaryOrgIdForUser, writeAuditRow } from "../services/audit";
 import { CODE_TTL_MINUTES, type Mailer, type NoticeKind } from "../services/mailer";
 import { revokeUserTokens } from "../services/tokens";
+import { checkTurnstile } from "./bot-check";
 import { createConfirmIdentity, forgetDevices, KNOWN_DEVICE_PREFIX, signInMethods } from "./confirm";
 import { createPasskeys, removePasskeys } from "./passkeys";
 import { ensurePersonalOrg } from "./personal-org";
 
-type AuthConfig = Pick<Config, "uiOrigin" | "betterAuthSecret" | "signupMode" | "github">;
+type AuthConfig = Pick<Config, "uiOrigin" | "betterAuthSecret" | "signupMode" | "github" | "turnstile">;
 
 const GITHUB_CALLBACK = "/callback/:id";
 const PASSKEY_SIGN_IN = "/passkey/verify-authentication";
@@ -568,6 +569,13 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
         }
 
         if (ctx.path === "/sign-up/email") {
+          if (config.turnstile && config.signupMode !== "closed") {
+            const result = await checkTurnstile(config.turnstile.secret, bodyString(ctx.body, "botCheck"));
+            if (result !== "human") {
+              const code = result === "refused" ? "bot_check_failed" : "bot_check_unavailable";
+              throw new APIError("BAD_REQUEST", { code, message: "The bot check did not pass." });
+            }
+          }
           dropAbandonedSignUps();
           return;
         }

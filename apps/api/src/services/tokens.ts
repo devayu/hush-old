@@ -5,6 +5,7 @@ import type { Db } from "../db/client";
 import { apiTokens, environments, projects } from "../db/schema";
 import { notFound } from "../errors";
 import type { DbOrTx } from "./audit";
+import { assertRoomForToken } from "./quota";
 
 /** Lists every token in `orgId` (newest first). Never returns the plaintext token or its hash. */
 export function listOrgTokens(db: Db, orgId: string): TokenMeta[] {
@@ -66,6 +67,7 @@ export function mintOrgToken(
   onTx?: (tx: DbOrTx, created: CreatedToken) => void,
 ): TokenCreateResponse {
   return db.transaction((tx) => {
+    assertRoomForToken(tx, opts.orgId);
     const created = createApiToken(tx, {
       orgId: opts.orgId,
       userId: opts.userId,

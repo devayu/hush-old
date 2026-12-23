@@ -21,6 +21,8 @@ export type Config = {
   email?: { apiKey: string; from: string };
   /** GitHub OAuth app. Turns on "Continue with GitHub". */
   github?: { clientId: string; clientSecret: string };
+  /** Cloudflare Turnstile. Sign-up with email then needs a passed bot check. */
+  turnstile?: { siteKey: string; secret: string };
 };
 
 export class ConfigError extends Error {
@@ -71,11 +73,21 @@ function loadGithub(env: Env): Config["github"] {
   return { clientId, clientSecret };
 }
 
+function loadTurnstile(env: Env): Config["turnstile"] {
+  const siteKey = env.TURNSTILE_SITE_KEY?.trim();
+  const secret = optionalSecret(env, "TURNSTILE_SECRET_KEY", "turnstile_secret_key");
+  if (!siteKey && !secret) return undefined;
+  if (!siteKey || !secret)
+    throw new ConfigError("the bot check needs both TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY");
+  return { siteKey, secret };
+}
+
 export function loadConfig(env: Env = process.env): Config {
   const production = env.NODE_ENV === "production";
   const signup = env.HUSH_SIGNUP ?? (production ? "closed" : "first-user");
   const email = loadEmail(env);
   const github = loadGithub(env);
+  const turnstile = loadTurnstile(env);
   // An account that only has GitHub confirms sensitive changes with an emailed code.
   if (github && !email) throw new ConfigError("GitHub sign-in needs email: set RESEND_API_KEY and HUSH_EMAIL_FROM");
   if (production) {
@@ -84,8 +96,10 @@ export function loadConfig(env: Env = process.env): Config {
     if (!env.HUSH_UI_ORIGIN?.startsWith("https://") || new URL(env.HUSH_UI_ORIGIN).origin !== env.HUSH_UI_ORIGIN)
       throw new ConfigError("production requires an HTTPS HUSH_UI_ORIGIN");
     if (env.HUSH_MASTER_KEYS) throw new ConfigError("production requires a master key file");
-    if (signup !== "closed" && !(signup === "open" && email))
-      throw new ConfigError("production requires closed signup, or open signup with email configured");
+    if (signup !== "closed" && !(signup === "open" && email && turnstile))
+      throw new ConfigError(
+        "production requires closed signup, or open signup with email and the bot check configured",
+      );
   }
   if (signup !== "first-user" && signup !== "open" && signup !== "closed") {
     throw new ConfigError("HUSH_SIGNUP must be first-user, closed or open");
@@ -111,5 +125,6 @@ export function loadConfig(env: Env = process.env): Config {
     edgeIpHeader: env.RAILWAY_ENVIRONMENT_ID ? "x-real-ip" : undefined,
     email,
     github,
+    turnstile,
   };
 }

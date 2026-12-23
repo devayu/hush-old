@@ -12,6 +12,7 @@ import { createDb, type Db } from "./db/client";
 import { runMigrations } from "./db/migrate";
 import { account, apiTokens, environments, orgMembers, orgs, projects, session, twoFactor, users } from "./db/schema";
 import { primaryOrgIdForUser, writeAuditRow } from "./services/audit";
+import { eraseAccount } from "./services/erase";
 import { createProject } from "./services/projects";
 import { upsertSecrets } from "./services/secrets";
 import { revokeUserTokens } from "./services/tokens";
@@ -24,6 +25,7 @@ const USAGE = `usage: bun run admin <command> [options]
   set-password --email <e>                            set password from prompt/stdin, revoke sessions, passkeys and API tokens
            [--keep-tokens]                          leave API tokens working
   reset-2fa --email <e>                               remove a lost authenticator, revoke sessions
+  purge-user --email <e> --yes                        delete the user, their projects, secrets and audit log for good
   create-project --org <slug> --slug <slug> [--name <n>]
   set-secret --org <o> --project <p> --env <e> KEY    value from stdin
   create-token --email <e> --name <n> [--org <o>] [--project <p> --env <e>] [--read-only]
@@ -235,6 +237,7 @@ async function main() {
       "keep-tokens": { type: "boolean" },
       "expires-days": { type: "string" },
       "no-expiry": { type: "boolean" },
+      yes: { type: "boolean" },
     },
   });
 
@@ -299,6 +302,20 @@ async function main() {
         if (e instanceof AdminError) fail(e.message, e.exitCode);
         throw e;
       }
+      return;
+    }
+    case "purge-user": {
+      const email = (o.email ?? fail("--email is required", 2)).trim().toLowerCase();
+      const { db } = openDb();
+      const user = db.select({ id: users.id }).from(users).where(eq(users.email, email)).get();
+      if (!user) fail(`user ${email} not found`);
+      if (!o.yes) fail(`this deletes ${email} and everything they stored, for good. Add --yes to go ahead`, 2);
+      try {
+        eraseAccount(db, user.id, "admin");
+      } catch (e) {
+        fail(e instanceof Error ? e.message : "could not delete the user");
+      }
+      process.stdout.write(`deleted ${email} (${user.id}) and everything they stored\n`);
       return;
     }
     case "create-project": {

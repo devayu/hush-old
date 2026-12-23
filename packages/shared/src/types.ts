@@ -75,6 +75,7 @@ export const AUDIT_ACTIONS = {
   "auth.passkey_remove": "auth",
   "user.create": "auth",
   "user.disable": "auth",
+  "user.delete": "auth",
   "user.password_set": "auth",
   "user.two_factor_reset": "auth",
   "token.create": "tokens",
@@ -165,7 +166,13 @@ export type PasskeyItem = {
 export type PasskeyListResponse = { passkeys: PasskeyItem[] };
 
 /** GET /auth-config (public): what the sign-in page may offer. */
-export type AuthConfigResponse = { signup: boolean; github: boolean; email: boolean };
+export type AuthConfigResponse = {
+  signup: boolean;
+  github: boolean;
+  email: boolean;
+  /** Cloudflare Turnstile site key when sign-up checks for bots. */
+  botCheck: string | null;
+};
 
 /** `GET E/export` body: flat KEY -> value map, keys sorted. */
 export type ExportResponse = Record<string, string>;

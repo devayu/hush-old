@@ -45,6 +45,10 @@ const NOTICE_COPY = {
     title: "Passkey removed",
     body: "A passkey was removed from your hush account and can no longer sign in. If this wasn't you, reset your password now.",
   },
+  account_deleted: {
+    title: "Your account was deleted",
+    body: "Your hush account was deleted, with every project, secret and API token in it. Encrypted backups that still hold a copy are gone after 14 days. This is the last email we'll send you.",
+  },
   github_disconnected: {
     title: "GitHub disconnected",
     body: "GitHub can no longer sign in to your hush account. If this wasn't you, reset your password now.",

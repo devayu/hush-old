@@ -37,6 +37,8 @@ export type AppDeps = {
   rateLimits?: {
     failedToken?: TokenBucketLimiter;
     principal?: TokenBucketLimiter;
+    /** Shared by a user's sessions and tokens. */
+    account?: TokenBucketLimiter[];
   };
 };
 
@@ -87,6 +89,10 @@ export async function normalizeAuthResponse(res: Response, requestId: string): P
 export function createApp({ db, auth, config, log = silentLogger, openSecret, rateLimits }: AppDeps): Hono<AppEnv> {
   const failedTokenLimiter = rateLimits?.failedToken ?? new TokenBucketLimiter(30, 60);
   const principalLimiter = rateLimits?.principal ?? new TokenBucketLimiter(600, 60);
+  const accountLimiters = rateLimits?.account ?? [
+    new TokenBucketLimiter(1200, 60),
+    new TokenBucketLimiter(30_000, 86_400),
+  ];
   let locked = false;
   try {
     checkCanaries(db, config.masterKeys);
@@ -130,7 +136,11 @@ export function createApp({ db, auth, config, log = silentLogger, openSecret, ra
 
   app.route("/", authConfigRoutes(db, config));
 
-  app.on(["GET", "POST"], "/api/auth/*", proxyGate, async (c) => {
+  const authBody = bodyLimit({
+    maxSize: 65_536,
+    onError: (c) => errorResponse(c, 400, "validation_failed", "Request body is too large."),
+  });
+  app.on(["GET", "POST"], "/api/auth/*", authBody, proxyGate, async (c) => {
     const path = new URL(c.req.url).pathname.slice("/api/auth".length);
     if (!AUTH_ROUTES.has(`${c.req.method} ${path}`)) return errorResponse(c, 404, "not_found", "Not found.");
     return normalizeAuthResponse(await auth.handler(c.get("authRequest")), c.get("requestId"));
@@ -145,7 +155,7 @@ export function createApp({ db, auth, config, log = silentLogger, openSecret, ra
     }),
   );
   v1.use(authenticate(db, (c) => verifyWebSession(c, auth, db), { failedTokenLimiter, alerts: auth.alerts }));
-  v1.use(principalRateLimit(principalLimiter));
+  v1.use(principalRateLimit(principalLimiter, accountLimiters));
   v1.route("/", meRoutes(db, auth, reads));
   v1.use("/orgs/:org/*", resolveOrg(db));
   v1.use("/orgs/:org/projects/:project/*", resolveProject(db));

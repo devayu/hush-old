@@ -66,7 +66,7 @@ Schema: `apps/api/src/db/schema.ts`. IDs are UUIDv7 text. Timestamps are epoch m
 | `secret_versions` | (`environment_id`, `key`, `version`), `deleted` | `environment_id` cascade; `secret_id` has no FK | Old row copied here before every update or delete; 10 newest kept per (env, key). |
 | `api_tokens` | `token_hash` unique, `display_prefix`, `scope` | org, user, optional project and environment, all cascade | `last_used_at`/`last_used_ip` written at most once per 60 s. |
 | `token_networks` | PK (`token_id`, `network`) | token cascade | Networks a token was used from, for alerts. |
-| `audit_log` | (`org_id`, `id` desc), (`org_id`, `action_group`, `id` desc) | none (snapshots) | `org_id` is `"-"` when unknown (failed token auth, unknown login email). Triggers abort `UPDATE` and `DELETE`; someone who can alter the database file can still drop them. |
+| `audit_log` | (`org_id`, `id` desc), (`org_id`, `action_group`, `id` desc) | none (snapshots) | `org_id` is `"-"` when unknown (failed token auth, unknown login email). Triggers abort `UPDATE`, and `DELETE` while the row's org still exists; someone who can alter the database file can still drop them. |
 | `kek_canary` | `kek_id` pk | | One encrypted canary per keyring key. |
 
 Ciphertext vs plaintext:
@@ -115,7 +115,8 @@ Better Auth (`auth/better-auth.ts`), mounted in the API process:
 - `baseURL` and `trustedOrigins` = `HUSH_UI_ORIGIN`; `basePath` `/api/auth`. The Origin check on POST is the CSRF defence, which is why the proxy forwards `origin`.
 - Email and password, `minPasswordLength: 12`, plus optional GitHub. Only the routes in `AUTH_ROUTES` exist; every other Better Auth path is 404. Cookie prefix `hush`; session cookie `__Secure-hush.session_token` on https, `hush.session_token` on http. HttpOnly, SameSite=Lax, host-only on the UI origin.
 - Sessions: 14 days, refreshed after 1 day, `cookieCache` off so deleting a row revokes on the next request.
-- Signup: `HUSH_SIGNUP=first-user` (default) allows only the first user; `open` allows anyone, and production refuses to start with it unless email is configured. With email on, a sign-up has no org and no session until its 6-digit code and password are both checked; unfinished sign-ups are dropped after 24 h. An address that already has an account gets the same response and a notice by email. `admin create-user` always works.
+- Signup: `HUSH_SIGNUP=first-user` (default) allows only the first user; `open` allows anyone, and production refuses to start with it unless email and the bot check are configured. With email on, a sign-up has no org and no session until its 6-digit code and password are both checked; unfinished sign-ups are dropped after 24 h. An address that already has an account gets the same response and a notice by email. `admin create-user` always works.
+- Bot check (`auth/bot-check.ts`, Cloudflare Turnstile): with `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` set, email sign-up needs a passed check. A refused check is `bot_check_failed`; Cloudflare not answering is `bot_check_unavailable`. GitHub sign-up is not checked.
 - `session.create.before` rejects disabled users after password verification (403 `user_disabled`). A wrong password still gets the generic 401.
 - Authenticator (optional per account, `twoFactor` plugin): after the password or GitHub, `/two-factor/verify-totp` or `/verify-backup-code` creates the session. The only other path that can create one for an account with an authenticator is a passkey. "Trust this device" lasts 30 days and ends when the password changes or the authenticator is turned off. Turning it on signs out every other session.
 - Passkeys (`auth/passkeys.ts`): the relying party is the `HUSH_UI_ORIGIN` host, so they stop working if that host changes. Every use needs the fingerprint, face or PIN, so a passkey counts as both factors. Signing in uses Better Auth's plugin; adding, listing and removing go through `/v1/me/passkeys`, because the plugin's own routes ask for no proof of identity. A challenge works once and for 5 minutes.
@@ -130,6 +131,7 @@ Better Auth (`auth/better-auth.ts`), mounted in the API process:
   - At most 5 emails a day per kind and per token (or user). The audit log gets every `token.new_network` and one `token.bulk_read` an hour. The last two stop when `alerts` is off for the token. Only a signed-in user can turn it off, after confirming identity.
 - Opening secrets (`services/reads.ts`): after 10 different secrets in 24 hours a session gets 403 `confirm_required`. `POST /v1/me/confirm-reveals` lets that session continue for 30 minutes and restarts the count. Tokens are not limited. The count is in memory.
 - Password reset by email signs out every session, revokes the user's API tokens and removes their passkeys. `admin set-password` does the same. It does not turn the authenticator off.
+- Deleting an account (`services/erase.ts`): `POST /v1/me/delete` or `admin purge-user` removes the user, their org, projects, secrets, tokens and audit rows in one transaction. One `user.delete` row stays, with the user id and no name or email. `secure_delete` overwrites the freed pages and the WAL is truncated. Backups keep a copy for up to 14 days. A deleted project is only hidden at first; a job at boot and once a day erases projects deleted more than 30 days ago.
 - A lost authenticator with no backup codes: `admin reset-2fa --email`.
 - The audit plugin (last in the list, so it sees the final response) writes the `auth.*` rows.
 - `normalizeAuthResponse` rewrites Better Auth 429s to `rate_limited` with `retryAfterSeconds`, `Retry-After`, `X-Retry-After`.
@@ -162,6 +164,9 @@ Rate limits:
 | failed token auth (`TokenBucketLimiter`) | client IP | 30 / 60 s; also one `token.auth_failed` audit row per IP per minute |
 | opening secrets | userId | 10 different ones / 24 h, then confirm identity (403, not 429) |
 | authenticated `/v1/*` | userId or tokenId | 600 / 60 s |
+| authenticated `/v1/*`, a user's sessions and tokens together | userId | 1200 / 60 s and 30,000 / 24 h |
+
+Stored per org (`services/quota.ts`, `LIMITS`): 100 projects, 20 environments per project, 1000 secrets per environment, 100 tokens, 50 MiB of values including old versions. Bodies to `/api/auth/*` stop at 64 KiB.
 
 All are in-memory and reset on restart. Over limit: 429 `rate_limited` with `retryAfterSeconds` and both retry headers.
 
@@ -187,7 +192,7 @@ Common to every `/v1/*` route: 401 `unauthenticated`, 404 `not_found` (org, proj
 |---|---|---|---|---|
 | health | `GET /healthz` | none | - | 503 with `db:false` or `kek:false` |
 | auth | `GET, POST /api/auth/*` | proxy secret | - | 404 without secret, 403 `user_disabled` / `signup_closed`, 429 |
-| | `GET /auth-config` | none | - | `{signup, github, email}`: what the sign-in page may offer |
+| | `GET /auth-config` | none | - | `{signup, github, email, botCheck}`: what the sign-in page may offer; `botCheck` is the Turnstile site key or null |
 | me | `GET /v1/me` | S, T | - | `security` is null for tokens |
 | | `POST /v1/me/confirm-code` | S | - | emails a code to a user with no password and no authenticator; 204 |
 | | `POST /v1/me/confirm-reveals` | S | - | `{password?, code?}`; opens secrets past the limit for 30 minutes, 204 |
@@ -196,6 +201,7 @@ Common to every `/v1/*` route: 401 `unauthenticated`, 404 `not_found` (org, proj
 | | `POST /v1/me/passkeys/:id/remove` | S | - | proof; 204 |
 | | `POST /v1/me/passkeys/confirm-options` | S | - | challenge for `passkey` in a proof |
 | | `POST /v1/me/github/disconnect` | S | - | proof `{password?, code?, passkey?}`; 409 if GitHub is the only way to sign in |
+| | `POST /v1/me/delete` | S | - | proof; erases the account and everything in it, 204 |
 | | `DELETE /v1/me/tokens` | S | - | revokes all of the caller's own tokens, `{revoked}`; 403 for tokens |
 | projects | `GET /v1/orgs/:org/projects` | S, T | project.read | |
 | | `POST /v1/orgs/:org/projects` | S, Tw | project.write | 403 restricted token, 409 slug taken |
@@ -298,15 +304,16 @@ API config (`apps/api/src/config.ts`). Secrets are read from `$CREDENTIALS_DIREC
 | `HUSH_MASTER_KEYS` | `master_keys` | Lost: every secret value is unrecoverable; boot goes to locked mode. No escrow. Leaked with a DB copy: all values readable. |
 | `BETTER_AUTH_SECRET` | `better_auth_secret` | Lost or rotated: every dashboard session is invalid and every authenticator stops working; run `admin reset-2fa` for each affected user. CLI tokens unaffected. |
 | `RESEND_API_KEY` | - | Lost: codes and notices stop; password sign-in still works. Leaked: someone can send email from the sending domain; use a sending-only key. |
+| `TURNSTILE_SECRET_KEY` | `turnstile_secret_key` | Lost: email sign-up stops; nothing else does. Leaked: replace it in Cloudflare. |
 | `GITHUB_CLIENT_SECRET` | - | Lost or leaked: replace it in the GitHub OAuth app. |
 | `HUSH_PROXY_SECRET` | `proxy_secret` | Lost: set a new one on API and Vercel. Leaked: `/api/auth/*` reachable directly and client IP spoofable; rotate both sides. |
 | `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | planned | Backup credentials; not used by any code yet. |
 
-Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/hush.db`), `HUSH_UI_ORIGIN` (`http://localhost:3000`), `HUSH_SIGNUP` (`first-user`), `HUSH_LOG_LEVEL` (`info`), `HUSH_EMAIL_FROM`, `GITHUB_CLIENT_ID`. Email needs `RESEND_API_KEY` and `HUSH_EMAIL_FROM`; GitHub needs email and both `GITHUB_*` values. Web env: `HUSH_API_URL`, `HUSH_PROXY_SECRET` (server-only, `lib/env.ts`).
+Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/hush.db`), `HUSH_UI_ORIGIN` (`http://localhost:3000`), `HUSH_SIGNUP` (`first-user`), `HUSH_LOG_LEVEL` (`info`), `HUSH_EMAIL_FROM`, `GITHUB_CLIENT_ID`, `TURNSTILE_SITE_KEY`. Email needs `RESEND_API_KEY` and `HUSH_EMAIL_FROM`; GitHub needs email and both `GITHUB_*` values. Web env: `HUSH_API_URL`, `HUSH_PROXY_SECRET` (server-only, `lib/env.ts`).
 
 Backup design (planned): the bucket holds the DB only (ciphertext, metadata, hashes). The keyring is never in the bucket; keep two copies outside the VPS and the bucket. A restore is proven only when `/healthz` shows `kek:true` and a known key decrypts.
 
-Admin script (`bun run admin`): built `gen-key`, `create-user`, `disable-user`, `set-password`, `reset-2fa`, `create-project`, `set-secret`, `create-token`. Each change writes an audit row with actor `admin`. `set-password` revokes the user's sessions, passkeys and API tokens (`--keep-tokens` keeps the tokens). **Not built: `rotate-kek`, `purge-user`, `purge-project`.**
+Admin script (`bun run admin`): built `gen-key`, `create-user`, `disable-user`, `set-password`, `reset-2fa`, `purge-user`, `create-project`, `set-secret`, `create-token`. Each change writes an audit row with actor `admin`. `set-password` revokes the user's sessions, passkeys and API tokens (`--keep-tokens` keeps the tokens). **Not built: `rotate-kek`, `purge-project`.**
 
 Dev caveat: Bun auto-loads `.env`, `.env.local` from the cwd. `bun run cli run ...` from the repo root therefore passes the root `.env.local` (master keys, proxy secret, auth secret) into the child's environment. Use `bun --no-env-file apps/cli/src/index.ts` when the child is anything you do not trust with those values.
 
@@ -328,7 +335,7 @@ The clock-skew and disk-full rows are derived from the code paths, not from test
 
 ## 10. Not built (spec items with no code at HEAD)
 
-- `admin rotate-kek`, `admin purge-user`, `admin purge-project`; `apps/api/test/rotation.test.ts`.
+- `admin rotate-kek`, `admin purge-project`; `apps/api/test/rotation.test.ts`.
 - `deploy/*`: Caddyfile, `hush-api.service`, `litestream.yml`, `litestream.service`, `deploy.sh`, `install.sh`.
 - `build:cli` script, `apps/cli/scripts/build.ts`, release binaries. The CLI runs only via Bun from a repo checkout. The Windows keychain backend exists in code, but no Windows binary does.
 - Dashboard audit page `/[org]/audit`.

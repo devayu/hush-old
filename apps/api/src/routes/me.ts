@@ -15,6 +15,7 @@ import type { Db } from "../db/client";
 import { account, apiTokens, environments, orgMembers, orgs, projects, users } from "../db/schema";
 import { HttpError } from "../errors";
 import { audit, primaryOrgIdForUser } from "../services/audit";
+import { eraseAccount } from "../services/erase";
 import type { Reads } from "../services/reads";
 import { revokeUserTokens } from "../services/tokens";
 import { parseJson } from "./validate";
@@ -132,6 +133,14 @@ export function meRoutes(
       });
     });
     if (email) mailer?.notice(email, "github_disconnected");
+    return c.body(null, 204);
+  });
+
+  app.post("/me/delete", async (c) => {
+    const p = sessionOnly(c);
+    await confirm.check(p.userId, await parseJson(c, confirmSchema));
+    const { email } = eraseAccount(db, p.userId, "user");
+    mailer?.notice(email, "account_deleted");
     return c.body(null, 204);
   });
 

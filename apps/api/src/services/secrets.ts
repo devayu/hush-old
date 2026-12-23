@@ -18,6 +18,7 @@ import { apiTokens, environments, projects, secrets, secretVersions, users } fro
 import { HttpError, notFound } from "../errors";
 import { newId } from "../ids";
 import type { DbOrTx } from "./audit";
+import { reserveStorage } from "./quota";
 
 export type Actor = ActorSnapshot;
 export type EnvRef = { orgId: string; projectId: string; environmentId: string };
@@ -245,6 +246,7 @@ export function putSecret(
   if (!isValidSecretValue(value)) {
     throw new HttpError(400, "validation_failed", `Value for ${key} is larger than 64 KiB.`);
   }
+  reserveStorage(db, ref.orgId, Buffer.byteLength(value));
 
   return db.transaction((tx) => {
     const cur = tx
@@ -444,6 +446,7 @@ export function restoreSecret(
       );
     }
 
+    reserveStorage(db, ref.orgId, Buffer.byteLength(plaintext));
     const now = new Date();
     const { version } = writeSecretRow(tx, kr, ref, key, plaintext, actor, now, cur);
     const revision = bumpRevisionAndTimestamp(tx, ref, now);
@@ -483,6 +486,11 @@ export function batchSecrets(
   if (upsertKeys.length + deleteKeys.length > LIMITS.batchMaxKeys) {
     throw new HttpError(400, "validation_failed", `Batch may contain at most ${LIMITS.batchMaxKeys} keys.`);
   }
+  reserveStorage(
+    db,
+    ref.orgId,
+    upsertKeys.reduce((n, k) => n + Buffer.byteLength(input.upsert[k] as string), 0),
+  );
 
   return db.transaction((tx) => {
     const existingRows = tx.select().from(secrets).where(eq(secrets.environmentId, ref.environmentId)).all();
@@ -584,6 +592,12 @@ export function copySecrets(
         `Environment cannot have more than ${LIMITS.secretsPerEnvironment} secrets.`,
       );
     }
+
+    reserveStorage(
+      db,
+      dstRef.orgId,
+      srcRows.reduce((n, r) => n + (overwrite || !dstByKey.has(r.key) ? r.ciphertext.byteLength : 0), 0),
+    );
 
     const now = new Date();
     const copied: string[] = [];

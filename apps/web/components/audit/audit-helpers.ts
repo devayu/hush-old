@@ -26,6 +26,7 @@ const DESTRUCTIVE_ACTIONS = new Set<AuditAction>([
   "auth.two_factor_off",
   "user.two_factor_reset",
   "user.disable",
+  "user.delete",
 ]);
 
 const ACTION_LABELS: Record<AuditAction, string> = {
@@ -59,6 +60,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "auth.passkey_remove": "PASSKEY OFF",
   "user.create": "Created user",
   "user.disable": "USER OFF",
+  "user.delete": "USER DEL",
   "user.password_set": "PW SET",
   "user.two_factor_reset": "2FA RESET",
   "token.create": "TOKEN NEW",

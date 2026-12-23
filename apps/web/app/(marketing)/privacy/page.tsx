@@ -40,7 +40,12 @@ export default async function PrivacyPage() {
             ...(has("kms") ? [["Google Cloud", "Holds the master key. It never receives your values."] as const] : []),
             ["Vercel", "Serves this website and the dashboard. Requests, including a value you open, pass through it."],
             ["Resend", "Delivers our emails. It sees your address and the message, never a secret value."],
-            ["Cloudflare", "Answers the lookup that turns our web address into a server."],
+            [
+              "Cloudflare",
+              has("accountLimits")
+                ? "Answers the lookup that turns our web address into a server. On the sign-up page it also checks for bots, using your IP address and details of your browser."
+                : "Answers the lookup that turns our web address into a server.",
+            ],
             ["Fontshare", "Serves one of our fonts, so your browser sends it your IP address when a page loads."],
             ["GitHub", "Only if you choose to sign in with it."],
           ]}
@@ -59,9 +64,11 @@ export default async function PrivacyPage() {
 
       <Part title="How long it stays">
         <p>
-          Your account and secrets stay until they are deleted. Older versions of a value are kept so that you can
-          restore them. Backups are overwritten after 14 days. The audit log is kept for as long as hush runs, because a
-          log that can be trimmed is not much of a log.
+          Your account and secrets stay until you delete them. The last 10 versions of a value are kept so that you can
+          restore them. A deleted project is hidden at once and erased after 30 days. Backups are overwritten after 14
+          days. The audit log can&apos;t be trimmed, so it stays as long as your account does and goes with it. After
+          that we keep one line saying that an account was deleted and when, without your name or email. Failed sign-ins
+          with an address that has no account are kept too.
         </p>
       </Part>
 

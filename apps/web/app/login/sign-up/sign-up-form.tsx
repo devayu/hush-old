@@ -8,6 +8,7 @@ import { AUTH_UNKNOWN, AuthField, AuthHeader, AuthSubmit, TextLink, useAuthForm 
 import { GithubButton } from "../login-form";
 import { finishSignIn, VerifyEmail } from "../verify-email";
 import { withNext } from "../with-next";
+import { BotCheck, type BotCheckHandle } from "./bot-check";
 
 type Errors = { email?: string; password?: string };
 
@@ -15,6 +16,7 @@ export function SignUpForm({ next, config }: { next: string; config: AuthConfigR
   const form = useAuthForm();
   const [errors, setErrors] = React.useState<Errors>({});
   const [sent, setSent] = React.useState<{ email: string; password: string } | null>(null);
+  const botCheck = React.useRef<BotCheckHandle>(null);
   const refs = { email: React.useRef<HTMLInputElement>(null), password: React.useRef<HTMLInputElement>(null) };
 
   function reject(e: Errors) {
@@ -35,11 +37,19 @@ export function SignUpForm({ next, config }: { next: string; config: AuthConfigR
 
     form.setPending(true);
     form.setMessage(null);
+    const passed = config.botCheck ? await botCheck.current?.token() : undefined;
+    if (passed === null) {
+      form.setPending(false);
+      return form.setMessage("The bot check didn't finish. If you block scripts, allow this page, then try again.");
+    }
     const res = await postAuth<{ token: string | null }>("/sign-up/email", {
       email,
       password,
       name: email.split("@")[0],
+      botCheck: passed,
     });
+    // Each answer works once, so a second try needs a new one.
+    if (!res.ok) botCheck.current?.reset();
     if (res.ok) {
       if (config.email) setSent({ email, password });
       else await finishSignIn(email, password, next);
@@ -52,7 +62,9 @@ export function SignUpForm({ next, config }: { next: string; config: AuthConfigR
     else if (code === "PASSWORD_TOO_LONG") reject({ password: "Use at most 128 characters." });
     else if (code === "signup_closed" || code === "EMAIL_PASSWORD_SIGN_UP_DISABLED") {
       form.setMessage("New sign-ups are closed.");
-    } else form.setMessage(AUTH_UNKNOWN);
+    } else if (code === "bot_check_failed") form.setMessage("The bot check didn't pass. Try again.");
+    else if (code === "bot_check_unavailable") form.setMessage("The bot check isn't answering. Try again in a minute.");
+    else form.setMessage(AUTH_UNKNOWN);
   }
 
   if (sent) return <VerifyEmail {...sent} next={next} />;
@@ -83,6 +95,7 @@ export function SignUpForm({ next, config }: { next: string; config: AuthConfigR
           error={errors.password}
           onChange={() => setErrors((v) => ({ ...v, password: undefined }))}
         />
+        {config.botCheck ? <BotCheck ref={botCheck} siteKey={config.botCheck} /> : null}
         <AuthSubmit form={form} idle="Create account" busy="Creating…" />
       </form>
       {config.github ? <GithubButton next={next} disabled={form.pending} /> : null}

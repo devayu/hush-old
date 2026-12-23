@@ -12,7 +12,13 @@ export const RESERVED_ORG_SLUGS = ["api", "email", "fonts", "login", "open", "pr
 
 export const LIMITS = {
   valueMaxBytes: 65_536,
+  projectsPerOrg: 100,
+  environmentsPerProject: 20,
   secretsPerEnvironment: 1000,
+  /** Not counting revoked ones. */
+  tokensPerOrg: 100,
+  /** Encrypted values, old versions included. */
+  storedBytesPerOrg: 52_428_800,
   batchMaxKeys: 500,
   bodyMaxBytes: 1_048_576,
   /** Different secrets a signed-in user may open in 24 hours before confirming it is them. */

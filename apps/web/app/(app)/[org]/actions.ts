@@ -156,6 +156,14 @@ export async function removePasskeyAction(id: string, proof: Proof): Promise<Act
   });
 }
 
+/** The account, its projects and secrets are gone when this resolves. */
+export async function deleteAccountAction(proof: Proof): Promise<ActionResult<null>> {
+  return run(async () => {
+    await apiFetch<undefined>("/v1/me/delete", { method: "POST", body: proof });
+    return null;
+  });
+}
+
 export type AuditQueryInput = {
   project?: string | null;
   group?: AuditGroup | null;

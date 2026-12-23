@@ -14,5 +14,5 @@ export const getAuthConfig = cache(async (): Promise<AuthConfigResponse> => {
   } catch {
     // Fall through: the page shows its own API status.
   }
-  return { signup: false, github: false, email: false };
+  return { signup: false, github: false, email: false, botCheck: null };
 });
