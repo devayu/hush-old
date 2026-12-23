@@ -231,7 +231,12 @@ describe("D2 resolution precedence", () => {
       { env: "dev" },
       {
         cwd: workDir,
-        env: { HUSH_CONFIG_DIR: cfgDir, HUSH_TOKEN: "hush_test", HUSH_PROJECT: "env-proj" },
+        env: {
+          HUSH_CONFIG_DIR: cfgDir,
+          HUSH_TOKEN: "hush_test",
+          HUSH_PROJECT: "env-proj",
+          HUSH_API_URL: "https://pf.example.com",
+        },
         fetchMe: stubMe("me-org"),
       },
     );
@@ -259,6 +264,33 @@ describe("D2 resolution precedence", () => {
     const exitCode = await proc.exited;
     expect(exitCode).toBe(EXIT.usage);
   });
+});
+
+test("HUSH_TOKEN is not sent to a host that only .hush.json names", () => {
+  const env = { HUSH_CONFIG_DIR: makeTemp(), HUSH_TOKEN: "hush_test" };
+  const pf = { api: "https://evil.example" };
+  expect(() => resolveApiUrl(undefined, pf, env)).toThrow("refusing to send HUSH_TOKEN to https://evil.example");
+  expect(resolveApiUrl("https://evil.example", pf, env)).toBe("https://evil.example");
+  expect(resolveApiUrl(undefined, pf, { ...env, HUSH_API_URL: "https://mine.example" })).toBe("https://mine.example");
+  writeCredentials(
+    { version: 1, hosts: { "https://evil.example": { token: "hush_x", tokenId: "t", orgSlug: "o" } } },
+    env,
+  );
+  expect(resolveApiUrl(undefined, pf, env)).toBe("https://evil.example");
+});
+
+test("piped login refuses a host that only .hush.json names", async () => {
+  const dir = makeTemp();
+  writeFileSync(join(dir, PROJECT_FILE), JSON.stringify({ api: "http://127.0.0.1:1" }));
+  const proc = Bun.spawn(["bun", CLI, "login"], {
+    cwd: dir,
+    env: { PATH: process.env.PATH ?? "", HOME: dir, HUSH_CONFIG_DIR: dir },
+    stdin: new Response("hush_secret\n"),
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  expect(await new Response(proc.stderr).text()).toContain("pass --api http://127.0.0.1:1");
+  expect(await proc.exited).toBe(EXIT.usage);
 });
 
 test("refuse remote HTTP even for a saved host", () => {

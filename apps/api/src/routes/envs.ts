@@ -39,7 +39,7 @@ export function envRoutes(db: Db) {
     const env = c.get("environment");
     authorize(
       c.get("principal"),
-      "env.write",
+      "env.delete",
       { orgId: org.id, projectId: project.id, environmentId: env.id },
       org.role,
     );

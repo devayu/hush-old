@@ -201,6 +201,7 @@ export function upsertSecrets(
   ref: EnvRef,
   values: Record<string, string>,
   actor: Actor,
+  onTx?: (tx: DbOrTx, res: { created: string[]; updated: string[]; revision: number }) => void,
 ): { created: string[]; updated: string[]; revision: number } {
   for (const [k, v] of Object.entries(values)) {
     if (!isValidSecretKey(k)) throw new HttpError(400, "validation_failed", `Invalid key name: ${k}`);
@@ -221,8 +222,9 @@ export function upsertSecrets(
       if (res.created) created.push(key);
       else updated.push(key);
     }
-    const revision = bumpRevisionAndTimestamp(tx, ref, now);
-    return { created, updated, revision };
+    const result = { created, updated, revision: bumpRevisionAndTimestamp(tx, ref, now) };
+    onTx?.(tx, result);
+    return result;
   });
 }
 

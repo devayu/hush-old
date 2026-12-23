@@ -48,7 +48,7 @@ OUT (not v1):
 - Billing, teams UI, invites, roles UI, SSO, OAuth sign-in, TOTP, passkeys.
 - Forgot-password / email reset and any outbound email (recovery is `admin set-password` on the VPS).
 - Secret references or inheritance between projects or environments.
-- SDK, `--format vercel`, pushing to Vercel/GitHub/Fly, webhooks, automatic rotation of third-party keys.
+- SDK, `--format vercel`, pushing to GitHub/Fly (Vercel was added after v1: `hush push vercel`), webhooks, automatic rotation of third-party keys.
 - Storing the CLI token in the OS keychain (only the cache key goes there), device-code login, Windows binaries.
 - Secret rename (rename = delete + create).
 
@@ -214,9 +214,9 @@ Custom domain: not required. UI on `https://<proj>.vercel.app` and API on `https
 ### C5. Authorisation (`apps/api/src/auth/policy.ts`)
 `authorize(p: Principal, action: Action, res: { orgId: string; projectId?: string; environmentId?: string; tokenId?: string }, role: Role): void` throws `HttpError(403|404)`.
 
-Actions: `org.read project.read project.write env.write secret.list secret.read secret.export secret.write token.read token.manage audit.read`.
+Actions: `org.read project.read project.write project.delete env.write env.delete secret.list secret.read secret.export secret.write token.read token.manage audit.read`.
 - Role grants: `owner`, `admin` = all. `member` = all except `audit.read`. `viewer` = `org.read project.read secret.list token.read`.
-- Token scope grants: `read` = `org.read project.read secret.list secret.read secret.export`. `write` = read plus `project.write env.write secret.write`; plus `token.read token.manage audit.read` only when the token has no project and no environment restriction.
+- Token scope grants: `read` = `org.read project.read secret.list secret.read secret.export`. `write` = read plus `project.write env.write secret.write`; plus `project.delete env.delete token.read token.manage audit.read` only when the token has no project and no environment restriction.
 - Effective permission = role grants intersected with scope grants (role of the token owner, read live).
 - Token restriction: `projectId` or `environmentId` set and the resource differs = 404. Restricted tokens cannot create projects (403). Project lists for restricted tokens contain only their project.
 - Any token may revoke itself (`DELETE /v1/orgs/:org/tokens/:id` where id = own tokenId).
@@ -224,7 +224,7 @@ Actions: `org.read project.read project.write env.write secret.list secret.read 
 
 ### C6. Per-request order on `/v1/*`
 1. `requestId` (reads `X-Request-Id` if it is a UUID, else new; echoed in response).
-2. `clientIp`: `x-hush-client-ip` if proxy secret valid; else rightmost `X-Forwarded-For` entry if the socket peer is 127.0.0.1 or ::1 (Caddy); else socket address.
+2. `clientIp`: `x-hush-client-ip` if proxy secret valid; else rightmost `X-Forwarded-For` entry if the socket peer is 127.0.0.1 or ::1 (Caddy); else, on Railway, `X-Real-IP` if the peer is in 100.64.0.0/10; else socket address.
 3. `bodyLimit` 1 MiB.
 4. `authenticate` -> `Principal`.
 5. `rateLimit` per principal: 600 req/min.
@@ -273,7 +273,7 @@ No redirect loops: `/login` never redirects based on cookie presence; it always 
 | `set KEY` / `set KEY=VALUE` | No value: hidden prompt if TTY, else all of stdin with one trailing newline stripped. `KEY=VALUE` form works but warns on stderr about shell history and `ps`. Prints `Set KEY (v3) = sk-a...(51)`. |
 | `rm KEY [-y]` | Confirms in a TTY unless `-y`. |
 | `import FILE [--overwrite]` | Parses with shared `parseDotenv`; without `--overwrite`, keys that already exist are skipped. Prints created/updated/skipped counts. |
-| `token create --name N [-p P] [-e E] [--read-only] [--expires-days D]` | Prints the token once to stdout, metadata to stderr. |
+| `token create --name N [-p P] [-e E] [--read-only] [--expires-days D \| --no-expiry]` | Expires after 90 days by default. Prints the token once to stdout, metadata to stderr. |
 | `token ls [--json]`, `token revoke ID` | `revoke` also deletes any local cache directory whose `token-id` is `ID` (D6). |
 | `cache clear` | Deletes `<configDir>/cache/` and the keychain item (D6). |
 
@@ -493,7 +493,7 @@ M5 - Key rotation and admin ops
 - Verify: `bun test apps/api/test/rotation.test.ts` -> `0 fail` (seed with k1, add k2 as primary, rotate, assert zero rows with `kek_id='k1'`, every secret decrypts, then a keyring with only k2 boots with `kek:true`, and a keyring with only a wrong key boots in locked mode).
 
 M6 - Release artifacts (agent-completable, no server needed)
-- Build: `deploy/*` files per F2-F3; `apps/cli/scripts/build.ts` (passes `--define HUSH_RELEASE=true`, D6) producing `dist/hush-darwin-arm64`, `dist/hush-darwin-x64`, `dist/hush-linux-x64`, `dist/hush-linux-arm64` via `bun build --compile --target=bun-<os>-<arch>`; `deploy/install.sh` downloads `https://github.com/$REPO/releases/latest/download/hush-<os>-<arch>` to `~/.local/bin/hush` (`REPO` written into the script by `build.ts` from `git remote get-url origin`).
+- Build: `deploy/*` files per F2-F3; `apps/cli/scripts/build.ts` (passes `--define HUSH_RELEASE=true`, D6) producing `dist/hush-darwin-arm64`, `dist/hush-darwin-x64`, `dist/hush-linux-x64`, `dist/hush-linux-arm64` via `bun build --compile --no-compile-autoload-bunfig --no-compile-autoload-dotenv --target=bun-<os>-<arch>` (without those two flags a `bunfig.toml` in the user's current directory can run code inside the binary); `deploy/install.sh` downloads `https://github.com/$REPO/releases/latest/download/hush-<os>-<arch>` to `~/.local/bin/hush` (`REPO` written into the script by `build.ts` from `git remote get-url origin`).
 - Verify: `bun run build:cli && ls dist` -> the 4 files; `./dist/hush-darwin-arm64 --version` -> version string; `bash -n deploy/deploy.sh deploy/install.sh` -> no output, exit 0; `caddy validate --config deploy/Caddyfile --adapter caddyfile` (if caddy installed) -> `Valid configuration`.
 
 M7 - Go live (operator-run, needs the VPS, DNS and Vercel account)

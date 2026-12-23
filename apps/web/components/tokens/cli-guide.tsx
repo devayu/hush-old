@@ -157,7 +157,7 @@ export function CliGuide({ org, apiUrl, target, step, onStep, showingToken }: Gu
               <Command>cd hush</Command>
               <p>In the Hush repository root, run these commands in zsh or bash.</p>
               <Command>{`bun install --frozen-lockfile
-alias hush="bun --no-env-file '$PWD/apps/cli/src/index.ts'"`}</Command>
+alias hush="'$PWD/apps/cli/bin/hush'"`}</Command>
               <p>
                 For future terminals, save the alias in <code>~/.zshrc</code> or <code>~/.bashrc</code> with the full
                 repository path in place of <code>$PWD</code>.

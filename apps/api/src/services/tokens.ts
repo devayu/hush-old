@@ -94,6 +94,7 @@ export function mintOrgToken(
 
 export type RevokedTokenInfo = {
   id: string;
+  orgId: string;
   name: string;
   projectId: string | null;
   environmentId: string | null;
@@ -114,6 +115,7 @@ export function revokeOrgToken(
     const row = tx
       .select({
         id: apiTokens.id,
+        orgId: apiTokens.orgId,
         name: apiTokens.name,
         projectId: apiTokens.projectId,
         environmentId: apiTokens.environmentId,
@@ -137,11 +139,43 @@ export function revokeOrgToken(
 
     onTx?.(tx, {
       id: row.id,
+      orgId: row.orgId,
       name: row.name,
       projectId: row.projectId,
       environmentId: row.environmentId,
       projectSlug: row.projectSlug ?? null,
       envSlug: row.envSlug ?? null,
     });
+  });
+}
+
+/** Revokes every active token owned by `userId`, in all orgs. Returns how many were revoked. */
+export function revokeUserTokens(
+  db: Pick<Db, "transaction">,
+  userId: string,
+  onTx?: (tx: DbOrTx, info: RevokedTokenInfo) => void,
+): number {
+  return db.transaction((tx) => {
+    const rows = tx
+      .select({
+        id: apiTokens.id,
+        orgId: apiTokens.orgId,
+        name: apiTokens.name,
+        projectId: apiTokens.projectId,
+        environmentId: apiTokens.environmentId,
+        projectSlug: projects.slug,
+        envSlug: environments.slug,
+      })
+      .from(apiTokens)
+      .leftJoin(projects, eq(projects.id, apiTokens.projectId))
+      .leftJoin(environments, eq(environments.id, apiTokens.environmentId))
+      .where(and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt)))
+      .all();
+    tx.update(apiTokens)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(apiTokens.userId, userId), isNull(apiTokens.revokedAt)))
+      .run();
+    for (const row of rows) onTx?.(tx, row);
+    return rows.length;
   });
 }

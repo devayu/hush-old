@@ -12,17 +12,22 @@ import { account, apiTokens, environments, orgMembers, orgs, projects, session, 
 import { primaryOrgIdForUser, writeAuditRow } from "./services/audit";
 import { createProject } from "./services/projects";
 import { upsertSecrets } from "./services/secrets";
+import { revokeUserTokens } from "./services/tokens";
 
 const USAGE = `usage: bun run admin <command> [options]
 
   gen-key --id <id>                                   print a new keyring line
   create-user --email <e> [--name <n>]                password from a hidden prompt (or stdin)
   disable-user --email <e>                            disable user, revoke sessions and API tokens
-  set-password --email <e>                            set password from prompt/stdin, revoke sessions
+  set-password --email <e>                            set password from prompt/stdin, revoke sessions and API tokens
+           [--keep-tokens]                          leave API tokens working
   create-project --org <slug> --slug <slug> [--name <n>]
   set-secret --org <o> --project <p> --env <e> KEY    value from stdin
   create-token --email <e> --name <n> [--org <o>] [--project <p> --env <e>] [--read-only]
+           [--expires-days <d> | --no-expiry]       default 90 days
 `;
+
+const ADMIN_ACTOR = { actorType: "system", actorId: null, actorName: "admin" } as const;
 
 function fail(msg: string, code = 1): never {
   process.stderr.write(`admin: ${msg}\n`);
@@ -143,13 +148,14 @@ export function disableUser(db: Db, rawEmail: string): { userId: string; email: 
   return { userId: user.id, email: user.email };
 }
 
-/** C3: hash new password with Better Auth's hasher, update credential account, delete sessions, write `user.password_set`. */
+/** C3: hash new password with Better Auth's hasher, update credential account, delete sessions and API tokens, write `user.password_set`. */
 export async function setUserPassword(
   db: Db,
   auth: Auth,
   rawEmail: string,
   password: string,
-): Promise<{ userId: string; email: string }> {
+  opts: { keepTokens?: boolean } = {},
+): Promise<{ userId: string; email: string; tokensRevoked: number }> {
   const email = rawEmail.trim().toLowerCase();
   if (password.length < 12) throw new AdminError("password must be at least 12 characters", 2);
   const user = db.select().from(users).where(eq(users.email, email)).get();
@@ -157,7 +163,7 @@ export async function setUserPassword(
   const ctx = await auth.$context;
   const hash = await ctx.password.hash(password);
   const now = new Date();
-  db.transaction((tx) => {
+  const tokensRevoked = db.transaction((tx) => {
     const updated = tx
       .update(account)
       .set({ password: hash, updatedAt: now })
@@ -166,6 +172,8 @@ export async function setUserPassword(
       .all();
     if (updated.length === 0) throw new AdminError(`no credential account for ${email}`);
     tx.delete(session).where(eq(session.userId, user.id)).run();
+    // A reset is how a taken-over account is recovered, so credentials minted meanwhile must die too.
+    const revoked = opts.keepTokens ? 0 : revokeUserTokens(tx, user.id);
     writeAuditRow(tx, {
       orgId: primaryOrgIdForUser(tx, user.id),
       actorType: "system",
@@ -173,10 +181,12 @@ export async function setUserPassword(
       actorName: "admin",
       action: "user.password_set",
       target: user.email,
+      metadata: { tokensRevoked: revoked },
       createdAt: now,
     });
+    return revoked;
   });
-  return { userId: user.id, email: user.email };
+  return { userId: user.id, email: user.email, tokensRevoked };
 }
 
 async function main() {
@@ -193,6 +203,9 @@ async function main() {
       project: { type: "string" },
       env: { type: "string" },
       "read-only": { type: "boolean" },
+      "keep-tokens": { type: "boolean" },
+      "expires-days": { type: "string" },
+      "no-expiry": { type: "boolean" },
     },
   });
 
@@ -216,6 +229,7 @@ async function main() {
       // signUpEmail signs the user in; the admin script does not need that session.
       db.delete(session).where(eq(session.userId, userId)).run();
       const org = ensurePersonalOrg(db, { id: userId, email });
+      writeAuditRow(db, { orgId: org.orgId, ...ADMIN_ACTOR, action: "user.create", target: email });
       process.stdout.write(`created user ${email} (${userId})\npersonal org: ${org.slug}\n`);
       return;
     }
@@ -237,8 +251,10 @@ async function main() {
       const password = await readSecretInput(`New password for ${email} (min 12 chars): `);
       const auth = createAuth(db, config);
       try {
-        const res = await setUserPassword(db, auth, email, password);
-        process.stdout.write(`updated password for ${res.email} (${res.userId}); existing sessions revoked\n`);
+        const res = await setUserPassword(db, auth, email, password, { keepTokens: o["keep-tokens"] });
+        process.stdout.write(
+          `updated password for ${res.email} (${res.userId}); sessions and ${res.tokensRevoked} API tokens revoked\n`,
+        );
       } catch (e) {
         if (e instanceof AdminError) fail(e.message, e.exitCode);
         throw e;
@@ -250,7 +266,15 @@ async function main() {
       const org = findOrg(db, o.org ?? fail("--org is required", 2));
       const slug = o.slug ?? fail("--slug is required", 2);
       const owner = db.select().from(orgMembers).where(eq(orgMembers.orgId, org.id)).get();
-      createProject(db, { orgId: org.id, slug, name: o.name ?? slug, createdBy: owner?.userId ?? "admin" });
+      createProject(db, { orgId: org.id, slug, name: o.name ?? slug, createdBy: owner?.userId ?? "admin" }, (tx, p) => {
+        writeAuditRow(tx, {
+          orgId: org.id,
+          ...ADMIN_ACTOR,
+          action: "project.create",
+          projectId: p.project.id,
+          projectSlug: p.project.slug,
+        });
+      });
       process.stdout.write(`created project ${org.slug}/${slug} with dev, staging, prod\n`);
       return;
     }
@@ -271,6 +295,18 @@ async function main() {
         { orgId: org.id, projectId: project.id, environmentId: env.id },
         { [key]: value },
         { type: "system", id: null, name: "admin" },
+        (tx, out) => {
+          writeAuditRow(tx, {
+            orgId: org.id,
+            ...ADMIN_ACTOR,
+            action: out.created.length ? "secret.create" : "secret.update",
+            projectId: project.id,
+            environmentId: env.id,
+            projectSlug: project.slug,
+            environmentSlug: env.slug,
+            secretKey: key,
+          });
+        },
       );
       process.stdout.write(
         `${r.created.length ? "created" : "updated"} ${key} in ${org.slug}/${project.slug}/${env.slug}\n`,
@@ -300,13 +336,34 @@ async function main() {
       } else if (o.env) {
         fail("--env needs --project", 2);
       }
-      const t = createApiToken(db, {
-        orgId: membership.orgId,
-        userId: user.id,
-        name: o.name ?? fail("--name is required", 2),
-        scope: o["read-only"] ? "read" : "write",
-        projectId,
-        environmentId,
+      const name = o.name ?? fail("--name is required", 2);
+      const scope = o["read-only"] ? ("read" as const) : ("write" as const);
+      const days = Number(o["expires-days"] ?? 90);
+      if (o["no-expiry"] && o["expires-days"]) fail("pass --expires-days or --no-expiry, not both", 2);
+      if (!Number.isInteger(days) || days < 1 || days > 3650) fail("--expires-days must be 1 to 3650", 2);
+      const expiresAt = o["no-expiry"] ? null : new Date(Date.now() + days * 86_400_000);
+      const t = db.transaction((tx) => {
+        const created = createApiToken(tx, {
+          orgId: membership.orgId,
+          userId: user.id,
+          name,
+          scope,
+          projectId,
+          environmentId,
+          expiresAt,
+        });
+        writeAuditRow(tx, {
+          orgId: membership.orgId,
+          ...ADMIN_ACTOR,
+          action: "token.create",
+          projectId,
+          environmentId,
+          projectSlug: o.project,
+          environmentSlug: o.env,
+          target: created.id,
+          metadata: { tokenId: created.id, name, scope, ...(expiresAt ? { expiresAt: expiresAt.toISOString() } : {}) },
+        });
+        return created;
       });
       process.stderr.write(`created token ${t.id} (hush_${t.displayPrefix}…); shown once:\n`);
       process.stdout.write(`${t.token}\n`);

@@ -6,7 +6,9 @@ export type Action =
   | "org.read"
   | "project.read"
   | "project.write"
+  | "project.delete"
   | "env.write"
+  | "env.delete"
   | "secret.list"
   | "secret.read"
   | "secret.export"
@@ -19,7 +21,9 @@ export const ALL_ACTIONS: readonly Action[] = [
   "org.read",
   "project.read",
   "project.write",
+  "project.delete",
   "env.write",
+  "env.delete",
   "secret.list",
   "secret.read",
   "secret.export",
@@ -38,7 +42,14 @@ const ROLE_GRANTS: Record<Role, ReadonlySet<Action>> = {
 
 const READ_SCOPE: readonly Action[] = ["org.read", "project.read", "secret.list", "secret.read", "secret.export"];
 const WRITE_EXTRA: readonly Action[] = ["project.write", "env.write", "secret.write"];
-const UNRESTRICTED_WRITE_EXTRA: readonly Action[] = ["token.read", "token.manage", "audit.read"];
+/** Deleting a project or environment also drops its version history, so a scoped (CI) token cannot. */
+const UNRESTRICTED_WRITE_EXTRA: readonly Action[] = [
+  "project.delete",
+  "env.delete",
+  "token.read",
+  "token.manage",
+  "audit.read",
+];
 
 const ENV_SCOPED_ACTIONS: ReadonlySet<Action> = new Set([
   "secret.list",

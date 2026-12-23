@@ -4,6 +4,7 @@ export const ERROR_CODES = [
   "unauthenticated",
   "forbidden",
   "user_disabled",
+  "invalid_password",
   "signup_closed",
   "not_found",
   "conflict",
@@ -60,6 +61,7 @@ export const AUDIT_ACTIONS = {
   "auth.login_disabled": "auth",
   "auth.logout": "auth",
   "auth.password_change": "auth",
+  "user.create": "auth",
   "user.disable": "auth",
   "user.password_set": "auth",
   "token.create": "tokens",
@@ -295,3 +297,6 @@ export type TokenCreateResponse = {
   token: string;
   meta: TokenMeta;
 };
+
+/** DELETE /v1/me/tokens. */
+export type TokensRevokedResponse = { revoked: number };

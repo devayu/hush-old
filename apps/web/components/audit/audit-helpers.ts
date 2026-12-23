@@ -43,6 +43,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "auth.login_disabled": "DISABLED",
   "auth.logout": "SIGN OUT",
   "auth.password_change": "PW CHANGE",
+  "user.create": "Created user",
   "user.disable": "USER OFF",
   "user.password_set": "PW SET",
   "token.create": "TOKEN NEW",

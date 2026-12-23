@@ -128,10 +128,30 @@ export function normalizeApiUrl(url: string): string {
   }
 }
 
-/** D2: `--api` > `HUSH_API_URL` > `.hush.json api` > the only host in credentials. */
+/** True when the user has logged in to this host before. */
+export function isKnownHost(apiUrl: string, env = process.env): boolean {
+  return Object.hasOwn(readCredentials(env).hosts, apiUrl);
+}
+
+/**
+ * D2: `--api` > `HUSH_API_URL` > `.hush.json api` > the only host in credentials.
+ * `HUSH_TOKEN` is not tied to a host, and `.hush.json` comes from whatever repo is checked out,
+ * so that file alone may not choose where the token is sent.
+ */
 export function resolveApiUrl(flag: string | undefined, pf: ProjectFile | undefined, env = process.env): string {
-  const direct = nonEmpty(flag) ?? nonEmpty(env.HUSH_API_URL) ?? nonEmpty(pf?.api);
+  const direct = nonEmpty(flag) ?? nonEmpty(env.HUSH_API_URL);
   if (direct) return normalizeApiUrl(direct);
+  const fromFile = nonEmpty(pf?.api);
+  if (fromFile) {
+    const apiUrl = normalizeApiUrl(fromFile);
+    if (nonEmpty(env.HUSH_TOKEN) && !isKnownHost(apiUrl, env)) {
+      throw new CliError(
+        `refusing to send HUSH_TOKEN to ${apiUrl}, which only ${PROJECT_FILE} names; if you trust it, set HUSH_API_URL=${apiUrl}`,
+        EXIT.usage,
+      );
+    }
+    return apiUrl;
+  }
   const hosts = Object.keys(readCredentials(env).hosts);
   if (hosts.length === 1 && hosts[0]) return normalizeApiUrl(hosts[0]);
   if (hosts.length > 1) throw new CliError("more than one API host is logged in; pass --api", EXIT.usage);

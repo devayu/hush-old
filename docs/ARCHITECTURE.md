@@ -8,7 +8,7 @@ Reference for how hush is built at HEAD on `feat/m0-skeleton`. The spec is [PLAN
 |---|---|---|---|
 | web | `apps/web` | Next.js 16 on Vercel | Dashboard. Holds no DB access and no `BETTER_AUTH_SECRET`. All API calls happen server-side. |
 | API | `apps/api` | Bun + Hono, one process on a VPS | Better Auth, `/v1/*`, SQLite (WAL), envelope crypto. Binds `127.0.0.1:${PORT:-8787}` only. |
-| CLI | `apps/cli` | Bun (`bun apps/cli/src/index.ts`) | `login`, `run`, `pull`, CRUD, tokens, encrypted local cache. |
+| CLI | `apps/cli` | Bun (`apps/cli/bin/hush`) | `login`, `run`, `pull`, CRUD, tokens, encrypted local cache. |
 | shared | `packages/shared` | imported by all three | zod schemas, response types, `ErrorCode`, `AuditAction`, name rules and limits, dotenv parse/serialize. |
 
 ```
@@ -32,7 +32,7 @@ Reference for how hush is built at HEAD on `feat/m0-skeleton`. The spec is [PLAN
 
 Middleware order on every API request (`apps/api/src/app.ts`): `requestId` (reuses `X-Request-Id` if it is a UUID, echoes it) -> `clientIp` -> access log -> `/healthz` -> locked-mode gate (503 `kek_unavailable` for everything after this point) -> route.
 
-Client IP (`middleware/clientIp.ts`): if `X-Hush-Proxy-Secret` matches (constant-time), the request is "proxy-trusted" and `X-Hush-Client-IP` is used. Else, if the socket peer is loopback, the rightmost `X-Forwarded-For` entry. Else the socket address. Every IP-keyed rate limit uses this value.
+Client IP (`middleware/clientIp.ts`): if `X-Hush-Proxy-Secret` matches (constant-time), the request is "proxy-trusted" and `X-Hush-Client-IP` is used. Else, if the socket peer is loopback, the rightmost `X-Forwarded-For` entry. Else, on Railway (`RAILWAY_ENVIRONMENT_ID` set) with a socket peer in `100.64.0.0/10`, `X-Real-IP` if it is a valid IP. Else the socket address. Every IP-keyed rate limit uses this value.
 
 Browser to dashboard data:
 1. Browser hits the Vercel origin. `apps/web/proxy.ts` only checks that a `hush` session cookie exists and redirects to `/login` if not. Real checks happen on the API.
@@ -63,7 +63,7 @@ Schema: `apps/api/src/db/schema.ts`. IDs are UUIDv7 text. Timestamps are epoch m
 | `secrets` | unique (`environment_id`, `key`), `version`, `kek_id` | `environment_id` -> environments, cascade | One live row per key. Covering index `secrets_stats_idx (org_id, project_id, environment_id, key)`. |
 | `secret_versions` | (`environment_id`, `key`, `version`), `deleted` | `environment_id` cascade; `secret_id` has no FK | Old row copied here before every update or delete; 10 newest kept per (env, key). |
 | `api_tokens` | `token_hash` unique, `display_prefix`, `scope` | org, user, optional project and environment, all cascade | `last_used_at`/`last_used_ip` written at most once per 60 s. |
-| `audit_log` | (`org_id`, `id` desc), (`org_id`, `action_group`, `id` desc) | none (snapshots) | `org_id` is `"-"` when unknown (failed token auth, unknown login email). |
+| `audit_log` | (`org_id`, `id` desc), (`org_id`, `action_group`, `id` desc) | none (snapshots) | `org_id` is `"-"` when unknown (failed token auth, unknown login email). Triggers abort `UPDATE` and `DELETE`; someone who can alter the database file can still drop them. |
 | `kek_canary` | `kek_id` pk | | One encrypted canary per keyring key. |
 
 Ciphertext vs plaintext:
@@ -98,7 +98,7 @@ Canary: plaintext `hush-kek-canary`, AAD `hush/v1|canary|<kekId>`, sealed direct
 
 Decrypt paths (the only places `openSecret` runs):
 - `GET E/secrets/:key` (reveal), audited `secret.reveal`.
-- `GET E/export` on a 200, audited `secrets.export` with `{count}`. A matching `If-None-Match` returns 304 before any read or decrypt.
+- `GET E/export` on a 200, audited `secrets.export` with `{count}`. A matching `If-None-Match` returns 304 before any read or decrypt, audited `secrets.export` with `{unchanged: true}`.
 - `POST E/secrets/:key/restore`: decrypt the version under its original context, re-seal with a fresh DEK as a new version.
 - `POST E/secrets/copy`: decrypt source rows, re-seal under the target context.
 
@@ -125,7 +125,8 @@ API tokens (`auth/api-token.ts`, no Better Auth import):
 | storage | sha256 hex in `token_hash`; first 6 chars after `hush_` in `display_prefix` |
 | scope | `read` or `write` |
 | restriction | optional project; optional environment (needs the project) |
-| expiry | optional, `expiresInDays` 1 to 3650; checked against the API server clock |
+| expiry | optional, `expiresInDays` 1 to 3650; checked against the API server clock. The dashboard, `hush token create` and `admin create-token` default to 90 days |
+| minting | a dashboard session must also send the account password (5 attempts / 60 s per user); a token principal does not |
 | rejected when | unknown hash, `revoked_at` set, expired, owner `disabled_at` set: 401 |
 
 Disabled users (`admin disable-user --email`): one transaction sets `disabled_at`, deletes all sessions, revokes all tokens, writes `user.disable`. Both auth paths reject the user from then on.
@@ -144,13 +145,13 @@ All are in-memory and reset on restart. Over limit: 429 `rate_limited` with `ret
 
 Policy (`auth/policy.ts`): effective permission = role grants intersected with token scope grants (role read live from `org_members`).
 
-| | org.read, project.read, secret.list | secret.read, secret.export | project.write, env.write, secret.write | token.read | token.manage | audit.read |
-|---|---|---|---|---|---|---|
-| owner, admin | yes | yes | yes | yes | yes | yes |
-| member | yes | yes | yes | yes | yes | no |
-| viewer | yes | no | no | yes | no | no |
-| token `read` | yes | yes | no | no | no | no |
-| token `write` | yes | yes | yes | unrestricted only | unrestricted only | unrestricted only |
+| | org.read, project.read, secret.list | secret.read, secret.export | project.write, env.write, secret.write | project.delete, env.delete | token.read | token.manage | audit.read |
+|---|---|---|---|---|---|---|---|
+| owner, admin | yes | yes | yes | yes | yes | yes | yes |
+| member | yes | yes | yes | yes | yes | yes | no |
+| viewer | yes | no | no | no | yes | no | no |
+| token `read` | yes | yes | no | no | no | no | no |
+| token `write` | yes | yes | yes | unrestricted only | unrestricted only | unrestricted only | unrestricted only |
 
 Token restrictions: a different project or env = 404. Restricted tokens cannot create projects (403). Env-restricted tokens cannot do env-wide or project-wide writes (403). Any token may revoke itself. New tokens cannot exceed the creator's scope or restriction (403).
 
@@ -165,14 +166,15 @@ Common to every `/v1/*` route: 401 `unauthenticated`, 404 `not_found` (org, proj
 | health | `GET /healthz` | none | - | 503 with `db:false` or `kek:false` |
 | auth | `GET, POST /api/auth/*` | proxy secret | - | 404 without secret, 403 `user_disabled` / `signup_closed`, 429 |
 | me | `GET /v1/me` | S, T | - | |
+| | `DELETE /v1/me/tokens` | S | - | revokes all of the caller's own tokens, `{revoked}`; 403 for tokens |
 | projects | `GET /v1/orgs/:org/projects` | S, T | project.read | |
 | | `POST /v1/orgs/:org/projects` | S, Tw | project.write | 403 restricted token, 409 slug taken |
 | | `GET .../projects/:project` | S, T | project.read | |
 | | `PATCH .../projects/:project` | S, Tw | project.write | |
-| | `DELETE .../projects/:project` | S, Tw | project.write | soft delete, 204 |
+| | `DELETE .../projects/:project` | S, Twu | project.delete | soft delete, 204 |
 | | `GET .../projects/:project/matrix` | S, T | secret.list | |
 | envs | `POST .../projects/:project/envs` | S, Tw | env.write | 403 env-restricted, 409 slug taken |
-| | `DELETE E` | S, Tw | env.write | 409 has secrets without `?force=true` |
+| | `DELETE E` | S, Twu | env.delete | 409 has secrets without `?force=true` |
 | secrets | `GET E/secrets` | S, T | secret.list | not audited |
 | | `GET E/secrets/:key` | S, T | secret.read | audited reveal, `no-store` |
 | | `PUT E/secrets/:key` | S, Tw | secret.write | 201 or 200; 412 `If-Match` mismatch (`"0"` = create-only); 400 over 1000 keys or 64 KiB |
@@ -183,7 +185,7 @@ Common to every `/v1/*` route: 401 `unauthenticated`, 404 `not_found` (org, proj
 | | `POST E/secrets/copy` | S, Tw | secret.write + secret.read on source | 400 same env, 404 source missing |
 | export | `GET E/export` | S, T | secret.export | 304 on `If-None-Match`; `ETag: W/"<envId>:<revision>"` |
 | tokens | `GET /v1/orgs/:org/tokens` | S, Twu | token.read | |
-| | `POST /v1/orgs/:org/tokens` | S, Twu | token.manage | 403 broader scope, 404 unknown project/env |
+| | `POST /v1/orgs/:org/tokens` | S, Twu | token.manage | 403 broader scope, 404 unknown project/env; sessions send `password`: 400 missing, 403 `invalid_password` |
 | | `DELETE /v1/orgs/:org/tokens/:id` | S, Twu, or the token itself | token.manage | 404 unknown id |
 | audit | `GET /v1/orgs/:org/audit` | S, Twu | audit.read | `?group&project&cursor&limit` |
 
@@ -193,11 +195,11 @@ Dashboard routes at HEAD: `/login`, `/`, `/[org]`, `/[org]/[project]`, `/[org]/[
 
 ## 7. CLI
 
-Entry `apps/cli/src/index.ts` (`node:util` `parseArgs`, `strict: true`). Every target command takes `--api`, `--org`, `-p/--project`, `-e/--env`, `-h/--help`. Diagnostics go to stderr, data to stdout.
+Entry `apps/cli/bin/hush`, a shell launcher that runs `src/index.ts` with `bun --config=/dev/null --no-env-file`, so a `bunfig.toml` or `.env` in the current directory cannot run code or set variables. Arguments: (`node:util` `parseArgs`, `strict: true`). Every target command takes `--api`, `--org`, `-p/--project`, `-e/--env`, `-h/--help`. Diagnostics go to stderr, data to stdout.
 
 | command | own flags | notes |
 |---|---|---|
-| `login` | `--api` | Token from a hidden prompt, or all of stdin when not a TTY. Validated with `GET /v1/me`. |
+| `login` | `--api` | Token from a hidden prompt, or all of stdin when not a TTY. The prompt names the API host. Piped input is refused when only `.hush.json` names the host. Validated with `GET /v1/me`. |
 | `logout` | `--keep-token` | Self-revokes the token on the server unless `--keep-token`, deletes its cache dir and host entry. |
 | `whoami` | `--json` | |
 | `init` | `--force` | Writes `.hush.json` in cwd (`api`, `org`, `project`, `environment`). Interactive picker without `-p`; env defaults to `dev`. |
@@ -208,7 +210,7 @@ Entry `apps/cli/src/index.ts` (`node:util` `parseArgs`, `strict: true`). Every t
 | `set KEY` or `set KEY=VALUE` | | `KEY=VALUE` warns about history and `ps`. Plain PUT, no `If-Match`. |
 | `rm KEY` | `-y` | |
 | `import FILE` | `--overwrite` | Shared `parseDotenv`, one `batch` call. |
-| `token create` | `--name`, `--read-only`, `--expires-days`, `-p`, `-e` | Token alone on stdout. |
+| `token create` | `--name`, `--read-only`, `--expires-days` (default 90), `--no-expiry`, `-p`, `-e` | Token alone on stdout. |
 | `token ls` | `--json` | |
 | `token revoke ID` | | Also deletes local cache dirs tagged with that id. |
 | `cache clear` | | Deletes `<configDir>/cache/` and the keychain item. |
@@ -217,7 +219,7 @@ Entry `apps/cli/src/index.ts` (`node:util` `parseArgs`, `strict: true`). Every t
 
 | value | order (first wins) |
 |---|---|
-| API URL | `--api` > `HUSH_API_URL` > `.hush.json api` > the only host in credentials (two or more = exit 2) |
+| API URL | `--api` > `HUSH_API_URL` > `.hush.json api` > the only host in credentials (two or more = exit 2). With `HUSH_TOKEN` set, a host that only `.hush.json` names and that has no credentials entry is refused, exit 2 |
 | token | `HUSH_TOKEN` > credentials entry for the resolved API URL. There is no `--token` flag. |
 | org | `--org` > `HUSH_ORG` > `.hush.json org` > credentials `orgSlug` > first org from `GET /v1/me` |
 | project | `-p/--project` > `HUSH_PROJECT` > `.hush.json project` > exit 2 |
@@ -269,7 +271,7 @@ Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/hush.db`), `HUSH_UI_O
 
 Backup design (planned): the bucket holds the DB only (ciphertext, metadata, hashes). The keyring is never in the bucket; keep two copies outside the VPS and the bucket. A restore is proven only when `/healthz` shows `kek:true` and a known key decrypts.
 
-Admin script (`bun run admin`): built `gen-key`, `create-user`, `disable-user`, `set-password`, `create-project`, `set-secret`, `create-token`. **Not built: `rotate-kek`, `purge-user`, `purge-project`.**
+Admin script (`bun run admin`): built `gen-key`, `create-user`, `disable-user`, `set-password`, `create-project`, `set-secret`, `create-token`. Each change writes an audit row with actor `admin`. `set-password` revokes the user's sessions and API tokens (`--keep-tokens` keeps the tokens). **Not built: `rotate-kek`, `purge-user`, `purge-project`.**
 
 Dev caveat: Bun auto-loads `.env`, `.env.local` from the cwd. `bun run cli run ...` from the repo root therefore passes the root `.env.local` (master keys, proxy secret, auth secret) into the child's environment. Use `bun --no-env-file apps/cli/src/index.ts` when the child is anything you do not trust with those values.
 

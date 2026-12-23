@@ -16,10 +16,10 @@ There are no release binaries yet. The CLI runs with Bun from a checkout of this
 
 ```sh
 # in ~/.zshrc or ~/.bashrc; adjust the path to your checkout
-alias hush='bun --no-env-file /path/to/hush/apps/cli/src/index.ts'
+alias hush='/path/to/hush/apps/cli/bin/hush'
 ```
 
-`--no-env-file` matters. Bun auto-loads `.env` and `.env.local` from the current directory. Without the flag, the CLI picks up whatever is in your app's dotenv files and passes it to the child. From the hush repo root, `bun run cli ...` does the same thing as the alias, with one difference: the repo's own `.env.local` (master keys included) reaches the child. Use `bun run cli` only for the hush demo.
+Use the launcher, not `bun .../src/index.ts`. Bun runs any script that a `bunfig.toml` in the current directory lists under `preload`, and auto-loads `.env` and `.env.local` from there. Run without the launcher inside a repo you do not trust, that repo's code runs with access to your hush token. The launcher turns both off. From the hush repo root, `bun run cli ...` does the same thing as the alias, with one difference: the repo's own `.env.local` (master keys included) reaches the child. Use `bun run cli` only for the hush demo.
 
 ## Set up a new project
 
@@ -68,7 +68,7 @@ What the child process gets:
 - No shell unless you use `--command`. The exit code is the child's.
 
 Values never touch disk in plaintext. Repeat runs use an encrypted cache whose key lives in your OS keychain (macOS Keychain, or libsecret on Linux):
-- Within 60 s (`HUSH_CACHE_TTL`) a run makes no request. After that it revalidates with an ETag; a 304 is cheap and is not audited.
+- Within 60 s (`HUSH_CACHE_TTL`) a run makes no request. After that it revalidates with an ETag; a 304 is cheap and is audited as an unchanged export.
 - If the API is down, `dev` and `staging` runs fall back to the last verified values for up to 72 h (`HUSH_CACHE_MAX_STALE`), with a `WARNING API unreachable` line. Pass `--no-stale` to fail instead, or `--refresh` to force a live fetch.
 - Environments named `prod`, `production` or `prod-*` always revalidate and exit 5 if the API cannot be reached. There is no override.
 - No keychain means no cache: every run is online-only, and nothing is ever written in plaintext.
@@ -99,19 +99,19 @@ In CI, configure hush with env vars only. Nothing needs `login` or `.hush.json`:
 
 | var | value |
 |---|---|
-| `HUSH_API_URL` | your API base URL |
+| `HUSH_API_URL` | your API base URL. Required with `HUSH_TOKEN`: the CLI will not send that token to a host that only `.hush.json` names |
 | `HUSH_TOKEN` | a per-environment token from the CI secret store |
 | `HUSH_ORG` | your org slug (skips a `/v1/me` lookup) |
 | `HUSH_PROJECT`, `HUSH_ENV` | target |
 | `HUSH_NO_CACHE` | `1`: no keychain probe, no cache files |
 
-Create one read-only token per project and environment, with an expiry:
+Create one read-only token per project and environment. Tokens expire after 90 days unless you pass `--expires-days` or `--no-expiry`:
 
 ```sh
 hush token create --name ci-my-app-prod -p my-app -e prod --read-only --expires-days 90
 ```
 
-The token goes to stdout once; the metadata goes to stderr. Creating tokens needs a dashboard session or a write token with no project/env restriction.
+The token goes to stdout once; the metadata goes to stderr. Creating tokens needs a dashboard session (which asks for your password) or a write token with no project/env restriction.
 
 GitHub Actions:
 
@@ -135,7 +135,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
         working-directory: .hush-cli
-      - run: bun --no-env-file .hush-cli/apps/cli/src/index.ts run -- ./scripts/deploy.sh
+      - run: .hush-cli/apps/cli/bin/hush run -- ./scripts/deploy.sh
 ```
 
 Any other CI or shell (assumes the alias):
@@ -172,7 +172,17 @@ hush run -e prod -- next start                    # self-hosted production
 
 - Read secrets on the server at request time (route handlers, server components, server actions).
 - Anything referenced as `NEXT_PUBLIC_*` is copied into the client bundle at `next build` and is public. Never store a secret under a `NEXT_PUBLIC_` name. A page that is statically rendered during `next build` can also bake a server-side value into its HTML. Keep pages that read secrets dynamic.
-- hush does not push values to Vercel. For a Vercel deployment, set the values in Vercel's env settings yourself.
+- For a Vercel deployment, copy the values into the Vercel project with `hush push vercel`:
+
+```sh
+vercel link                                    # once, writes .vercel/project.json
+export VERCEL_TOKEN=...                        # or leave unset and hush asks with a hidden prompt
+hush push vercel -e prod --dry-run             # key names only, changes nothing
+hush push vercel -e prod                       # asks before writing; -y in CI
+vercel redeploy <deployment-url>               # Vercel applies env changes to new deployments only
+```
+
+`prod` goes to production, `staging` to preview, `dev` to development; use `--target` for anything else. Values are stored as Vercel sensitive variables, which cannot be read back. This is a copy, not a live link: run it again after changing a secret in hush. It never deletes, so remove a retired key in Vercel yourself. A key that Vercel shares between several targets, or that an integration manages, is skipped with exit 1. hush records the push as a normal export.
 
 Node or Bun servers:
 
@@ -243,5 +253,7 @@ Exit codes: 0 ok, 1 general, 2 usage/config, 3 auth, 4 API unreachable (non-prod
 - A leaked value: rotate it at the provider first, then `hush set KEY`. Other machines pick up the change at their next revalidation, within 60 s. `hush run --refresh` forces it now.
 - A leaked token: `hush token revoke <ID>`. It fails on its next request. Prod runs are cut off at once. Dev/staging values already cached on that machine stay readable for up to 60 s online, or up to 72 h if that machine is offline. Rotate any value you think was exposed.
 - Review tokens with `hush token ls` (needs a write token with no restriction) or the dashboard Tokens page: last used time, last IP, expiry. Revoke what you do not recognise.
+- If your account may be compromised, change your password in the dashboard with "Revoke my API tokens" ticked. A password change alone leaves tokens working. `admin set-password` revokes them by default.
+- A write token limited to a project or environment can change secrets but cannot delete that project or environment.
 - `hush logout` revokes the token on the server by default. `--keep-token` only removes it locally.
 - Pass values by prompt or stdin (`hush set KEY`), not as `KEY=VALUE` arguments, which end up in shell history and `ps`.

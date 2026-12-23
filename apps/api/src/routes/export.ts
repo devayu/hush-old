@@ -17,7 +17,8 @@ function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
 
 /**
  * GET E/export. 304 when `If-None-Match` matches `W/"<envId>:<revision>"`,
- * checked after authorization and before any decryption.
+ * checked after authorization and before any decryption. A 304 lets the caller keep using
+ * values it already holds, so it is audited too, with `{ unchanged: true }`.
  */
 export function exportRoutes(db: Db, keyring: Keyring, openSecretFn?: OpenSecretFn) {
   const app = new Hono<AppEnv>();
@@ -35,16 +36,17 @@ export function exportRoutes(db: Db, keyring: Keyring, openSecretFn?: OpenSecret
     const etag = `W/"${env.id}:${env.revision}"`;
     c.header("ETag", etag);
     c.header("Cache-Control", "private, no-store");
-    if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) return c.body(null, 304);
-
     const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
+    const record = (metadata: Record<string, unknown>) =>
+      audit(db, c, "secrets.export", { ...ref, projectSlug: project.slug, environmentSlug: env.slug, metadata });
+
+    if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) {
+      record({ unchanged: true });
+      return c.body(null, 304);
+    }
+
     const body: ExportResponse = exportEnvironment(db, keyring, ref, openSecretFn);
-    audit(db, c, "secrets.export", {
-      ...ref,
-      projectSlug: project.slug,
-      environmentSlug: env.slug,
-      metadata: { count: Object.keys(body).length },
-    });
+    record({ count: Object.keys(body).length });
     return c.json(body);
   });
   return app;

@@ -1,12 +1,14 @@
-import type { MeResponse, Role } from "@hush/shared";
+import type { MeResponse, Role, TokensRevokedResponse } from "@hush/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 import type { AppEnv } from "../context";
 import type { Db } from "../db/client";
 import { apiTokens, environments, orgMembers, orgs, projects, users } from "../db/schema";
 import { HttpError } from "../errors";
+import { audit } from "../services/audit";
+import { revokeUserTokens } from "../services/tokens";
 
-/** GET /v1/me (session or token). */
+/** GET /v1/me (session or token); DELETE /v1/me/tokens (session only). */
 export function meRoutes(db: Db) {
   const app = new Hono<AppEnv>();
   app.get("/me", (c) => {
@@ -48,6 +50,24 @@ export function meRoutes(db: Db) {
 
     const body: MeResponse = { user, orgs: memberships, token };
     c.header("Cache-Control", "private, no-store");
+    return c.json(body);
+  });
+
+  app.delete("/me/tokens", (c) => {
+    const p = c.get("principal");
+    if (p.kind !== "session") throw new HttpError(403, "forbidden", "Sign in to the dashboard to do that.");
+    const revoked = revokeUserTokens(db, p.userId, (tx, info) => {
+      audit(tx, c, "token.revoke", {
+        orgId: info.orgId,
+        projectId: info.projectId,
+        environmentId: info.environmentId,
+        projectSlug: info.projectSlug,
+        environmentSlug: info.envSlug,
+        target: info.id,
+        metadata: { tokenId: info.id, name: info.name, selfRevoke: false, all: true },
+      });
+    });
+    const body: TokensRevokedResponse = { revoked };
     return c.json(body);
   });
   return app;

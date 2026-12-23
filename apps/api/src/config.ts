@@ -15,6 +15,8 @@ export type Config = {
   betterAuthSecret: string;
   logLevel: LogLevel;
   version: string;
+  /** Header in which a trusted edge puts the caller's IP. Only read from the edge's own address range. */
+  edgeIpHeader?: string;
 };
 
 export class ConfigError extends Error {
@@ -68,5 +70,7 @@ export function loadConfig(env: Env = process.env): Config {
     betterAuthSecret: readSecret(env, "BETTER_AUTH_SECRET", "better_auth_secret"),
     logLevel: level as LogLevel,
     version: pkg.version,
+    // Railway sets RAILWAY_ENVIRONMENT_ID on every deployment and X-Real-IP on every public request.
+    edgeIpHeader: env.RAILWAY_ENVIRONMENT_ID ? "x-real-ip" : undefined,
   };
 }

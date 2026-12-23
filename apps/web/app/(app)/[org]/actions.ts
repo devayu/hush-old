@@ -1,6 +1,12 @@
 "use server";
 
-import type { AuditGroup, AuditListResponse, ProjectDetailResponse, TokenCreateResponse } from "@hush/shared";
+import type {
+  AuditGroup,
+  AuditListResponse,
+  ProjectDetailResponse,
+  TokenCreateResponse,
+  TokensRevokedResponse,
+} from "@hush/shared";
 import { SLUG_RE } from "@hush/shared";
 import { revalidatePath } from "next/cache";
 import { type ActionResult, toActionError } from "@/lib/action-result";
@@ -40,6 +46,7 @@ export type CreateTokenInput = {
   project: string | null;
   env: string | null;
   expiresInDays: number | null;
+  password: string;
 };
 
 /** The plaintext token reaches the browser only as this action's return value, once. */
@@ -47,7 +54,7 @@ export async function createTokenAction(
   org: string,
   input: CreateTokenInput,
 ): Promise<ActionResult<TokenCreateResponse>> {
-  const body: Record<string, unknown> = { name: input.name, scope: input.scope };
+  const body: Record<string, unknown> = { name: input.name, scope: input.scope, password: input.password };
   if (input.project) body.project = input.project;
   if (input.project && input.env) body.env = input.env;
   if (input.expiresInDays !== null) body.expiresInDays = input.expiresInDays;
@@ -59,6 +66,11 @@ export async function revokeTokenAction(org: string, id: string): Promise<Action
     await apiFetch<undefined>(`${orgPath(org)}/tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
     return null;
   });
+}
+
+/** Revokes every active token the signed-in user owns, in all orgs. */
+export async function revokeMyTokensAction(): Promise<ActionResult<TokensRevokedResponse>> {
+  return run(() => apiFetch<TokensRevokedResponse>("/v1/me/tokens", { method: "DELETE" }));
 }
 
 export type AuditQueryInput = {

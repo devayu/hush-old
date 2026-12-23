@@ -2,6 +2,7 @@ import { LIMITS } from "@hush/shared";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { Auth } from "./auth/better-auth";
+import { createConfirmPassword } from "./auth/password";
 import { authenticate } from "./auth/principal";
 import { verifyWebSession } from "./auth/web-session";
 import type { Config } from "./config";
@@ -93,7 +94,7 @@ export function createApp({ db, auth, config, log = silentLogger, openSecret, ra
 
   const app = new Hono<AppEnv>();
   app.use(requestId);
-  app.use(clientIp(config.proxySecret));
+  app.use(clientIp(config.proxySecret, config.edgeIpHeader));
   app.use(async (c, next) => {
     const t0 = performance.now();
     await next();
@@ -145,7 +146,7 @@ export function createApp({ db, auth, config, log = silentLogger, openSecret, ra
   v1.route("/orgs/:org/projects/:project/envs", envRoutes(db));
   v1.route("/orgs/:org/projects/:project/envs/:env", secretRoutes(db, config.masterKeys, openSecret));
   v1.route("/orgs/:org/projects/:project/envs/:env", exportRoutes(db, config.masterKeys, openSecret));
-  v1.route("/orgs/:org/tokens", tokenRoutes(db));
+  v1.route("/orgs/:org/tokens", tokenRoutes(db, createConfirmPassword(db, auth)));
   v1.route("/orgs/:org/audit", auditRoutes(db));
   app.route("/v1", v1);
 

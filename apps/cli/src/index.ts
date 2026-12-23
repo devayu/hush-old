@@ -8,6 +8,7 @@ import { login } from "./commands/login";
 import { logout } from "./commands/logout";
 import { ls } from "./commands/ls";
 import { pull } from "./commands/pull";
+import { PUSH_USAGE, pushVercel } from "./commands/push";
 import { rm } from "./commands/rm";
 import { run } from "./commands/run";
 import { set } from "./commands/set";
@@ -25,12 +26,13 @@ usage:
   hush init [-p P] [-e E] [--org O] [--force]                 write .hush.json (interactive picker without -p)
   hush run [options] -- <cmd> [args...]                       run <cmd> with secrets injected
   hush pull [-p P] [-e E] [--format dotenv|shell|json] [-o F] export secrets to file or pipe (never cached)
+  hush push vercel [-p P] [-e E] [--dry-run] [-y]             copy secrets to a Vercel project's env settings
   hush ls [-p P] [-e E] [--reveal] [--json]                   list secrets
   hush get <KEY> [-p P] [-e E]                                print one secret value
   hush set <KEY> | <KEY=VALUE> [-p P] [-e E]                  create or update a secret
   hush rm <KEY> [-y] [-p P] [-e E]                            delete a secret
   hush import <FILE> [--overwrite] [-p P] [-e E]              import secrets from a .env file
-  hush token create --name N [-p P] [-e E] [--read-only] [--expires-days D]
+  hush token create --name N [-p P] [-e E] [--read-only] [--expires-days D | --no-expiry]
   hush token ls [--json]                                      list org tokens
   hush token revoke <ID>                                      revoke token and drop its local cache
   hush cache clear                                            delete local cache and keychain item
@@ -41,6 +43,13 @@ run options:
   --no-cache              bypass local cache (no read or write)
   --refresh               ignore TTL; must reach API
   --no-stale              do not fall back to stale cache when API is unreachable
+
+push vercel options (token from VERCEL_TOKEN or a hidden prompt):
+  --target <name>         production, preview or development (default follows -e)
+  --vercel-project <id>   default: VERCEL_PROJECT_ID, then .vercel/project.json
+  --vercel-team <id>      team_... (default: VERCEL_ORG_ID, then .vercel/project.json)
+  --dry-run               show key names that would change, push nothing
+  -y, --yes               skip the confirmation (required without a terminal)
 
 global options:
   --api <url>             API base URL
@@ -79,6 +88,9 @@ const VALUE_FLAGS = new Set([
   "--out",
   "--name",
   "--expires-days",
+  "--target",
+  "--vercel-project",
+  "--vercel-team",
 ]);
 
 function extractCommandName(args: string[]): string | undefined {
@@ -278,6 +290,33 @@ async function main(argv: string[]): Promise<number> {
       });
     }
 
+    case "push": {
+      const { values, positionals } = parseCommand(own, {
+        ...TARGET_OPTIONS,
+        target: { type: "string" },
+        "vercel-project": { type: "string" },
+        "vercel-team": { type: "string" },
+        "dry-run": { type: "boolean" },
+        yes: { type: "boolean", short: "y" },
+      });
+      if (values.help) {
+        process.stdout.write(HELP);
+        return 0;
+      }
+      if (positionals.length !== 2 || positionals[1] !== "vercel") throw new CliError(PUSH_USAGE, EXIT.usage);
+      return await pushVercel({
+        api: values.api,
+        org: values.org,
+        project: values.project,
+        env: values.env,
+        target: values.target,
+        vercelProject: values["vercel-project"],
+        vercelTeam: values["vercel-team"],
+        dryRun: values["dry-run"],
+        yes: values.yes,
+      });
+    }
+
     case "ls": {
       const { values, positionals } = parseCommand(own, {
         ...TARGET_OPTIONS,
@@ -364,6 +403,7 @@ async function main(argv: string[]): Promise<number> {
         name: { type: "string" },
         "read-only": { type: "boolean" },
         "expires-days": { type: "string" },
+        "no-expiry": { type: "boolean" },
         json: { type: "boolean" },
       });
       if (values.help) {
@@ -374,7 +414,7 @@ async function main(argv: string[]): Promise<number> {
       if (sub === "create") {
         if (positionals.length > 2) {
           throw new CliError(
-            "usage: hush token create --name <N> [-p P] [-e E] [--read-only] [--expires-days D]",
+            "usage: hush token create --name <N> [-p P] [-e E] [--read-only] [--expires-days D | --no-expiry]",
             EXIT.usage,
           );
         }
@@ -386,6 +426,7 @@ async function main(argv: string[]): Promise<number> {
           env: values.env,
           readOnly: values["read-only"],
           expiresDays: values["expires-days"],
+          noExpiry: values["no-expiry"],
         });
       }
       if (sub === "ls") {

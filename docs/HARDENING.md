@@ -25,7 +25,7 @@ This is the work that stands between the current build and handing it real side-
 4. **The CLI accepts `http://` for any host** (`apps/cli/src/config.ts:123`): bearer token in clear.
 5. **`pull > .env` skips every guardrail.** `pull.ts:135` refuses only when stdout is a TTY, so a
    redirect writes 0644 under the default umask and the gitignore check never runs.
-6. **Tokens never expire by default.** Web `create-token-panel.tsx:52` defaults to "never"; CLI
+6. **Tokens never expire by default.** (Fixed 2026-12-23: 90 days everywhere.) Web `create-token-panel.tsx:52` defaults to "never"; CLI
    `token.ts:39-46` has no default.
 7. **`hush run` leaks the server's own secrets into the child.** Bun auto-loads `.env.local` from the
    working directory, so running the CLI from the repo root hands the child `HUSH_MASTER_KEYS`,

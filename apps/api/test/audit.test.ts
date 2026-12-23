@@ -22,7 +22,7 @@ describe("audit read API & event coverage (M4)", () => {
     expect(AUDIT_GROUPS).toEqual(["writes", "reveals", "auth", "tokens"]);
 
     const actions = Object.keys(AUDIT_ACTIONS);
-    expect(actions.length).toBe(24);
+    expect(actions.length).toBe(25);
     for (const [action, group] of Object.entries(AUDIT_ACTIONS)) {
       expect(typeof action).toBe("string");
       expect(validGroups.has(group)).toBe(true);
@@ -108,7 +108,7 @@ describe("audit read API & event coverage (M4)", () => {
     const botRes = await t.app.request(`/v1/orgs/${owner.orgSlug}/tokens`, {
       method: "POST",
       headers: proxyHeaders({ cookie: owner.cookie }),
-      body: JSON.stringify({ name: "deploy-bot", scope: "write" }),
+      body: JSON.stringify({ name: "deploy-bot", scope: "write", password: newPassword }),
     });
     expect(botRes.status).toBe(201);
     const bot = (await botRes.json()) as TokenCreateResponse;
@@ -202,7 +202,7 @@ describe("audit read API & event coverage (M4)", () => {
       ).status,
     ).toBe(200);
 
-    // Reveal (1 row) and export (200 = 1 row; 304 = 0 rows)
+    // Reveal (1 row) and export (200 = 1 row; 304 = 1 row)
     expect(
       (
         await t.app.request(`/v1/orgs/${owner.orgSlug}/projects/alpha/envs/dev/secrets/API_KEY`, {
@@ -335,7 +335,7 @@ describe("audit read API & event coverage (M4)", () => {
     expect(countOf("secrets.batch")).toBe(1);
     expect(countOf("secrets.copy")).toBe(1);
     expect(countOf("secret.reveal")).toBe(1);
-    expect(countOf("secrets.export")).toBe(1); // 304 did NOT write a second row
+    expect(countOf("secrets.export")).toBe(2); // the 200 and the 304
     expect(countOf("auth.login")).toBe(1);
     expect(countOf("auth.login_failed")).toBe(1);
     expect(countOf("auth.password_change")).toBe(1);
@@ -377,7 +377,11 @@ describe("audit read API & event coverage (M4)", () => {
     expect(betaWrites.events.map((e) => e.action).sort()).toEqual(["project.create", "project.delete", "secrets.copy"]);
 
     const alphaReveals = await getAudit("?group=reveals&project=alpha&limit=100");
-    expect(alphaReveals.events.map((e) => e.action).sort()).toEqual(["secret.reveal", "secrets.export"]);
+    expect(alphaReveals.events.map((e) => e.action).sort()).toEqual([
+      "secret.reveal",
+      "secrets.export",
+      "secrets.export",
+    ]);
 
     const betaReveals = await getAudit("?group=reveals&project=beta&limit=100");
     expect(betaReveals.events).toHaveLength(0);
@@ -639,14 +643,14 @@ describe("audit read API & event coverage (M4)", () => {
       await t.app.request(`/v1/orgs/${alice.orgSlug}/tokens`, {
         method: "POST",
         headers: proxyHeaders({ cookie: alice.cookie }),
-        body: JSON.stringify({ name: "ro", scope: "read" }),
+        body: JSON.stringify({ name: "ro", scope: "read", password: TEST_PASSWORD }),
       })
     ).json()) as TokenCreateResponse;
     const projTok = (await (
       await t.app.request(`/v1/orgs/${alice.orgSlug}/tokens`, {
         method: "POST",
         headers: proxyHeaders({ cookie: alice.cookie }),
-        body: JSON.stringify({ name: "proj", scope: "write", project: "demo" }),
+        body: JSON.stringify({ name: "proj", scope: "write", project: "demo", password: TEST_PASSWORD }),
       })
     ).json()) as TokenCreateResponse;
 

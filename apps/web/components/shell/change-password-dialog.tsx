@@ -1,7 +1,9 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
+import { revokeMyTokensAction } from "@/app/(app)/[org]/actions";
 import { FieldError } from "@/components/q/field-error";
 import { useHealth } from "@/components/q/health-provider";
 import { PendingLabel } from "@/components/q/pending-label";
@@ -56,6 +58,7 @@ export function ChangePasswordDialog({
   returnFocusTo: React.RefObject<HTMLElement | null>;
 }) {
   const health = useHealth();
+  const router = useRouter();
   const ids = React.useId();
   const refs = {
     current: React.useRef<HTMLInputElement>(null),
@@ -65,6 +68,7 @@ export function ChangePasswordDialog({
   const [values, setValues] = React.useState({ current: "", next: "", confirm: "" });
   const [show, setShow] = React.useState(false);
   const [revokeOthers, setRevokeOthers] = React.useState(true);
+  const [revokeTokens, setRevokeTokens] = React.useState(false);
   const [errors, setErrors] = React.useState<Errors>({});
   const [pending, setPending] = React.useState(false);
   const [limitedUntil, setLimitedUntil] = React.useState<number | null>(null);
@@ -90,6 +94,7 @@ export function ChangePasswordDialog({
     setValues({ current: "", next: "", confirm: "" });
     setShow(false);
     setRevokeOthers(true);
+    setRevokeTokens(false);
     setErrors({});
     setFormError(null);
     setPending(false);
@@ -129,10 +134,22 @@ export function ChangePasswordDialog({
         },
       );
       if (!error) {
-        const others = revokeOthers;
+        const done = ["Password changed."];
+        if (revokeOthers) done.push("Other devices are signed out.");
+        let tokensFailed = false;
+        if (revokeTokens) {
+          // The password is already changed here, so a failure must not read as "nothing happened".
+          const res = await revokeMyTokensAction().catch(() => null);
+          if (res?.ok) {
+            const n = res.data.revoked;
+            done.push(n === 0 ? "You had no active API tokens." : `${n} API ${n === 1 ? "token" : "tokens"} revoked.`);
+            router.refresh();
+          } else tokensFailed = true;
+        }
         onOpenChange(false);
         reset();
-        toast(others ? "Password changed. Other devices are signed out." : "Password changed.");
+        toast(done.join(" "));
+        if (tokensFailed) toast("Your API tokens still work. Revoke them on the Tokens page.");
         return;
       }
       const err = error as ErrorLike;
@@ -242,6 +259,24 @@ export function ChangePasswordDialog({
               <Label htmlFor={`${ids}-revoke`} className="type-body font-normal">
                 Sign out other devices
               </Label>
+            </div>
+            <div className="flex items-start gap-2">
+              <Checkbox
+                id={`${ids}-tokens`}
+                checked={revokeTokens}
+                onCheckedChange={(v) => setRevokeTokens(v === true)}
+                disabled={pending}
+                aria-describedby={`${ids}-tokens-help`}
+                className="mt-0.5"
+              />
+              <div className="flex flex-col gap-1">
+                <Label htmlFor={`${ids}-tokens`} className="type-body font-normal">
+                  Revoke my API tokens
+                </Label>
+                <p id={`${ids}-tokens-help`} className="type-caption text-foreground-3">
+                  CI and CLIs using them stop working.
+                </p>
+              </div>
             </div>
           </div>
 

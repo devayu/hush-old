@@ -89,6 +89,8 @@ export const createTokenSchema = z
       .min(1, "Expiry must be at least 1 day.")
       .max(3650, "Expiry must be at most 3650 days.")
       .nullish(),
+    /** The signed-in user's password. Required for sessions, ignored for API tokens. */
+    password: z.string().max(1024).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.env && !data.project) {

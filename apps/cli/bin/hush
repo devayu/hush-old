@@ -1,0 +1,13 @@
+#!/bin/sh
+# Bun runs `preload` scripts from a bunfig.toml in the current directory and loads its .env files.
+# Both flags are needed so that running hush inside an untrusted repo cannot run that repo's code.
+self=$0
+while [ -L "$self" ]; do
+  link=$(readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=$(dirname "$self")/$link ;;
+  esac
+done
+root=$(CDPATH= cd -P "$(dirname "$self")/.." && pwd) || exit 1
+exec bun --config=/dev/null --no-env-file "$root/src/index.ts" "$@"

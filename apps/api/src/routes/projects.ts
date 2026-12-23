@@ -88,7 +88,7 @@ export function projectRoutes(db: Db) {
   app.delete("/:project", (c) => {
     const org = c.get("org");
     const project = c.get("project");
-    authorize(c.get("principal"), "project.write", { orgId: org.id, projectId: project.id }, org.role);
+    authorize(c.get("principal"), "project.delete", { orgId: org.id, projectId: project.id }, org.role);
     softDeleteProject(db, project.id, (tx) => {
       audit(tx, c, "project.delete", {
         orgId: org.id,

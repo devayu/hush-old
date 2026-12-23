@@ -27,7 +27,7 @@ const EXPIRY = [
 ] as const;
 type Expiry = (typeof EXPIRY)[number]["value"];
 
-type Field = "name" | "scope" | "project" | "env" | "expires";
+type Field = "name" | "scope" | "project" | "env" | "expires" | "password";
 type Errors = Partial<Record<Field | "form", string>>;
 
 /** Inline create panel (DESIGN §7). On success the parent swaps it for TokenRevealOnce. */
@@ -46,12 +46,14 @@ export function CreateTokenPanel({
   const ids = React.useId();
   const nameRef = React.useRef<HTMLInputElement>(null);
   const daysRef = React.useRef<HTMLInputElement>(null);
+  const passwordRef = React.useRef<HTMLInputElement>(null);
   const [name, setName] = React.useState("");
   const [scope, setScope] = React.useState<"read" | "write">("read");
   const [project, setProject] = React.useState<string>(ALL);
   const [env, setEnv] = React.useState<string>(ALL);
-  const [expiry, setExpiry] = React.useState<Expiry>("never");
+  const [expiry, setExpiry] = React.useState<Expiry>("90");
   const [days, setDays] = React.useState("");
+  const [password, setPassword] = React.useState("");
   const [errors, setErrors] = React.useState<Errors>({});
   const [pending, setPending] = React.useState(false);
 
@@ -72,6 +74,7 @@ export function CreateTokenPanel({
       document
         .getElementById(`${ids}-${e.scope ? "scope" : e.project ? "project" : e.env ? "env" : "expires"}`)
         ?.focus();
+    else if (e.password) passwordRef.current?.focus();
   }
 
   async function onSubmit(ev: React.FormEvent<HTMLFormElement>) {
@@ -84,6 +87,7 @@ export function CreateTokenPanel({
       expiresInDays = parseDays(days);
       if (expiresInDays === null) errs.expires = "Enter a whole number of days, 1 or more.";
     } else if (expiry !== "never") expiresInDays = Number(expiry);
+    if (!password) errs.password = "Enter your password.";
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
       focusFirst(errs);
@@ -99,6 +103,7 @@ export function CreateTokenPanel({
         project: project === ALL ? null : project,
         env: project === ALL || env === ALL ? null : env,
         expiresInDays,
+        password,
       });
     } catch {
       setPending(false);
@@ -120,8 +125,11 @@ export function CreateTokenPanel({
         project: detailFor(err, "project"),
         env: detailFor(err, "env"),
         expires: detailFor(err, "expiresInDays"),
+        password: detailFor(err, "password"),
       };
       if (!Object.values(next).some(Boolean)) next.form = err.details.map((d) => d.message).join(" ");
+    } else if (err.code === "invalid_password") {
+      next = { password: "Password is incorrect." };
     } else {
       next = { form: err.message || "Couldn't create the token. Try again." };
     }
@@ -299,6 +307,30 @@ export function CreateTokenPanel({
             </div>
             <FieldError id={`${ids}-expires-error`}>{errors.expires}</FieldError>
           </div>
+        </div>
+
+        <div className="flex max-w-sm flex-col gap-2">
+          <Label htmlFor={`${ids}-password`}>Your password</Label>
+          <Input
+            ref={passwordRef}
+            id={`${ids}-password`}
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            readOnly={pending}
+            aria-invalid={invalid("password")}
+            aria-describedby={describedBy("password") ?? `${ids}-password-help`}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              clear("password");
+            }}
+          />
+          {errors.password ? null : (
+            <p id={`${ids}-password-help`} className="type-caption text-foreground-3">
+              Tokens keep working after you sign out.
+            </p>
+          )}
+          <FieldError id={`${ids}-password-error`}>{errors.password}</FieldError>
         </div>
 
         {errors.form ? (

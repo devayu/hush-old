@@ -35,19 +35,19 @@ bun run admin create-token --email me@x.dev --name laptop | bun run cli login --
 bun run cli run -p demo -e dev -- printenv HELLO
 ```
 
-`bun run cli` loads the repo's `.env.local` into the CLI, so a `run` child sees the master keys too. That is fine for this demo. Outside it, use `bun --no-env-file apps/cli/src/index.ts` (see [INTEGRATION.md](docs/INTEGRATION.md#getting-the-hush-command)).
+`bun run cli` loads the repo's `.env.local` into the CLI, so a `run` child sees the master keys too. That is fine for this demo. Outside it, use `apps/cli/bin/hush` (see [INTEGRATION.md](docs/INTEGRATION.md#getting-the-hush-command)).
 
 `.env.local` (repo root) needs: `HUSH_MASTER_KEYS`, `HUSH_PROXY_SECRET`, `BETTER_AUTH_SECRET` (32 random bytes base64), `HUSH_UI_ORIGIN=http://localhost:3000`, `HUSH_DB_PATH=./data/hush.db`, `HUSH_SIGNUP=first-user`. `apps/web/.env.local` needs `HUSH_API_URL=http://localhost:8787` and the same `HUSH_PROXY_SECRET`. Both files are gitignored; see the two `.env.example` files.
 
 ## Scripts
 
-| command               | what                                                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `bun run dev:api`     | API with hot reload on :8787                                                                                             |
-| `bun run dev:web`     | dashboard on :3000                                                                                                       |
-| `bun run db:migrate`  | apply Drizzle migrations                                                                                                 |
-| `bun run db:generate` | generate a migration from `apps/api/src/db/schema.ts`                                                                    |
-| `bun run admin`       | `gen-key` / `create-user` / `disable-user` / `set-password` / `create-project` / `set-secret` / `create-token`           |
-| `bun run cli`         | `login` `logout` `whoami` `init` `run` `pull` `ls` `get` `set` `rm` `import` `token` `cache clear`; `bun run cli --help` |
-| `bun test`            | all tests                                                                                                                |
-| `bun run check`       | biome + `tsc -b`                                                                                                         |
+| command               | what                                                                                                                                   |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run dev:api`     | API with hot reload on :8787                                                                                                           |
+| `bun run dev:web`     | dashboard on :3000                                                                                                                     |
+| `bun run db:migrate`  | apply Drizzle migrations                                                                                                               |
+| `bun run db:generate` | generate a migration from `apps/api/src/db/schema.ts`                                                                                  |
+| `bun run admin`       | `gen-key` / `create-user` / `disable-user` / `set-password` / `create-project` / `set-secret` / `create-token`                         |
+| `bun run cli`         | `login` `logout` `whoami` `init` `run` `pull` `push vercel` `ls` `get` `set` `rm` `import` `token` `cache clear`; `bun run cli --help` |
+| `bun test`            | all tests                                                                                                                              |
+| `bun run check`       | biome + `tsc -b`                                                                                                                       |

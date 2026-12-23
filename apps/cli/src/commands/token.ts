@@ -12,17 +12,21 @@ export type TokenCreateOpts = {
   env?: string;
   readOnly?: boolean;
   expiresDays?: string;
+  noExpiry?: boolean;
 };
 
+const DEFAULT_EXPIRES_DAYS = 90;
+
 /**
- * `hush token create --name N [-p P] [-e E] [--read-only] [--expires-days D]` (PLAN D3, E).
+ * `hush token create --name N [-p P] [-e E] [--read-only] [--expires-days D | --no-expiry]` (PLAN D3, E).
+ * Expires after 90 days unless told otherwise.
  * Prints ONLY the token to stdout; metadata goes to stderr.
  */
 export async function tokenCreate(opts: TokenCreateOpts): Promise<number> {
   const name = opts.name?.trim();
   if (!name) {
     throw new CliError(
-      "usage: hush token create --name <name> [-p project] [-e env] [--read-only] [--expires-days N]",
+      "usage: hush token create --name <name> [-p project] [-e env] [--read-only] [--expires-days N | --no-expiry]",
       EXIT.usage,
     );
   }
@@ -36,7 +40,10 @@ export async function tokenCreate(opts: TokenCreateOpts): Promise<number> {
     throw new CliError(`invalid environment slug: ${opts.env}`, EXIT.usage);
   }
 
-  let expiresInDays: number | undefined;
+  if (opts.noExpiry && opts.expiresDays !== undefined) {
+    throw new CliError("pass --expires-days or --no-expiry, not both", EXIT.usage);
+  }
+  let expiresInDays = opts.noExpiry ? undefined : DEFAULT_EXPIRES_DAYS;
   if (opts.expiresDays !== undefined) {
     const n = Number(opts.expiresDays);
     if (!Number.isInteger(n) || n <= 0) {

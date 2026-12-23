@@ -7,7 +7,7 @@ import { disableUser, setUserPassword } from "../src/admin";
 import { generateKeyLine } from "../src/crypto/keyring";
 import { createDb } from "../src/db/client";
 import { runMigrations } from "../src/db/migrate";
-import { auditLog, session } from "../src/db/schema";
+import { apiTokens, auditLog, session } from "../src/db/schema";
 import { makeTestApp, PROXY_SECRET, proxyHeaders, randomIp, seedUser, TEST_PASSWORD, UI_ORIGIN } from "./helpers";
 
 describe("disabled sign-in and admin password reset (C2/C3)", () => {
@@ -80,6 +80,10 @@ describe("disabled sign-in and admin password reset (C2/C3)", () => {
     expect(t.db.select().from(session).all()).toHaveLength(0);
     expect((await t.app.request("/v1/me", { headers: proxyHeaders({ cookie: s.cookie }) })).status).toBe(401);
 
+    // API tokens minted before the reset die with the sessions.
+    const byToken = await t.app.request("/v1/me", { headers: { authorization: `Bearer ${s.token}` } });
+    expect(byToken.status).toBe(401);
+
     // Old password fails.
     const oldRes = await t.app.request("/api/auth/sign-in/email", {
       method: "POST",
@@ -144,6 +148,20 @@ describe("disabled sign-in and admin password reset (C2/C3)", () => {
       const created = await runAdmin(["create-user", "--email", "cli@x.dev"], `${TEST_PASSWORD}\n`);
       expect(created.exitCode).toBe(0);
 
+      const org = created.stdout.match(/personal org: (\S+)/)?.[1] ?? "";
+      for (const args of [
+        ["create-project", "--org", org, "--slug", "demo"],
+        ["create-token", "--email", "cli@x.dev", "--name", "t1"],
+        ["create-token", "--email", "cli@x.dev", "--name", "t2", "--no-expiry"],
+      ]) {
+        expect(await runAdmin(args)).toMatchObject({ exitCode: 0 });
+      }
+      const setSecret = await runAdmin(
+        ["set-secret", "--org", org, "--project", "demo", "--env", "dev", "K"],
+        "value-1\n",
+      );
+      expect(setSecret).toMatchObject({ exitCode: 0 });
+
       const reset = await runAdmin(["set-password", "--email", "cli@x.dev"], "brand-new-cli-password-1\n");
       expect(reset.exitCode).toBe(0);
       expect(reset.stdout).toContain("updated password for cli@x.dev");
@@ -159,6 +177,12 @@ describe("disabled sign-in and admin password reset (C2/C3)", () => {
         .from(auditLog)
         .all()
         .map((r) => r.action);
+      expect(actions).toEqual(
+        expect.arrayContaining(["user.create", "project.create", "secret.create", "token.create"]),
+      );
+      const tokens = db.select().from(apiTokens).all();
+      expect(tokens.map((x) => x.expiresAt === null)).toEqual([false, true]);
+      expect(tokens.every((x) => x.revokedAt !== null)).toBe(true);
       expect(actions).toContain("user.password_set");
       expect(actions).toContain("user.disable");
       db.$client.close();

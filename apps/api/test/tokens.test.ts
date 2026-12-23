@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { TokenCreateResponse, TokensListResponse } from "@hush/shared";
 import { and, eq } from "drizzle-orm";
-import { hashToken } from "../src/auth/api-token";
+import { createApiToken, hashToken } from "../src/auth/api-token";
 import { apiTokens, auditLog, orgMembers } from "../src/db/schema";
 import { createLogger } from "../src/log";
 import { createProject } from "../src/services/projects";
 import { upsertSecrets } from "../src/services/secrets";
-import { makeTestApp, proxyHeaders, seedUser } from "./helpers";
+import { makeTestApp, proxyHeaders, seedUser, TEST_PASSWORD } from "./helpers";
 
 function totalChanges(db: ReturnType<typeof makeTestApp>["db"]): number {
   const row = db.$client.query<{ n: number }, []>("SELECT total_changes() AS n").get();
@@ -31,6 +31,7 @@ describe("token management API & policy enforcement (M4)", () => {
         project: "demo",
         env: "prod",
         expiresInDays: 30,
+        password: TEST_PASSWORD,
       }),
     });
     expect(createRes.status).toBe(201);
@@ -316,7 +317,7 @@ describe("token management API & policy enforcement (M4)", () => {
     const mintRes = await t.app.request(`/v1/orgs/${alice.orgSlug}/tokens`, {
       method: "POST",
       headers: proxyHeaders({ cookie: alice.cookie }),
-      body: JSON.stringify({ name: "ro-dev", scope: "read", project: "demo", env: "dev" }),
+      body: JSON.stringify({ name: "ro-dev", scope: "read", project: "demo", env: "dev", password: TEST_PASSWORD }),
     });
     expect(mintRes.status).toBe(201);
     const ro = (await mintRes.json()) as TokenCreateResponse;
@@ -437,7 +438,7 @@ describe("token management API & policy enforcement (M4)", () => {
       await t.app.request(`/v1/orgs/${owner.orgSlug}/tokens`, {
         method: "POST",
         headers: proxyHeaders({ cookie: owner.cookie }),
-        body: JSON.stringify({ name: "tracked", scope: "read" }),
+        body: JSON.stringify({ name: "tracked", scope: "read", password: TEST_PASSWORD }),
       })
     ).json()) as TokenCreateResponse;
 
@@ -506,4 +507,87 @@ describe("token management API & policy enforcement (M4)", () => {
     expect(Date.parse(after3?.lastUsedAt as string)).toBeGreaterThan(oldTs.getTime());
     expect(after3?.lastUsedIp).toBe("198.51.100.20");
   });
+});
+
+describe("a session alone cannot mint a token", () => {
+  const mint = (t: ReturnType<typeof makeTestApp>, org: string, headers: Record<string, string>, extra = {}) =>
+    t.app.request(`/v1/orgs/${org}/tokens`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ name: "x", scope: "write", ...extra }),
+    });
+  const code = async (r: Response) => ((await r.json()) as { error: { code: string } }).error.code;
+
+  test("missing -> 400, wrong -> 403 invalid_password, right -> 201, bearer token needs none", async () => {
+    const t = makeTestApp();
+    const u = await seedUser(t, "me@x.dev");
+    const cookie = () => proxyHeaders({ cookie: u.cookie });
+    const missing = await mint(t, u.orgSlug, cookie());
+    expect(missing.status).toBe(400);
+    expect(((await missing.json()) as { error: { details: unknown } }).error.details).toEqual([
+      { path: "password", message: "Enter your password." },
+    ]);
+    const wrong = await mint(t, u.orgSlug, cookie(), { password: "not-my-password" });
+    expect(wrong.status).toBe(403);
+    expect(await code(wrong)).toBe("invalid_password");
+    expect(t.db.select().from(apiTokens).all()).toHaveLength(1);
+
+    expect((await mint(t, u.orgSlug, cookie(), { password: TEST_PASSWORD })).status).toBe(201);
+    const bearer = { authorization: `Bearer ${u.token}`, "content-type": "application/json" };
+    expect((await mint(t, u.orgSlug, bearer)).status).toBe(201);
+  });
+
+  test("6th guess in a minute -> 429, even with the right password; other users unaffected", async () => {
+    const t = makeTestApp({ config: { signupMode: "open" } });
+    const u = await seedUser(t, "me@x.dev");
+    const other = await seedUser(t, "other@x.dev");
+    for (let i = 0; i < 5; i++) {
+      const r = await mint(t, u.orgSlug, proxyHeaders({ cookie: u.cookie }), { password: `guess-${i}` });
+      expect(r.status).toBe(403);
+    }
+    const sixth = await mint(t, u.orgSlug, proxyHeaders({ cookie: u.cookie }), { password: TEST_PASSWORD });
+    expect(sixth.status).toBe(429);
+    const ok = await mint(t, other.orgSlug, proxyHeaders({ cookie: other.cookie }), { password: TEST_PASSWORD });
+    expect(ok.status).toBe(201);
+  });
+
+  test("DELETE /v1/me/tokens revokes only the caller's tokens, audits each, and refuses tokens", async () => {
+    const t = makeTestApp({ config: { signupMode: "open" } });
+    const u = await seedUser(t, "me@x.dev");
+    const other = await seedUser(t, "other@x.dev");
+    await mint(t, u.orgSlug, proxyHeaders({ cookie: u.cookie }), { password: TEST_PASSWORD });
+
+    const byToken = await t.app.request("/v1/me/tokens", {
+      method: "DELETE",
+      headers: { authorization: `Bearer ${u.token}` },
+    });
+    expect(byToken.status).toBe(403);
+
+    const del = () => t.app.request("/v1/me/tokens", { method: "DELETE", headers: proxyHeaders({ cookie: u.cookie }) });
+    expect(await (await del()).json()).toEqual({ revoked: 2 });
+    expect(await (await del()).json()).toEqual({ revoked: 0 });
+    const status = async (tok: string) =>
+      (await t.app.request("/v1/me", { headers: { authorization: `Bearer ${tok}` } })).status;
+    expect(await status(u.token)).toBe(401);
+    expect(await status(other.token)).toBe(200);
+    const rows = t.db.select().from(auditLog).where(eq(auditLog.action, "token.revoke")).all();
+    expect(rows.map((r) => r.orgId)).toEqual([u.orgId, u.orgId]);
+  });
+});
+
+test("a restricted write token cannot delete its environment or project; an unrestricted one can", async () => {
+  const t = makeTestApp();
+  const u = await seedUser(t, "me@x.dev");
+  const proj = createProject(t.db, { orgId: u.orgId, slug: "demo", name: "Demo", createdBy: u.userId });
+  const base = `/v1/orgs/${u.orgSlug}/projects/demo`;
+  const del = async (path: string, token: string) =>
+    (await t.app.request(path, { method: "DELETE", headers: { authorization: `Bearer ${token}` } })).status;
+  const common = { orgId: u.orgId, userId: u.userId, name: "ci", scope: "write" as const, projectId: proj.projectId };
+  const envTok = createApiToken(t.db, { ...common, environmentId: proj.environments.dev });
+  const projTok = createApiToken(t.db, common);
+  expect(await del(`${base}/envs/dev?force=true`, envTok.token)).toBe(403);
+  expect(await del(`${base}/envs/dev?force=true`, projTok.token)).toBe(403);
+  expect(await del(base, projTok.token)).toBe(403);
+  expect(await del(`${base}/envs/dev?force=true`, u.token)).toBe(204);
+  expect(await del(base, u.token)).toBe(204);
 });

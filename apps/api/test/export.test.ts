@@ -41,7 +41,7 @@ describe("GET E/export (M2)", () => {
     server.stop(true);
   });
 
-  test('flat sorted map, ETag W/"<envId>:<revision>", Cache-Control private no-store, 304 skips openSecret and audit', async () => {
+  test('flat sorted map, ETag W/"<envId>:<revision>", Cache-Control private no-store, 304 skips openSecret and is audited', async () => {
     const spy = spyOn(envelope, "openSecret");
     try {
       // 200 export -> decrypts all 3 secrets, sets ETag + Cache-Control, writes 1 audit row
@@ -64,7 +64,7 @@ describe("GET E/export (M2)", () => {
       expect(auditsAfter200).toHaveLength(1);
       expect(JSON.parse(auditsAfter200[0]?.metadata ?? "{}")).toEqual({ count: 3 });
 
-      // Matching If-None-Match -> 304 empty body, same ETag & Cache-Control, ZERO decrypt calls, NO audit row
+      // Matching If-None-Match -> 304 empty body, same ETag & Cache-Control, ZERO decrypt calls, audited as unchanged
       spy.mockClear();
       const res304 = await fetch(exportUrl, {
         headers: {
@@ -83,7 +83,8 @@ describe("GET E/export (M2)", () => {
         .from(auditLog)
         .where(and(eq(auditLog.environmentId, devEnvId), eq(auditLog.action, "secrets.export")))
         .all();
-      expect(auditsAfter304).toHaveLength(1);
+      expect(auditsAfter304.map((r) => JSON.parse(r.metadata ?? "{}"))).toContainEqual({ unchanged: true });
+      expect(auditsAfter304).toHaveLength(2);
 
       // Write bumps revision -> stale ETag now returns 200 with new ETag and audits
       await fetch(`${secretsUrl}/ALPHA`, {
@@ -112,7 +113,7 @@ describe("GET E/export (M2)", () => {
         .from(auditLog)
         .where(and(eq(auditLog.environmentId, devEnvId), eq(auditLog.action, "secrets.export")))
         .all();
-      expect(auditsAfter2nd200).toHaveLength(2);
+      expect(auditsAfter2nd200).toHaveLength(3);
     } finally {
       spy.mockRestore();
     }

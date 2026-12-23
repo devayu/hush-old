@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "bin": {
-    "hush": "./src/index.ts"
+    "hush": "./bin/hush"
   },
   "dependencies": {
     "@noble/ciphers": "^2.5.0",
