@@ -4,27 +4,45 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light" />
+    <meta name="supported-color-schemes" content="light" />
     <title>{{{TITLE}}}</title>
   </head>
   <body style="margin: 0; padding: 0; background-color: #f5f6fc">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f5f6fc">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f5f6fc" style="background-color: #f5f6fc">
       <tr>
-        <td align="center" style="padding: 40px 16px">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 480px; font-family: Helvetica, Arial, sans-serif; color: #17171b; text-align: left">
+        <td align="center" style="padding: 32px 16px">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 560px; font-family: 'General Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; color: #17171b; text-align: left">
             <tr>
-              <td style="padding-bottom: 32px; font-size: 20px; line-height: 24px; font-weight: 700">hush</td>
+              <!-- The alt text is the logo when images are blocked. -->
+              <td bgcolor="#1025df" style="background-color: #1025df; color: #ffffff; font-family: Menlo, Consolas, monospace; font-size: 32px; line-height: 40px"><img src="https://hush.offspace.studio/email/banner-v1.png" width="560" alt="hush" style="display: block; width: 100%; height: auto; border: 0; color: #ffffff" /></td>
             </tr>
             <tr>
-              <td style="padding-bottom: 12px"><h1 style="margin: 0; font-size: 24px; line-height: 32px; font-weight: 600">{{{TITLE}}}</h1></td>
+              <td bgcolor="#ffffff" style="padding: 36px 32px 40px; background-color: #ffffff; border: 1px solid #dee2f1; border-top: 0">
+                <h1 style="margin: 0 0 12px; font-size: 28px; line-height: 36px; font-weight: 500; letter-spacing: -0.03em">{{{TITLE}}}</h1>
+                <p style="margin: 0 0 24px; font-size: 16px; line-height: 24px; color: #42424b">{{{INTRO}}}</p>
+                <!-- Drafting frame: the corner cells carry the lines past the box, like the buttons in the app. -->
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td width="8" height="8" style="width: 8px; height: 8px; font-size: 0; line-height: 8px; border-right: 1px solid #1025df; border-bottom: 1px solid #1025df">&nbsp;</td>
+                    <td height="8" style="height: 8px; font-size: 0; line-height: 8px; border-bottom: 1px solid #1025df">&nbsp;</td>
+                    <td width="8" height="8" style="width: 8px; height: 8px; font-size: 0; line-height: 8px; border-left: 1px solid #1025df; border-bottom: 1px solid #1025df">&nbsp;</td>
+                  </tr>
+                  <tr>
+                    <td width="8" style="width: 8px; font-size: 0; border-right: 1px solid #1025df">&nbsp;</td>
+                    <td align="center" bgcolor="#eef1fb" style="padding: 24px 8px; background-color: #eef1fb; font-family: Menlo, Consolas, monospace; font-size: 40px; line-height: 48px; letter-spacing: 8px; color: #1025df">{{{CODE}}}</td>
+                    <td width="8" style="width: 8px; font-size: 0; border-left: 1px solid #1025df">&nbsp;</td>
+                  </tr>
+                  <tr>
+                    <td width="8" height="8" style="width: 8px; height: 8px; font-size: 0; line-height: 8px; border-right: 1px solid #1025df; border-top: 1px solid #1025df">&nbsp;</td>
+                    <td height="8" style="height: 8px; font-size: 0; line-height: 8px; border-top: 1px solid #1025df">&nbsp;</td>
+                    <td width="8" height="8" style="width: 8px; height: 8px; font-size: 0; line-height: 8px; border-left: 1px solid #1025df; border-top: 1px solid #1025df">&nbsp;</td>
+                  </tr>
+                </table>
+                <p style="margin: 24px 0 0; font-size: 14px; line-height: 21px; color: #42424b">It works once, for {{{MINUTES}}} minutes. hush will never ask you to send this code to anyone. If you didn't ask for it, you can ignore this email.</p>
+              </td>
             </tr>
             <tr>
-              <td style="padding-bottom: 24px; font-size: 16px; line-height: 24px">{{{INTRO}}}</td>
-            </tr>
-            <tr>
-              <td style="padding: 20px 24px; background-color: #ffffff; border: 1px solid #17171b; font-family: Menlo, Consolas, monospace; font-size: 32px; line-height: 40px; letter-spacing: 6px">{{{CODE}}}</td>
-            </tr>
-            <tr>
-              <td style="padding-top: 24px; font-size: 14px; line-height: 20px; color: #42424b">It works once, for {{{MINUTES}}} minutes. hush will never ask you to send this code to anyone. If you didn't ask for it, you can ignore this email.</td>
+              <td style="padding: 20px 32px 0; font-size: 13px; line-height: 20px; color: #62626c">hush keeps your secrets at <a href="https://hush.offspace.studio" style="color: #1025df; text-decoration: underline">hush.offspace.studio</a>. Replies to this address aren't read.</td>
             </tr>
           </table>
         </td>

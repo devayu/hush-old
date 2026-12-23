@@ -14,3 +14,5 @@ npx resend-cli@latest templates publish hush-notice
 ```
 
 After an edit: `templates update <alias> --html-file <file>`, then `templates publish <alias>`.
+
+Both use `apps/web/public/email/banner-v1.png`, served by the dashboard. Mail apps cache it, so give a changed banner a new file name. Deploy the web app before publishing a template that uses it.
