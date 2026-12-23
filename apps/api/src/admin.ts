@@ -3,6 +3,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { createApiToken } from "./auth/api-token";
 import { type Auth, createAuth } from "./auth/better-auth";
 import { forgetDevices } from "./auth/confirm";
+import { removePasskeys } from "./auth/passkeys";
 import { ensurePersonalOrg } from "./auth/personal-org";
 import { loadConfig } from "./config";
 import { checkCanaries } from "./crypto/canary";
@@ -20,7 +21,7 @@ const USAGE = `usage: bun run admin <command> [options]
   gen-key --id <id>                                   print a new keyring line
   create-user --email <e> [--name <n>]                password from a hidden prompt (or stdin)
   disable-user --email <e>                            disable user, revoke sessions and API tokens
-  set-password --email <e>                            set password from prompt/stdin, revoke sessions and API tokens
+  set-password --email <e>                            set password from prompt/stdin, revoke sessions, passkeys and API tokens
            [--keep-tokens]                          leave API tokens working
   reset-2fa --email <e>                               remove a lost authenticator, revoke sessions
   create-project --org <slug> --slug <slug> [--name <n>]
@@ -176,6 +177,7 @@ export async function setUserPassword(
     tx.delete(session).where(eq(session.userId, user.id)).run();
     // A reset is how a taken-over account is recovered, so credentials minted meanwhile must die too.
     const revoked = opts.keepTokens ? 0 : revokeUserTokens(tx, user.id);
+    const passkeysRemoved = removePasskeys(tx, user.id);
     writeAuditRow(tx, {
       orgId: primaryOrgIdForUser(tx, user.id),
       actorType: "system",
@@ -183,7 +185,7 @@ export async function setUserPassword(
       actorName: "admin",
       action: "user.password_set",
       target: user.email,
-      metadata: { tokensRevoked: revoked },
+      metadata: { tokensRevoked: revoked, passkeysRemoved },
       createdAt: now,
     });
     return revoked;

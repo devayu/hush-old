@@ -1,10 +1,12 @@
 "use client";
 
 import type { AuthConfigResponse } from "@hush/shared";
+import { FingerprintIcon } from "lucide-react";
 import * as React from "react";
 import { GithubMark } from "@/components/q/github-mark";
 import { Button } from "@/components/ui/button";
-import { githubErrorMessage, postAuth } from "@/lib/auth-request";
+import { getAuth, githubErrorMessage, postAuth } from "@/lib/auth-request";
+import { askPasskey, type PublicKeyCredentialRequestOptionsJSON } from "@/lib/passkey";
 import {
   AUTH_DOWN,
   AUTH_LOCKED,
@@ -45,6 +47,43 @@ export function GithubButton({ next, disabled }: { next: string; disabled?: bool
         {form.pending ? "Opening GitHub…" : "Continue with GitHub"}
       </Button>
       <p role="alert" className="text-center type-body text-destructive-text empty:hidden">
+        {form.retry.active ? "Too many attempts. Try again in a minute." : form.message}
+      </p>
+    </div>
+  );
+}
+
+function PasskeyButton({ next, disabled }: { next: string; disabled?: boolean }) {
+  const form = useAuthForm();
+  async function go() {
+    form.setPending(true);
+    form.setMessage(null);
+    const options = await getAuth<PublicKeyCredentialRequestOptionsJSON>("/passkey/generate-authenticate-options");
+    if (!options.ok) {
+      if (!form.failed(options.error)) form.setMessage(AUTH_UNKNOWN);
+      return;
+    }
+    const answer = await askPasskey(options.data);
+    if (!answer.ok) {
+      form.setPending(false);
+      form.setMessage(answer.message);
+      return;
+    }
+    const res = await postAuth("/passkey/verify-authentication", { response: answer.response });
+    if (res.ok) return window.location.assign(next);
+    if (form.failed(res.error)) return;
+    if (res.error.code === "user_disabled") form.setMessage(DISABLED);
+    else if (res.error.status === 401) {
+      form.setMessage("That passkey no longer works for hush. Sign in another way, then add a new one.");
+    } else form.setMessage(AUTH_UNKNOWN);
+  }
+  return (
+    <div className="mt-6 flex flex-col gap-3">
+      <Button size="form" className="h-12 w-full" onClick={go} disabled={form.blocked || disabled}>
+        <FingerprintIcon strokeWidth={1.5} />
+        {form.pending ? "Waiting for your passkey…" : "Sign in with a passkey"}
+      </Button>
+      <p role="alert" className="text-center type-body text-pretty text-destructive-text empty:hidden">
         {form.retry.active ? "Too many attempts. Try again in a minute." : form.message}
       </p>
     </div>
@@ -173,6 +212,7 @@ export function LoginForm({
         <AuthSubmit form={form} idle="Sign in" busy="Signing in…" disabled={unavailable} />
       </form>
 
+      <PasskeyButton next={next} disabled={form.pending || unavailable} />
       {config.github ? <GithubButton next={next} disabled={form.pending || unavailable} /> : null}
 
       {config.email || config.signup ? (

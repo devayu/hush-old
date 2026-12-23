@@ -19,7 +19,7 @@ const NOTICE_COPY = {
   },
   password_reset: {
     title: "Your password was reset",
-    body: "Your hush password was reset. All sessions were signed out and all API tokens were revoked. If this wasn't you, reset your password again and secure your email account.",
+    body: "Your hush password was reset. All sessions were signed out, and all API tokens and passkeys were removed. If this wasn't you, reset your password again and secure your email account.",
   },
   password_changed: {
     title: "Your password was changed",
@@ -36,6 +36,14 @@ const NOTICE_COPY = {
   github_connected: {
     title: "GitHub connected",
     body: "A GitHub account can now sign in to your hush account. If this wasn't you, reset your password and disconnect GitHub.",
+  },
+  passkey_added: {
+    title: "Passkey added",
+    body: "A new passkey can now sign in to your hush account. If this wasn't you, reset your password now. That signs out every device and removes every passkey.",
+  },
+  passkey_removed: {
+    title: "Passkey removed",
+    body: "A passkey was removed from your hush account and can no longer sign in. If this wasn't you, reset your password now.",
   },
   github_disconnected: {
     title: "GitHub disconnected",

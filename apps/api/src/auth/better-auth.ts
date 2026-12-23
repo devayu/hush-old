@@ -1,4 +1,5 @@
 import { createHmac, randomBytes } from "node:crypto";
+import { passkey as passkeyPlugin } from "@better-auth/passkey";
 import type { AuditAction } from "@hush/shared";
 import { type BetterAuthPlugin, betterAuth, type GenericEndpointContext } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
@@ -8,7 +9,7 @@ import { emailOTP, twoFactor } from "better-auth/plugins";
 import { and, count, eq, lt, ne, notExists } from "drizzle-orm";
 import type { Config } from "../config";
 import type { Db } from "../db/client";
-import { account, orgMembers, session, twoFactor as twoFactorTable, users, verification } from "../db/schema";
+import { account, orgMembers, passkey, session, twoFactor as twoFactorTable, users, verification } from "../db/schema";
 import { HttpError } from "../errors";
 import { newId } from "../ids";
 import { TokenBucketLimiter } from "../middleware/rateLimit";
@@ -17,16 +18,19 @@ import { primaryOrgIdForUser, writeAuditRow } from "../services/audit";
 import { CODE_TTL_MINUTES, type Mailer, type NoticeKind } from "../services/mailer";
 import { revokeUserTokens } from "../services/tokens";
 import { createConfirmIdentity, forgetDevices, KNOWN_DEVICE_PREFIX, signInMethods } from "./confirm";
+import { createPasskeys, removePasskeys } from "./passkeys";
 import { ensurePersonalOrg } from "./personal-org";
 
 type AuthConfig = Pick<Config, "uiOrigin" | "betterAuthSecret" | "signupMode" | "github">;
 
 const GITHUB_CALLBACK = "/callback/:id";
+const PASSKEY_SIGN_IN = "/passkey/verify-authentication";
 
 /**
  * The only Better Auth endpoints the API serves. Everything else answers 404, above all
  * `/sign-in/email-otp` (would skip the password and the authenticator) and
- * `/two-factor/get-totp-uri` (would show the authenticator secret again).
+ * `/two-factor/get-totp-uri` (would show the authenticator secret again). Passkeys are added and removed
+ * through `/v1/me/passkeys`, which asks for proof of identity.
  */
 export const AUTH_ROUTES: ReadonlySet<string> = new Set([
   "GET /get-session",
@@ -46,6 +50,8 @@ export const AUTH_ROUTES: ReadonlySet<string> = new Set([
   "POST /two-factor/verify-backup-code",
   "POST /two-factor/generate-backup-codes",
   "POST /link-social",
+  "GET /passkey/generate-authenticate-options",
+  `POST ${PASSKEY_SIGN_IN}`,
 ]);
 
 /** Signed-in steps that need proof of identity again. See `createConfirmIdentity`. */
@@ -66,7 +72,8 @@ const EMAILING_PATHS = new Set([
 
 /**
  * Paths that may create a session for a user with an authenticator. The two sign-in paths are safe because the
- * two-factor hook below deletes that session and asks for a code. Any other path is refused.
+ * two-factor hook below deletes that session and asks for a code. A passkey is itself two factors: the device
+ * and its fingerprint, face or PIN. Any other path is refused.
  */
 const SESSION_PATHS_WITH_2FA = new Set([
   "/sign-in/email",
@@ -74,6 +81,7 @@ const SESSION_PATHS_WITH_2FA = new Set([
   "/two-factor/verify-totp",
   "/two-factor/verify-backup-code",
   "/change-password",
+  PASSKEY_SIGN_IN,
 ]);
 
 const DAY_MS = 86_400_000;
@@ -89,6 +97,15 @@ function bodyString(body: unknown, key: string): string | undefined {
 
 function bodyEmail(body: unknown): string | null {
   return bodyString(body, "email")?.trim().toLowerCase() || null;
+}
+
+function bodyPasskey(body: unknown): Record<string, unknown> | undefined {
+  const v = (body as { passkey?: unknown } | undefined)?.passkey;
+  return v && typeof v === "object" ? (v as Record<string, unknown>) : undefined;
+}
+
+function bodyPasskeyId(body: unknown): string {
+  return bodyString((body as { response?: unknown } | undefined)?.response, "id") ?? "";
 }
 
 const STATUS_NAMES = {
@@ -113,6 +130,7 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
   const alerts = createAlerts(db, mailer);
   const mailLimiter = new TokenBucketLimiter(5, 3600);
 
+  const passkeys = createPasskeys(db, config.uiOrigin);
   const key = async () => (await auth.$context).secretConfig;
   const confirm = createConfirmIdentity(
     db,
@@ -122,6 +140,7 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
       decrypt: async (data) => symmetricDecrypt({ key: await key(), data }),
       verifyPassword: async (v) => (await auth.$context).password.verify(v),
     },
+    passkeys,
     mailer,
   );
 
@@ -265,6 +284,28 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
                 return;
               }
 
+              case PASSKEY_SIGN_IN: {
+                const used = bodyPasskeyId(ctx.body);
+                if (newSession) {
+                  db.update(passkey).set({ lastUsedAt: new Date() }).where(eq(passkey.credentialID, used)).run();
+                  await signedIn(ctx, newSession.user, { method: "passkey" });
+                  return;
+                }
+                const owner = db
+                  .select({ id: users.id, email: users.email })
+                  .from(passkey)
+                  .innerJoin(users, eq(users.id, passkey.userId))
+                  .where(eq(passkey.credentialID, used))
+                  .get();
+                if (!failed || !owner) return;
+                const disabled = returned.body?.code === "user_disabled";
+                auditUser(ctx, disabled ? "auth.login_disabled" : "auth.login_failed", owner, {
+                  actorType: disabled ? "user" : "anonymous",
+                  metadata: { method: "passkey" },
+                });
+                return;
+              }
+
               case "/two-factor/verify-totp":
               case "/two-factor/verify-backup-code": {
                 if (failed) {
@@ -333,7 +374,7 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
     onAPIError: { errorURL: `${config.uiOrigin}/login` },
     database: drizzleAdapter(db, {
       provider: "sqlite",
-      schema: { users, session, account, verification, twoFactor: twoFactorTable },
+      schema: { users, session, account, verification, twoFactor: twoFactorTable, passkey },
     }),
     user: {
       modelName: "users",
@@ -361,8 +402,11 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
       onPasswordReset: async ({ user }, request) => {
         // A reset is how a taken-over account is recovered, so credentials minted meanwhile must die too.
         const tokensRevoked = revokeUserTokens(db, user.id);
+        const passkeysRemoved = removePasskeys(db, user.id);
         forgetDevices(db, user.id);
-        auditUser({ headers: request?.headers }, "auth.password_reset", user, { metadata: { tokensRevoked } });
+        auditUser({ headers: request?.headers }, "auth.password_reset", user, {
+          metadata: { tokensRevoked, passkeysRemoved },
+        });
         mailer?.notice(user.email, "password_reset");
       },
     },
@@ -375,6 +419,12 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
     },
     plugins: [
       twoFactorPlugin,
+      passkeyPlugin({
+        rpID: new URL(config.uiOrigin).hostname,
+        rpName: "hush",
+        origin: config.uiOrigin,
+        authenticatorSelection: { residentKey: "required", userVerification: "required" },
+      }),
       ...(mailer
         ? [
             emailOTP({
@@ -418,6 +468,8 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
         "/sign-in/email": { window: 60, max: 5 },
         "/sign-up/email": { window: 3600, max: 3 },
         "/sign-in/social": { window: 60, max: 10 },
+        "/passkey/generate-authenticate-options": { window: 60, max: 20 },
+        [PASSKEY_SIGN_IN]: { window: 60, max: 10 },
       },
     },
     databaseHooks: {
@@ -547,7 +599,11 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
           if (!current) return;
           const password = bodyString(ctx.body, "password") ?? bodyString(ctx.body, "currentPassword");
           try {
-            await confirm.check(current.user.id, { password, code: bodyString(ctx.body, "code") });
+            await confirm.check(current.user.id, {
+              password,
+              code: bodyString(ctx.body, "code"),
+              passkey: bodyPasskey(ctx.body),
+            });
           } catch (e) {
             throw toApiError(e);
           }
@@ -556,7 +612,7 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
     },
   });
 
-  return Object.assign(auth, { confirm, mailer, alerts });
+  return Object.assign(auth, { confirm, passkeys, mailer, alerts });
 }
 
 export type Auth = ReturnType<typeof createAuth>;

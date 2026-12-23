@@ -10,7 +10,7 @@ export const updated = "23 December 2026";
 
 /** What has shipped. Turn one on in the same commit that ships it: the text is already written. */
 const live = {
-  passkeys: false,
+  passkeys: true,
   kms: false,
   recoveryCopy: false,
   accountLimits: false,

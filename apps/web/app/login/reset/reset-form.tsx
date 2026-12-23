@@ -138,7 +138,9 @@ export function ResetForm({ signedInAs, hasPassword }: { signedInAs: string | nu
           error={errors.password}
           onChange={() => setErrors((v) => ({ ...v, password: undefined }))}
         />
-        <p className="type-caption text-foreground-3">This signs out every device and revokes your API tokens.</p>
+        <p className="type-caption text-foreground-3">
+          This signs out every device and removes your API tokens and passkeys.
+        </p>
         <AuthSubmit form={form} idle="Save password" busy="Saving…" />
       </form>
       <nav aria-label="Other steps" className="mt-6 flex flex-wrap justify-center gap-x-6 gap-y-3">

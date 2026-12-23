@@ -2,18 +2,19 @@ import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { createOTP } from "@better-auth/utils/otp";
 import { and, eq, like, or } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { account, twoFactor, users, verification } from "../db/schema";
+import { account, passkey, twoFactor, users, verification } from "../db/schema";
 import { HttpError } from "../errors";
 import { newId } from "../ids";
 import { TokenBucketLimiter } from "../middleware/rateLimit";
 import { CODE_TTL_MINUTES, type Mailer } from "../services/mailer";
+import type { Passkeys } from "./passkeys";
 
-export type Proof = { password?: string; code?: string };
+export type Proof = { password?: string; code?: string; passkey?: Record<string, unknown> };
 
-export type SignInMethods = { twoFactor: boolean; password: boolean; github: boolean };
+export type SignInMethods = { twoFactor: boolean; password: boolean; github: boolean; passkey: boolean };
 
 export type ConfirmIdentity = {
-  /** Throws unless `proof` matches the strongest factor this user has. */
+  /** Throws unless `proof` is a passkey of this user, or matches the strongest other factor they have. */
   check: (userId: string, proof: Proof) => Promise<void>;
   /** Emails a confirmation code to a user who has neither an authenticator nor a password. */
   sendCode: (userId: string) => void;
@@ -39,6 +40,7 @@ export function signInMethods(db: Pick<Db, "select">, userId: string): SignInMet
     twoFactor: user?.on === true,
     password: accounts.some((a) => a.provider === "credential" && a.hash),
     github: accounts.some((a) => a.provider === "github"),
+    passkey: db.select({ id: passkey.id }).from(passkey).where(eq(passkey.userId, userId)).get() !== undefined,
   };
 }
 
@@ -62,10 +64,17 @@ const wrongCode = () => new HttpError(403, "invalid_code", "Code is incorrect or
 
 /**
  * Asks a signed-in user to prove it is them before a step that outlives the session or weakens the account.
- * An authenticator code (or backup code) when one is set up, else the password, else an emailed code.
+ * A passkey always works. Without one: an authenticator code (or backup code) when one is set up, else the
+ * password, else an emailed code.
  * Attempts are counted before each check, so parallel guesses cannot slip through.
  */
-export function createConfirmIdentity(db: Db, secret: string, crypt: AuthCrypto, mailer?: Mailer): ConfirmIdentity {
+export function createConfirmIdentity(
+  db: Db,
+  secret: string,
+  crypt: AuthCrypto,
+  passkeys: Pick<Passkeys, "confirm">,
+  mailer?: Mailer,
+): ConfirmIdentity {
   const burst = new TokenBucketLimiter(5, 60);
   const codes = new TokenBucketLimiter(10, 900);
   const sends = new TokenBucketLimiter(3, 600);
@@ -125,6 +134,13 @@ export function createConfirmIdentity(db: Db, secret: string, crypt: AuthCrypto,
 
   return {
     async check(userId, proof) {
+      if (proof.passkey) {
+        consume(burst, userId);
+        if (!(await passkeys.confirm(userId, proof.passkey))) {
+          throw new HttpError(403, "invalid_passkey", "That passkey could not be verified.");
+        }
+        return;
+      }
       const has = signInMethods(db, userId);
       if (has.twoFactor || !has.password) {
         const code = proof.code?.trim();

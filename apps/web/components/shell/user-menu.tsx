@@ -1,6 +1,6 @@
 "use client";
 
-import { LockKeyholeIcon, LogOutIcon, ShieldCheckIcon, UserIcon } from "lucide-react";
+import { FingerprintIcon, LockKeyholeIcon, LogOutIcon, ShieldCheckIcon, UserIcon } from "lucide-react";
 import * as React from "react";
 import { GithubMark } from "@/components/q/github-mark";
 import { useThemeReveal } from "@/components/q/use-theme-reveal";
@@ -20,10 +20,11 @@ import { useAccount } from "./account";
 import { AuthenticatorDialog } from "./authenticator-dialog";
 import { ChangePasswordDialog } from "./change-password-dialog";
 import { GithubDialog, useGithubReturn } from "./github-dialog";
+import { PasskeysDialog } from "./passkeys-dialog";
 
-type OpenDialog = "password" | "authenticator" | "github" | null;
+type OpenDialog = "password" | "passkeys" | "authenticator" | "github" | null;
 
-/** Account menu: identity, password, authenticator, GitHub, theme (Dark / Light / System) and sign out. */
+/** Account menu: identity, password, passkeys, authenticator, GitHub, theme (Dark / Light / System) and sign out. */
 export function UserMenu() {
   const user = useAccount();
   useGithubReturn();
@@ -97,6 +98,11 @@ export function UserMenu() {
                   Set a password
                 </DropdownMenuItem>
               )}
+              <DropdownMenuItem onSelect={() => show("passkeys")}>
+                <FingerprintIcon strokeWidth={1.5} />
+                {user.security.passkey ? "Passkeys" : "Add a passkey"}
+                {user.security.passkey ? <span className="ml-auto type-caption text-foreground-3">On</span> : null}
+              </DropdownMenuItem>
               <DropdownMenuItem onSelect={() => show("authenticator")}>
                 <ShieldCheckIcon strokeWidth={1.5} />
                 {user.security.twoFactor ? "Authenticator" : "Set up authenticator"}
@@ -147,6 +153,7 @@ export function UserMenu() {
       {user ? (
         <>
           <ChangePasswordDialog {...dialogProps("password")} />
+          <PasskeysDialog {...dialogProps("passkeys")} />
           <AuthenticatorDialog {...dialogProps("authenticator")} />
           <GithubDialog {...dialogProps("github")} />
         </>

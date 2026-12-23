@@ -64,9 +64,19 @@ describe("authenticator setup", () => {
     const secret = secretOf(setup.body.totpURI);
     const bad = await b.post("/api/auth/two-factor/verify-totp", { code: await wrongTotp(secret) });
     expect(bad.status).toBe(401);
-    expect((await b.get("/v1/me")).body.security).toEqual({ twoFactor: false, password: true, github: false });
+    expect((await b.get("/v1/me")).body.security).toEqual({
+      twoFactor: false,
+      password: true,
+      github: false,
+      passkey: false,
+    });
     await b.post("/api/auth/two-factor/verify-totp", { code: await totp(secret) });
-    expect((await b.get("/v1/me")).body.security).toEqual({ twoFactor: true, password: true, github: false });
+    expect((await b.get("/v1/me")).body.security).toEqual({
+      twoFactor: true,
+      password: true,
+      github: false,
+      passkey: false,
+    });
 
     // Sessions from before never proved the second factor.
     expect(await other.signedIn()).toBe(false);

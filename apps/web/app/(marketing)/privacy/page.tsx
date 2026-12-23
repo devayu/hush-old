@@ -19,7 +19,7 @@ export default async function PrivacyPage() {
           items={[
             [
               "Your account",
-              "Your name, email address, a hash of your password, and your authenticator setup if you turn it on. If you connect GitHub, your GitHub account ID. We throw away the access token it sends.",
+              "Your name, email address, a hash of your password, the public half of any passkeys you add, and your authenticator setup if you turn it on. If you connect GitHub, your GitHub account ID. We throw away the access token it sends.",
             ],
             [
               "Your secrets",

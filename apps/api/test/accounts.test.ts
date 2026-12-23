@@ -200,7 +200,12 @@ describe("GitHub", () => {
     mockGithub({ id: 7, email: "octo@x.dev" });
     const b = browser(t);
     expect((await githubSignIn(b, "/x/tokens")).pathname).toBe("/x/tokens");
-    expect((await b.get("/v1/me")).body.security).toEqual({ twoFactor: false, password: false, github: true });
+    expect((await b.get("/v1/me")).body.security).toEqual({
+      twoFactor: false,
+      password: false,
+      github: true,
+      passkey: false,
+    });
     expect(t.db.select().from(account).get()).toMatchObject({ providerId: "github", accessToken: null });
     expect(JSON.stringify(t.db.select().from(account).all())).not.toContain("gho_supersecret");
     expect(actions(t)).toEqual(expect.arrayContaining(["user.create", "auth.github_connect", "auth.login"]));

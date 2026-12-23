@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import type { Proof } from "@/app/(app)/[org]/actions";
 import { PendingLabel } from "@/components/q/pending-label";
 import { RetryAfterMessage, useRetryAfter } from "@/components/q/retry-after";
 import { useActionFailure } from "@/components/q/write-guard";
@@ -30,7 +31,7 @@ export function ProofDialog({
   description: string;
   action: string;
   busy: string;
-  submit: (proof: { password?: string; code?: string }) => Promise<ActionResult<null>>;
+  submit: (proof: Proof) => Promise<ActionResult<null>>;
   onClose: (done: boolean) => void;
 }) {
   const id = React.useId();

@@ -6,6 +6,7 @@ export const ERROR_CODES = [
   "user_disabled",
   "invalid_password",
   "invalid_code",
+  "invalid_passkey",
   "confirm_required",
   "signup_closed",
   "not_found",
@@ -70,6 +71,8 @@ export const AUDIT_ACTIONS = {
   "auth.backup_codes_new": "auth",
   "auth.github_connect": "auth",
   "auth.github_disconnect": "auth",
+  "auth.passkey_add": "auth",
+  "auth.passkey_remove": "auth",
   "user.create": "auth",
   "user.disable": "auth",
   "user.password_set": "auth",
@@ -149,8 +152,17 @@ export type MeResponse = {
     envSlug: string | null;
   } | null;
   /** How this user signs in. Null for API tokens. */
-  security: { twoFactor: boolean; password: boolean; github: boolean } | null;
+  security: { twoFactor: boolean; password: boolean; github: boolean; passkey: boolean } | null;
 };
+
+export type PasskeyItem = {
+  id: string;
+  /** The password manager or device that holds it. */
+  name: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+};
+export type PasskeyListResponse = { passkeys: PasskeyItem[] };
 
 /** GET /auth-config (public): what the sign-in page may offer. */
 export type AuthConfigResponse = { signup: boolean; github: boolean; email: boolean };

@@ -55,6 +55,8 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "auth.backup_codes_new": "NEW BACKUP",
   "auth.github_connect": "GITHUB ON",
   "auth.github_disconnect": "GITHUB OFF",
+  "auth.passkey_add": "PASSKEY ON",
+  "auth.passkey_remove": "PASSKEY OFF",
   "user.create": "Created user",
   "user.disable": "USER OFF",
   "user.password_set": "PW SET",

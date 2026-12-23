@@ -54,6 +54,7 @@ Schema: `apps/api/src/db/schema.ts`. IDs are UUIDv7 text. Timestamps are epoch m
 | `users` | `email` unique, `disabled_at`, `two_factor_enabled` | | Better Auth user model (`modelName: "users"`). |
 | `session` | `token` unique, `expires_at`, `ip_address` | `user_id` -> users, cascade | Better Auth sessions. Revoke = delete row. |
 | `account` | `provider_id`, `password` | `user_id` -> users, cascade | `credential` row holds the scrypt password hash. A `github` row links a GitHub account; its OAuth tokens are never stored. |
+| `passkey` | `credential_id` unique, `public_key`, `counter`, `last_used_at` | `user_id` -> users, cascade | Public keys only. Up to 20 per user. |
 | `two_factor` | `secret`, `backup_codes`, `verified` | `user_id` -> users, cascade | Authenticator key and backup codes, both encrypted with `BETTER_AUTH_SECRET`. |
 | `verification` | `identifier`, `value` | | Better Auth. Emailed codes (hashed), sign-in challenges, trusted devices and OAuth state. |
 | `orgs` | `slug` unique, `plan`, `deleted_at` | | One personal org per user, created on signup. |
@@ -116,8 +117,9 @@ Better Auth (`auth/better-auth.ts`), mounted in the API process:
 - Sessions: 14 days, refreshed after 1 day, `cookieCache` off so deleting a row revokes on the next request.
 - Signup: `HUSH_SIGNUP=first-user` (default) allows only the first user; `open` allows anyone, and production refuses to start with it unless email is configured. With email on, a sign-up has no org and no session until its 6-digit code and password are both checked; unfinished sign-ups are dropped after 24 h. An address that already has an account gets the same response and a notice by email. `admin create-user` always works.
 - `session.create.before` rejects disabled users after password verification (403 `user_disabled`). A wrong password still gets the generic 401.
-- Authenticator (optional per account, `twoFactor` plugin): after the password or GitHub, `/two-factor/verify-totp` or `/verify-backup-code` creates the session. No other path can create one for an account with an authenticator. "Trust this device" lasts 30 days and ends when the password changes or the authenticator is turned off. Turning it on signs out every other session.
-- Confirming identity (`auth/confirm.ts`): changing the password, setting up the authenticator, connecting or disconnecting GitHub and creating a token ask again. The method is the authenticator or a backup code if one is set up, else the password, else an emailed code. Turning the authenticator off and replacing backup codes need the password and a code. Opening secrets asks only past a limit, see below.
+- Authenticator (optional per account, `twoFactor` plugin): after the password or GitHub, `/two-factor/verify-totp` or `/verify-backup-code` creates the session. The only other path that can create one for an account with an authenticator is a passkey. "Trust this device" lasts 30 days and ends when the password changes or the authenticator is turned off. Turning it on signs out every other session.
+- Passkeys (`auth/passkeys.ts`): the relying party is the `HUSH_UI_ORIGIN` host, so they stop working if that host changes. Every use needs the fingerprint, face or PIN, so a passkey counts as both factors. Signing in uses Better Auth's plugin; adding, listing and removing go through `/v1/me/passkeys`, because the plugin's own routes ask for no proof of identity. A challenge works once and for 5 minutes.
+- Confirming identity (`auth/confirm.ts`): changing the password, setting up the authenticator, connecting or disconnecting GitHub and creating a token ask again. A passkey always works. Without one the method is the authenticator or a backup code if one is set up, else the password, else an emailed code. Turning the authenticator off and replacing backup codes need the password and a code or passkey. Opening secrets asks only past a limit, see below.
 - GitHub links only from a signed-in session. A GitHub sign-in whose email matches an existing account is refused, not merged.
 - Email (`services/mailer.ts`, Resend): codes last 10 minutes and are never logged. Sending runs in the background and never fails a request. Account changes send a notice.
 - Alerts (`services/alerts.ts`) email the account owner and never block a request:
@@ -127,7 +129,7 @@ Better Auth (`auth/better-auth.ts`), mounted in the API process:
   - A token that reads 10 different secrets one at a time, or exports 5 different environments, within an hour.
   - At most 5 emails a day per kind and per token (or user). The audit log gets every `token.new_network` and one `token.bulk_read` an hour. The last two stop when `alerts` is off for the token. Only a signed-in user can turn it off, after confirming identity.
 - Opening secrets (`services/reads.ts`): after 10 different secrets in 24 hours a session gets 403 `confirm_required`. `POST /v1/me/confirm-reveals` lets that session continue for 30 minutes and restarts the count. Tokens are not limited. The count is in memory.
-- Password reset by email signs out every session and revokes the user's API tokens. It does not turn the authenticator off.
+- Password reset by email signs out every session, revokes the user's API tokens and removes their passkeys. `admin set-password` does the same. It does not turn the authenticator off.
 - A lost authenticator with no backup codes: `admin reset-2fa --email`.
 - The audit plugin (last in the list, so it sees the final response) writes the `auth.*` rows.
 - `normalizeAuthResponse` rewrites Better Auth 429s to `rate_limited` with `retryAfterSeconds`, `Retry-After`, `X-Retry-After`.
@@ -189,7 +191,11 @@ Common to every `/v1/*` route: 401 `unauthenticated`, 404 `not_found` (org, proj
 | me | `GET /v1/me` | S, T | - | `security` is null for tokens |
 | | `POST /v1/me/confirm-code` | S | - | emails a code to a user with no password and no authenticator; 204 |
 | | `POST /v1/me/confirm-reveals` | S | - | `{password?, code?}`; opens secrets past the limit for 30 minutes, 204 |
-| | `POST /v1/me/github/disconnect` | S | - | `{password?, code?}`; 409 if GitHub is the only way to sign in |
+| | `GET /v1/me/passkeys` | S | - | `{passkeys: [{id, name, createdAt, lastUsedAt}]}` |
+| | `POST /v1/me/passkeys/options`, then `POST /v1/me/passkeys` | S | - | proof, then `{response}` from the browser; 204 |
+| | `POST /v1/me/passkeys/:id/remove` | S | - | proof; 204 |
+| | `POST /v1/me/passkeys/confirm-options` | S | - | challenge for `passkey` in a proof |
+| | `POST /v1/me/github/disconnect` | S | - | proof `{password?, code?, passkey?}`; 409 if GitHub is the only way to sign in |
 | | `DELETE /v1/me/tokens` | S | - | revokes all of the caller's own tokens, `{revoked}`; 403 for tokens |
 | projects | `GET /v1/orgs/:org/projects` | S, T | project.read | |
 | | `POST /v1/orgs/:org/projects` | S, Tw | project.write | 403 restricted token, 409 slug taken |
@@ -300,7 +306,7 @@ Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/hush.db`), `HUSH_UI_O
 
 Backup design (planned): the bucket holds the DB only (ciphertext, metadata, hashes). The keyring is never in the bucket; keep two copies outside the VPS and the bucket. A restore is proven only when `/healthz` shows `kek:true` and a known key decrypts.
 
-Admin script (`bun run admin`): built `gen-key`, `create-user`, `disable-user`, `set-password`, `reset-2fa`, `create-project`, `set-secret`, `create-token`. Each change writes an audit row with actor `admin`. `set-password` revokes the user's sessions and API tokens (`--keep-tokens` keeps the tokens). **Not built: `rotate-kek`, `purge-user`, `purge-project`.**
+Admin script (`bun run admin`): built `gen-key`, `create-user`, `disable-user`, `set-password`, `reset-2fa`, `create-project`, `set-secret`, `create-token`. Each change writes an audit row with actor `admin`. `set-password` revokes the user's sessions, passkeys and API tokens (`--keep-tokens` keeps the tokens). **Not built: `rotate-kek`, `purge-user`, `purge-project`.**
 
 Dev caveat: Bun auto-loads `.env`, `.env.local` from the cwd. `bun run cli run ...` from the repo root therefore passes the root `.env.local` (master keys, proxy secret, auth secret) into the child's environment. Use `bun --no-env-file apps/cli/src/index.ts` when the child is anything you do not trust with those values.
 

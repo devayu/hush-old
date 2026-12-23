@@ -8,9 +8,11 @@
     "start": "bun src/index.ts"
   },
   "dependencies": {
+    "@better-auth/passkey": "1.7.30",
     "@better-auth/utils": "0.5.2",
     "@hush/shared": "workspace:*",
     "@noble/ciphers": "^2.5.0",
+    "@simplewebauthn/server": "13.3.3",
     "better-auth": "^1.7.30",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.13.24",

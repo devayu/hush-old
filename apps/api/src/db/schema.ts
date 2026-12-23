@@ -80,6 +80,28 @@ export const twoFactor = sqliteTable("two_factor", {
   lockedUntil: ts("locked_until"),
 });
 
+/** Public keys only. Column names on the left are the ones Better Auth's passkey plugin looks up. */
+export const passkey = sqliteTable(
+  "passkey",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    credentialID: text("credential_id").notNull().unique(),
+    publicKey: text("public_key").notNull(),
+    counter: integer("counter").notNull(),
+    deviceType: text("device_type").notNull(),
+    backedUp: integer("backed_up", { mode: "boolean" }).notNull(),
+    transports: text("transports"),
+    aaguid: text("aaguid"),
+    createdAt: ts("created_at").notNull(),
+    lastUsedAt: ts("last_used_at"),
+  },
+  (t) => [index("passkey_user_id_idx").on(t.userId)],
+);
+
 // ---------- B2. Tenancy and resources ----------
 
 export const orgs = sqliteTable("orgs", {

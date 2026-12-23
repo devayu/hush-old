@@ -77,11 +77,17 @@ export const copySecretsSchema = z.object({
 
 export const tokenScopeSchema = z.enum(["read", "write"]);
 
-/** Proof that the signed-in user is present: password, or code when an authenticator is set up. */
+/** What a browser returns after someone uses a passkey. The API verifies every field it relies on. */
+export const passkeyResponseSchema = z.record(z.string(), z.unknown());
+
+/** Proof that the signed-in user is present: a passkey, a password, or a code when an authenticator is set up. */
 export const confirmSchema = z.object({
   password: z.string().max(1024).optional(),
   code: z.string().max(64).optional(),
+  passkey: passkeyResponseSchema.optional(),
 });
+
+export const addPasskeySchema = z.object({ response: passkeyResponseSchema });
 
 export const createTokenSchema = z
   .object({
@@ -110,7 +116,7 @@ export const createTokenSchema = z
     }
   });
 
-/** Turning alerts off needs `password` or `code`; turning them on does not. */
+/** Turning alerts off needs proof of identity; turning them on does not. */
 export const updateTokenSchema = z.object({ alerts: z.boolean(), ...confirmSchema.shape });
 
 export const auditGroupSchema = z.enum(AUDIT_GROUPS);

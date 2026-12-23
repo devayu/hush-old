@@ -109,7 +109,7 @@ export function ChangePasswordDialog({
       currentPassword: values.current,
       newPassword: values.next,
       revokeOtherSessions: revokeOthers,
-      ...(twoFactor ? { code: proof.body().code } : {}),
+      ...(twoFactor ? { code: proof.body().code, passkey: proof.body().passkey } : {}),
     });
     if (res.ok) {
       const done = ["Password changed."];
@@ -138,7 +138,7 @@ export function ChangePasswordDialog({
     } else if (code === "INVALID_PASSWORD" || code === "invalid_password") {
       setErrors({ current: "Current password is incorrect." });
       refs.current.current?.focus();
-    } else if (code === "invalid_code") {
+    } else if (code === "invalid_code" || code === "invalid_passkey") {
       proof.failed(code);
     } else if (code === "PASSWORD_TOO_SHORT") {
       setErrors({ next: "Use at least 12 characters." });

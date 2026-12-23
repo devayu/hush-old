@@ -3,16 +3,17 @@ export type AuthResult<T> = { ok: true; data: T } | { ok: false; error: AuthFail
 
 type FailureBody = { code?: string; error?: { code?: string; retryAfterSeconds?: number } } | null;
 
-/** POST to `/api/auth/*` on this origin. Better Auth sends `{code}`; our API sends `{error:{code}}`. */
-export async function postAuth<T = unknown>(path: string, body: Record<string, unknown>): Promise<AuthResult<T>> {
+/** POST to `/api/auth/*` on this origin. */
+export const postAuth = <T = unknown>(path: string, body: Record<string, unknown>) =>
+  callAuth<T>(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+export const getAuth = <T = unknown>(path: string) => callAuth<T>(path, {});
+
+/** Better Auth sends `{code}`; our API sends `{error:{code}}`. */
+async function callAuth<T>(path: string, init: RequestInit): Promise<AuthResult<T>> {
   let res: Response;
   try {
-    res = await fetch(`/api/auth${path}`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-      cache: "no-store",
-    });
+    res = await fetch(`/api/auth${path}`, { ...init, cache: "no-store" });
   } catch {
     return { ok: false, error: { status: 503, code: "api_unreachable" } };
   }

@@ -1,14 +1,16 @@
 "use client";
 
 import type { MeResponse } from "@hush/shared";
+import { CheckIcon, FingerprintIcon } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
-import { sendConfirmCodeAction } from "@/app/(app)/[org]/actions";
+import { type Proof, passkeyConfirmOptionsAction, sendConfirmCodeAction } from "@/app/(app)/[org]/actions";
 import { FieldError } from "@/components/q/field-error";
 import { UNREACHABLE_TOAST } from "@/components/q/write-guard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { askPasskey } from "@/lib/passkey";
 
 type Security = NonNullable<MeResponse["security"]>;
 export type Account = {
@@ -24,17 +26,20 @@ export const AccountProvider = AccountContext.Provider;
 /** Null while the API is down. */
 export const useAccount = () => React.useContext(AccountContext);
 
-export type ProofErrors = { password?: string; code?: string };
+export type ProofErrors = { password?: string; code?: string; passkey?: string };
 
 /**
  * Asks for what `confirm.check` in the API wants: an authenticator code when one is set up, else the
- * password, else an emailed code. `both` adds the password on top of the code. A passkey fits here later.
+ * password, else an emailed code. A passkey replaces whichever it is. `both` adds the password on top, for the
+ * steps where Better Auth checks it itself.
  */
 export function useProof({ both = false } = {}) {
   const account = useAccount();
-  const security = account?.security ?? { twoFactor: false, password: true, github: false };
-  const needsCode = security.twoFactor || !security.password;
-  const needsPassword = security.password && (both || !needsCode);
+  const security = account?.security ?? { twoFactor: false, password: true, github: false, passkey: false };
+  const [passkey, setPasskey] = React.useState<Record<string, unknown> | null>(null);
+  const byCode = security.twoFactor || !security.password;
+  const needsCode = byCode && !passkey;
+  const needsPassword = security.password && (both || (!byCode && !passkey));
   const [values, setValues] = React.useState({ password: "", code: "" });
   const [errors, setErrors] = React.useState<ProofErrors>({});
   const passwordRef = React.useRef<HTMLInputElement>(null);
@@ -49,6 +54,9 @@ export function useProof({ both = false } = {}) {
   return {
     needsCode,
     needsPassword,
+    /** Whether a passkey can stand in for the field shown. */
+    canUsePasskey: security.passkey && !passkey && (byCode || !both),
+    confirmed: passkey !== null,
     byEmail: !security.twoFactor && !security.password,
     email: account?.email ?? "",
     values,
@@ -59,7 +67,17 @@ export function useProof({ both = false } = {}) {
       setErrors((s) => ({ ...s, [field]: undefined }));
     },
     reject,
+    async askPasskey() {
+      setErrors({});
+      const options = await passkeyConfirmOptionsAction().catch(() => null);
+      if (!options) return toast(UNREACHABLE_TOAST);
+      if (!options.ok) return setErrors({ passkey: options.error.message });
+      const answer = await askPasskey(options.data);
+      if (!answer.ok) return setErrors({ passkey: answer.message });
+      setPasskey({ ...answer.response });
+    },
     reset() {
+      setPasskey(null);
       setValues({ password: "", code: "" });
       setErrors({});
     },
@@ -70,9 +88,10 @@ export function useProof({ both = false } = {}) {
         code: needsCode && !values.code.trim() ? "Enter your code." : undefined,
       };
     },
-    body(): { password?: string; code?: string } {
+    body(): Proof {
       const code = values.code.trim();
       return {
+        ...(passkey ? { passkey } : {}),
         ...(needsPassword ? { password: values.password } : {}),
         // "123 456" from an authenticator app; backup codes keep their dash.
         ...(needsCode ? { code: /^[\d\s]+$/.test(code) ? code.replace(/\s/g, "") : code } : {}),
@@ -80,28 +99,44 @@ export function useProof({ both = false } = {}) {
     },
     /** True when the failure was about the password or code and is now shown on its field. */
     failed(code: string): boolean {
-      if (code === "invalid_password" || code === "INVALID_PASSWORD") reject({ password: "Password is incorrect." });
+      if (code === "invalid_passkey") setErrors({ passkey: "Use your passkey again to confirm." });
+      else if (code === "invalid_password" || code === "INVALID_PASSWORD")
+        reject({ password: "Password is incorrect." });
       else if (code === "invalid_code") {
         reject({ code: security.twoFactor ? "Code is incorrect or already used." : "Code is incorrect or expired." });
       } else return false;
+      // The API takes each passkey answer once, so the next try needs a new one.
+      setPasskey(null);
       return true;
     },
   };
 }
 
-export type Proof = ReturnType<typeof useProof>;
+export type ProofState = ReturnType<typeof useProof>;
 
 export function ProofFields({
   proof,
   disabled,
   passwordHint,
 }: {
-  proof: Proof;
+  proof: ProofState;
   disabled?: boolean;
   passwordHint?: string;
 }) {
   const id = React.useId();
   const [sent, setSent] = React.useState<"no" | "sending" | "yes">("no");
+  const [asking, setAsking] = React.useState(false);
+  const confirmedRef = React.useRef<HTMLParagraphElement>(null);
+  // The button that had the focus is gone by now.
+  React.useEffect(() => {
+    if (proof.confirmed) confirmedRef.current?.focus();
+  }, [proof.confirmed]);
+
+  async function askForPasskey() {
+    setAsking(true);
+    await proof.askPasskey();
+    setAsking(false);
+  }
 
   async function sendCode() {
     setSent("sending");
@@ -178,6 +213,33 @@ export function ProofFields({
           )}
         </div>
       ) : null}
+      {proof.canUsePasskey ? (
+        <div className="flex flex-col items-start gap-2">
+          <Button
+            size="form"
+            onClick={askForPasskey}
+            disabled={disabled || asking}
+            aria-describedby={proof.errors.passkey ? `${id}-passkey-note` : undefined}
+          >
+            <FingerprintIcon strokeWidth={1.5} />
+            {asking ? "Waiting for your passkey…" : "Use a passkey instead"}
+          </Button>
+          <FieldError id={`${id}-passkey-note`}>{proof.errors.passkey}</FieldError>
+        </div>
+      ) : null}
+      <p
+        ref={confirmedRef}
+        role="status"
+        tabIndex={-1}
+        className="flex items-center gap-2 type-body text-foreground-2 outline-none empty:hidden"
+      >
+        {proof.confirmed ? (
+          <>
+            <CheckIcon strokeWidth={1.5} className="size-4" />
+            Confirmed with your passkey.
+          </>
+        ) : null}
+      </p>
     </>
   );
 }

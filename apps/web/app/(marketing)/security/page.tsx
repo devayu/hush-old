@@ -55,7 +55,7 @@ export default async function SecurityPage() {
               : []),
             [
               "Signing in",
-              "Passwords are at least 12 characters and stored as scrypt hashes. You can add an authenticator app, with backup codes for a lost phone. hush asks who you are again before it changes your password, sets up the authenticator or creates a token.",
+              "Passwords are at least 12 characters and stored as scrypt hashes. You can add an authenticator app, with backup codes for a lost phone. hush asks who you are again before it changes how you sign in or creates a token.",
             ],
             [
               "Tokens for your machines",
