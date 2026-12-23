@@ -5,10 +5,12 @@ import { CheckIcon, ChevronDownIcon, CopyIcon, TerminalIcon } from "lucide-react
 import { Accordion } from "radix-ui";
 import * as React from "react";
 import { toast } from "sonner";
+import { CopyPrompt } from "@/components/q/copy-prompt";
 import { PixelField } from "@/components/q/pixel-field";
 import { WorkspaceLink } from "@/components/q/workspace-link";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { promptFor } from "@/lib/agent-prompt";
 
 function Command({ children: command }: { children: string }) {
   const [copied, setCopied] = React.useState(false);
@@ -127,9 +129,31 @@ export function CliGuide({ org, apiUrl, target, step, onStep, showingToken }: Gu
     <aside
       id="how-to-use"
       tabIndex={-1}
-      aria-labelledby="guide-title"
+      aria-label="Set up hush"
       className="min-w-0 scroll-mt-6 outline-none xl:border-l xl:border-line xl:pl-9"
     >
+      <section aria-labelledby="agent-title" className="mb-10 flex flex-col items-start gap-3">
+        <h2 id="agent-title" className="text-xl font-semibold tracking-tight">
+          Let your agent set it up
+        </h2>
+        <p className="type-body leading-[1.55] text-foreground-2">
+          Paste this prompt into Claude Code, Codex or Cursor. It installs hush, connects your project and starts your
+          app. You sign in yourself, so your token stays out of the chat.
+        </p>
+        <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-2">
+          <CopyPrompt size="form" text={promptFor({ apiUrl, project: target?.projectSlug, env: target?.envSlug })} />
+          {/* A new tab, because leaving this page would lose a token that is only shown once. */}
+          <a
+            href="/agents"
+            target="_blank"
+            rel="noreferrer"
+            className="flex min-h-11 items-center type-body-strong text-accent-text underline underline-offset-4"
+          >
+            Read the prompt
+            <span className="sr-only"> (opens in a new tab)</span>
+          </a>
+        </div>
+      </section>
       <div className="mb-5 flex items-center gap-3">
         <span className="relative grid size-10 shrink-0 place-items-center overflow-hidden bg-primary text-white">
           <PixelField compact />

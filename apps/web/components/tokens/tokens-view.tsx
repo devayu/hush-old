@@ -366,7 +366,7 @@ export function TokensView({
           className="mb-5 inline-flex items-center gap-2 type-body-strong text-accent-text hover:underline xl:hidden"
         >
           <TerminalIcon className="size-4" aria-hidden="true" />
-          How to use the CLI
+          Set up with an agent or the CLI
         </a>
         <div className="flex flex-col gap-6">
           {panel}

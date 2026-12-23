@@ -1,10 +1,10 @@
 import { SITE_URL } from "@hush/shared";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CopyPrompt } from "@/components/q/copy-prompt";
 import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
+import { prompt } from "@/lib/agent-prompt";
 import { Article, Facts, Part } from "../article";
-import { CopyPrompt } from "./copy-prompt";
-import { prompt } from "./prompt";
 
 export const metadata: Metadata = {
   title: "Set up hush with a coding agent · hush",

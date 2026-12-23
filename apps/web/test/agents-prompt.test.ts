@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { prompt } from "../app/(marketing)/agents/prompt";
+import { DEFAULT_API_URL } from "@hush/shared";
+import { prompt, promptFor } from "../lib/agent-prompt";
 
 test("the command that lists .env names never prints a value", async () => {
   const command = prompt.split("\n").find((line) => line.trim().startsWith("sed "));
@@ -14,4 +15,12 @@ test("the command that lists .env names never prints a value", async () => {
   );
   const out = await new Response(Bun.spawn(["sh", "-c", command.trim()], { cwd }).stdout).text();
   expect(out).toBe("A_KEY\nB\nPEM\nEMPTY\n");
+});
+
+test("the Tokens page adds only what it knows", () => {
+  expect(promptFor({ apiUrl: DEFAULT_API_URL })).toBe(prompt);
+  const filled = promptFor({ apiUrl: "https://api.example.com", project: "shop", env: "staging" });
+  expect(filled.startsWith(prompt)).toBe(true);
+  for (const part of ["`shop`", "`staging`", "--api https://api.example.com"]) expect(filled).toContain(part);
+  expect(promptFor({ apiUrl: DEFAULT_API_URL, project: "shop", env: "dev" })).not.toContain("where the steps say dev");
 });

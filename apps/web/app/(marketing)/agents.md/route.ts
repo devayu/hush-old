@@ -1,4 +1,4 @@
-import { prompt } from "../agents/prompt";
+import { prompt } from "@/lib/agent-prompt";
 
 export const dynamic = "force-static";
 

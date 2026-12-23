@@ -19,7 +19,7 @@ export function CopyPrompt({ text, ...props }: { text: string } & Pick<ButtonPro
       await navigator.clipboard.writeText(text);
       setCopied(true);
     } catch {
-      toast("Couldn't copy. Select the prompt on this page and copy it.");
+      toast("Couldn't copy. Open hush.offspace.studio/agents.md and copy the text.");
     }
   }
 

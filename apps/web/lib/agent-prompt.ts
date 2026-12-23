@@ -1,6 +1,6 @@
-import { SITE_URL } from "@hush/shared";
+import { DEFAULT_API_URL, SITE_URL } from "@hush/shared";
 
-/** What people paste into a coding agent. Shown on /agents and served as plain text at /agents.md. */
+/** What people paste into a coding agent. Shown on /agents, served as text at /agents.md and copied on the Tokens page. */
 export const prompt = `Set up hush in this project, so the app gets its secrets from hush instead of a .env file. hush keeps secrets encrypted and hands them to a command as environment variables when it runs.
 
 Rules, now and in later sessions:
@@ -32,3 +32,16 @@ Steps:
 
 When you're done, tell me what you changed, how to start the app, and which secrets are still missing.
 `;
+
+/** The same prompt with what the Tokens page already knows, so the agent has less to ask. */
+export function promptFor({ apiUrl, project, env }: { apiUrl: string; project?: string | null; env?: string | null }) {
+  const known: string[] = [];
+  if (project) known.push(`The project's name in hush is \`${project}\`. I have a token for it.`);
+  if (env && env !== "dev") known.push(`That token only opens \`${env}\`, so use \`${env}\` where the steps say dev.`);
+  if (apiUrl !== DEFAULT_API_URL) {
+    known.push(
+      `I use my own copy of hush. Add \`--api ${apiUrl}\` to \`hush login\`, \`hush whoami\` and \`hush init\`.`,
+    );
+  }
+  return known.length ? `${prompt}\nAbout my setup:\n${known.map((line) => `- ${line}`).join("\n")}\n` : prompt;
+}
