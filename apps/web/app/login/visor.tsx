@@ -4,7 +4,7 @@ import { useCallback, useRef } from "react";
 import { thresholdAt, usePixelCanvas } from "@/components/q/use-pixel-canvas";
 
 // Half-resolution portrait coordinates. The glove occludes the bottom of the lens.
-const lens =
+export const lens =
   "M84 270 C84 176 147 120 265 119 C382 118 455 165 455 269 C455 366 384 404 282 413 L289 359 Q287 327 272 326 Q255 324 245 384 L241 412 C139 402 84 359 84 270Z";
 const size = 2;
 const width = 190;

@@ -7,6 +7,7 @@ import "./globals.css";
 import "./motion.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://hush.offspace.studio"),
   title: "hush",
   description: "Developer secrets manager",
 };

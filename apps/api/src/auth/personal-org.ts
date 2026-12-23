@@ -1,3 +1,4 @@
+import { RESERVED_ORG_SLUGS } from "@hush/shared";
 import { eq } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { orgMembers, orgs } from "../db/schema";
@@ -33,7 +34,7 @@ export function ensurePersonalOrg(db: Db, user: { id: string; email: string }): 
     if (existing) return existing;
 
     const base = baseSlugFromEmail(user.email);
-    let slug = base;
+    let slug = RESERVED_ORG_SLUGS.includes(base) ? `${base}-${randomSuffix()}` : base;
     for (let i = 0; i < 20; i++) {
       const taken = tx.select({ id: orgs.id }).from(orgs).where(eq(orgs.slug, slug)).get();
       if (!taken) break;

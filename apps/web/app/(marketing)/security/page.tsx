@@ -1,0 +1,155 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Article, Contact, Facts, Part } from "../article";
+import { features } from "../site";
+import { KeyChain } from "./key-chain";
+
+export const metadata: Metadata = {
+  title: "How hush secures things · hush",
+  description: "What hush does with your secrets, and what it can't protect you from.",
+};
+
+export default async function SecurityPage() {
+  const has = await features();
+  return (
+    <Article
+      title="How hush secures things"
+      intro="We won't tell you hush can't be hacked. The aim is to make every way in slow, noisy and poor value, so that giving up is the sensible choice. This page says how, and where the limits are."
+    >
+      <Part title="What happens to a secret" note="Each value has its own key, and that key is locked too.">
+        <p>
+          When you save a value, hush makes a new random key, encrypts the value with it (XChaCha20-Poly1305), then
+          locks that key with a master key. The database only ever gets the two locked parts.
+        </p>
+        <p>
+          Each value is also tied to its project, environment, name and version. Copy a locked row somewhere else in the
+          database and it will not open.
+        </p>
+        <div className="pt-4">
+          <KeyChain kms={has("kms")} />
+        </div>
+      </Part>
+
+      <Part title="What stands in the way">
+        <Facts
+          items={[
+            [
+              "A copy of the database is not enough",
+              "The master key is kept outside the database. Someone with only the database sees names and dates, but no values.",
+            ],
+            ...(has("kms")
+              ? [
+                  [
+                    "The master key never leaves Google Cloud KMS",
+                    "KMS is a service that holds a key and never hands it out. The hush server sends Google a locked data key and gets that one key back. An attacker on the server could ask while they are there, but could not take the master key away. Access can be switched off in one place.",
+                  ] as const,
+                ]
+              : []),
+            ...(has("passkeys")
+              ? [
+                  [
+                    "Passkeys",
+                    "Sign in with your fingerprint, face or a security key. A passkey only works on the real hush address, so a fake sign-in page gets nothing it can use.",
+                  ] as const,
+                ]
+              : []),
+            [
+              "Signing in",
+              "Passwords are at least 12 characters and stored as scrypt hashes. You can add an authenticator app, with backup codes for a lost phone. hush asks who you are again before it changes your password, sets up the authenticator or creates a token.",
+            ],
+            [
+              "Tokens for your machines",
+              "A token can be limited to one project, one environment and reading only, with an expiry date. We store a hash of it, so you see it once and can revoke it at any time.",
+            ],
+            [
+              "A limit on opening secrets",
+              "After 10 different secrets in 24 hours, the dashboard asks for your password or a code before it shows more. A stolen session can't quietly read everything.",
+            ],
+            [
+              "Emails when something looks off",
+              "You hear about a sign-in from a new browser, a new token, a token used from a new network, and a token that reads many secrets within an hour.",
+            ],
+            [
+              "A log nobody edits",
+              "Every opened secret, export, change and sign-in is recorded with the time and address. The database refuses to change or delete those records when the app asks.",
+            ],
+            [
+              "On your screen and your computer",
+              "Hidden values all have the same width, so their length gives nothing away. An opened value hides after 30 seconds. The hush command passes values to your app in memory, and its offline copy is encrypted with a key from your system keychain.",
+            ],
+            [
+              "Backups",
+              "hush saves an encrypted copy every hour and keeps the last one of each day for 14 days. Before it stores a copy, it checks that every secret in it still opens.",
+            ],
+            ...(has("recoveryCopy")
+              ? [
+                  [
+                    "A recovery copy that is offline",
+                    "Losing the key service would otherwise lose everything. A sealed second copy of the master key is kept off every server.",
+                  ] as const,
+                ]
+              : []),
+            ...(has("accountLimits")
+              ? [
+                  [
+                    "Limits for each account",
+                    "Every account has a cap on use, and sign-up checks for bots, so one person can't slow hush down for everyone.",
+                  ] as const,
+                ]
+              : []),
+            ...(has("accountDeletion")
+              ? [
+                  [
+                    "Deleting your account",
+                    "One button deletes your account and every secret in it. Backups that still hold a copy are gone after 14 days.",
+                  ] as const,
+                ]
+              : []),
+          ]}
+        />
+      </Part>
+
+      <Part title="What it does not protect" note="Better to read it here than to find out later.">
+        <Facts
+          items={[
+            [
+              "hush can read your values",
+              "The server has to unlock a value to give it to you or your app. This is not end-to-end encryption, so you are trusting us and the server we run.",
+            ],
+            has("kms")
+              ? [
+                  "A server that is taken over",
+                  "Someone in control of the running server could ask KMS to unlock values until we cut its access.",
+                ]
+              : [
+                  "A server that is taken over",
+                  "The server holds the master key while it runs. Someone in full control of it could unlock what is stored.",
+                ],
+            [
+              "Names are not encrypted",
+              "Project names, key names such as STRIPE_KEY, email addresses and the log are readable in the database. Don't put a secret in a name.",
+            ],
+            [
+              "Your own app",
+              "Once your app has a value, anything running inside that app can read it. Use separate values for development and production.",
+            ],
+          ]}
+        />
+      </Part>
+
+      <Part title="Found a problem?">
+        <p>
+          Write to <Contact />. Please give us a chance to fix it before you publish, and only test with your own
+          account.
+        </p>
+        <p>
+          What we store about you is on the{" "}
+          <Link href="/privacy" className="text-accent-text underline underline-offset-4">
+            privacy page
+          </Link>
+          .
+        </p>
+      </Part>
+    </Article>
+  );
+}

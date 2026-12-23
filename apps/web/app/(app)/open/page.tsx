@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import { getMe } from "@/lib/session";
 
-/** `/` redirects to the first (personal) org. */
-export default async function RootPage() {
+/** Where `/` lands for a signed-in browser (rewritten by proxy.ts): the first (personal) org. */
+export default async function OpenPage() {
   const result = await getMe();
   if (!result.ok) {
     if (result.reason === "unauthenticated") redirect("/login");

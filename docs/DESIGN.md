@@ -47,6 +47,16 @@ The root palette in `apps/web/app/globals.css` also styles portal content. The m
 - Navigation, environment tabs and segmented controls share `useSlidingIndicator`. The active plate glides for 255ms. Keep the current workspace visible during route changes. Inline forms, sheets and dialogs animate separately.
 - Masked values dissolve in six steps over 180ms. The 30s timer stays visible while a value is revealed. Reduced motion replaces the dissolve with a short fade.
 
+## Landing page
+
+- `/` shows visitors one message, one action and the astronaut in the middle. Signed-in browsers go to their first org (`proxy.ts` rewrites to `/open`). `/security`, `/privacy` and `/terms` are public.
+- `use-shader.ts` runs the two WebGL scenes. In the hero the portrait bends by depth, so the helmet turns, the hand moves with it and the visor reflects a planet. The footer is that planet at full size, with "hush" on its horizon in square pixels. Both follow the pointer and look around slowly when there is none.
+- Without WebGL, or in forced colors, the plain portrait and a dark footer show. Reduced motion paints one still frame. Scenes stop offscreen and in hidden tabs.
+- Mark text over a scene with `data-calm` (two per section) to keep stars off it.
+- Marketing headlines use `type-pixel-hero`: Departure Mono at 33, 44, 55 or 66px. White ink on cobalt uses `on-cobalt`, and its one filled action is the `inverse` button.
+- The action follows the API: "Create an account" only when sign-up is open, otherwise "Sign in" and a note.
+- The public pages have no roadmap. While sign-up is closed they describe hush as it will be at launch, including parts that are not built. When sign-up opens they show only what is `live` in `app/(marketing)/site.ts`, so turn each one on in the commit that ships it. The operator, contact address and date for the legal pages are in `app/(marketing)/site.ts`.
+
 ## Screen contracts
 
 - `/login` places the astronaut on the left and an unboxed email and password form on the right. Stack the artwork above the form on mobile. The same layout holds `/login/code`, `/login/sign-up` and `/login/reset`. Reset, sign-up and GitHub appear only when the API has them turned on.

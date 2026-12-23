@@ -7,6 +7,9 @@ export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 /** Keys with this prefix are reserved for hush itself. */
 export const RESERVED_KEY_PREFIX = "HUSH_";
 
+/** First path segments the dashboard uses itself. An org with one of these slugs could not be opened. */
+export const RESERVED_ORG_SLUGS = ["api", "email", "fonts", "login", "open", "privacy", "security", "terms"];
+
 export const LIMITS = {
   valueMaxBytes: 65_536,
   secretsPerEnvironment: 1000,

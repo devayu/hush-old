@@ -6,14 +6,23 @@ import { type NextRequest, NextResponse } from "next/server";
  * exists; the API does every real check. Never redirects on `user_disabled`.
  */
 export function proxy(request: NextRequest) {
-  if (getSessionCookie(request, { cookiePrefix: "hush" })) return NextResponse.next();
+  const signedIn = getSessionCookie(request, { cookiePrefix: "hush" });
   const url = request.nextUrl.clone();
+  // `/` is the landing page for visitors and the first org for everyone else.
+  if (url.pathname === "/") {
+    if (!signedIn) return NextResponse.next();
+    url.pathname = "/open";
+    return NextResponse.rewrite(url);
+  }
+  if (signedIn) return NextResponse.next();
   const next = request.nextUrl.pathname + request.nextUrl.search;
   url.pathname = "/login";
-  url.search = next && next !== "/" ? `?next=${encodeURIComponent(next)}` : "";
+  url.search = `?next=${encodeURIComponent(next)}`;
   return NextResponse.redirect(url);
 }
 
 export const config = {
-  matcher: ["/((?!login|api/auth|api/health|_next/static|_next/image|icon.svg|favicon.ico|fonts/|email/).*)"],
+  matcher: [
+    "/((?!login|api/auth|api/health|_next/static|_next/image|icon.svg|favicon.ico|fonts/|email/|opengraph-image|(?:terms|privacy|security)$).*)",
+  ],
 };

@@ -16,6 +16,7 @@ const buttonVariants = cva(
       variant: {
         primary: "draft-btn draft-btn-primary bg-primary text-primary-foreground",
         secondary: "draft-btn bg-plate text-foreground",
+        inverse: "draft-btn draft-btn-inverse bg-white text-(--cobalt)",
         ghost:
           "border border-transparent bg-transparent text-foreground enabled:hover:bg-hover enabled:active:bg-hover",
         destructive:
@@ -26,6 +27,7 @@ const buttonVariants = cva(
       size: {
         default: "h-8 px-3 max-sm:h-11",
         form: "h-9 px-4 max-sm:h-11",
+        hero: "h-11 px-5 text-[16px]",
         icon: "size-8 max-sm:size-11",
       },
     },
@@ -47,7 +49,9 @@ function Button({ className, variant, size, asChild = false, type, children, ...
       className={cn(buttonVariants({ variant, size }), className)}
       {...props}
     >
-      {(!variant || variant === "primary" || variant === "secondary") && <PixelField compact />}
+      {(!variant || variant === "primary" || variant === "secondary" || variant === "inverse") && (
+        <PixelField compact />
+      )}
       {asChild ? <Slot.Slottable>{children}</Slot.Slottable> : children}
     </Comp>
   );

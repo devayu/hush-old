@@ -2,6 +2,8 @@
 @import "./dither.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Room for the astronaut in the middle and text on both sides. */
+@custom-variant wide (@media (min-width: 64rem) and (min-aspect-ratio: 5 / 4));
 
 /* The same surface and ink tokens apply to both the workspace and portals. */
 :root {
@@ -144,6 +146,24 @@
   font-weight: 400;
   letter-spacing: 0;
 }
+/* Marketing headlines step through larger multiples of 11 so the pixels stay square. */
+@utility type-pixel-hero {
+  font-family: var(--font-pixel);
+  font-size: 33px;
+  line-height: 1.16;
+  font-weight: 400;
+  -webkit-font-smoothing: none;
+  font-synthesis: none;
+  @media (min-width: 80rem) {
+    font-size: 44px;
+  }
+  @media (min-width: 96rem) {
+    font-size: 55px;
+  }
+  @media (min-width: 120rem) {
+    font-size: 66px;
+  }
+}
 @utility type-pixel-22 {
   font-family: var(--font-pixel);
   font-size: 22px;
@@ -165,6 +185,25 @@
   font-size: 16px;
   line-height: 24px;
   font-weight: 600;
+}
+@utility type-lead {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 400;
+}
+@utility type-read {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  line-height: 26px;
+  font-weight: 400;
+}
+@utility type-section {
+  font-family: var(--font-sans);
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
 }
 @utility type-body {
   font-family: var(--font-sans);
@@ -379,13 +418,19 @@
     border-left: 1px solid var(--draft-line);
     border-right: 1px solid var(--draft-line);
   }
-  .draft-btn:where(:not(.draft-btn-primary, .draft-btn-destructive)):hover:not(:disabled):not([aria-disabled="true"]) {
+  .draft-btn:where(:not(.draft-btn-primary, .draft-btn-inverse, .draft-btn-destructive)):hover:not(:disabled):not(
+    [aria-disabled="true"]
+  ) {
     --draft-line: var(--frame-strong);
   }
 
   .draft-btn-primary {
     font-weight: 600;
     --draft-line: var(--primary);
+  }
+  .draft-btn-inverse {
+    font-weight: 600;
+    --draft-line: white;
   }
   .draft-btn-destructive {
     --draft-line: color-mix(in srgb, var(--destructive) 72%, transparent);
@@ -452,8 +497,9 @@
   }
 }
 
-/* The header owns its inverse colors. Dialogs and menus render in a portal. */
-.masthead {
+/* White ink on cobalt. Dialogs and menus render in a portal, outside of it. */
+.masthead,
+.on-cobalt {
   --foreground: white;
   --foreground-2: #f2f5ff;
   --foreground-3: #e2e8ff;
@@ -464,6 +510,8 @@
   --frame: #bdc8ff;
   background: var(--cobalt);
   color: white;
+}
+.masthead {
   box-shadow:
     inset 0 -1px #0002,
     0 3px 0 color-mix(in srgb, var(--cobalt) 14%, transparent);
@@ -492,6 +540,9 @@
     linear-gradient(to bottom, black, transparent calc(50% - 10px), transparent calc(50% + 10px), black),
     linear-gradient(to right, black, transparent 12px, transparent calc(100% - 12px), black);
 }
+.draft-btn-inverse .pixel-control {
+  color: var(--cobalt);
+}
 .draft-btn-primary .pixel-control {
   color: white;
 }
@@ -506,4 +557,19 @@
 }
 .masthead .q-glide-indicator {
   z-index: 1;
+}
+
+/* Where the canvas can't draw, the cropped sides of the portrait fade out instead of breaking into blocks. */
+.portrait-fade {
+  mask-image:
+    linear-gradient(to right, transparent, black 14%, black 86%, transparent),
+    linear-gradient(to bottom, black 78%, transparent);
+  mask-composite: intersect;
+}
+/* The footer's sky. Shown as a plain fade where the canvas can't draw. */
+.space {
+  background: linear-gradient(transparent, #00032e 7rem);
+}
+.space:has(canvas[data-ready]) {
+  background: none;
 }

@@ -216,7 +216,9 @@ Common to every `/v1/*` route: 401 `unauthenticated`, 404 `not_found` (org, proj
 
 The API sends no CORS headers. Only `E/secrets/:key` and `E/export` responses contain values; both send `Cache-Control: private, no-store`.
 
-Dashboard routes at HEAD: `/login`, `/login/code`, `/login/sign-up`, `/login/reset`, `/`, `/[org]`, `/[org]/[project]`, `/[org]/[project]/[env]`, `/[org]/tokens`. **The audit page `/[org]/audit` is NOT BUILT**; the audit API is.
+Public pages, static: `/`, `/security`, `/privacy`, `/terms`. `proxy.ts` sends `/` to `/open` for a browser with a session cookie, which redirects to the first org. `RESERVED_ORG_SLUGS` keeps orgs off these paths.
+
+Dashboard routes at HEAD: `/login`, `/login/code`, `/login/sign-up`, `/login/reset`, `/`, `/[org]`, `/[org]/[project]`, `/[org]/[project]/[env]`, `/[org]/tokens`, `/[org]/audit`.
 
 ## 7. CLI
 

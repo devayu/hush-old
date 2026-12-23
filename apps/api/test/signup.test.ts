@@ -70,6 +70,12 @@ describe("signup modes", () => {
     expect(body.token).toBeNull();
   });
 
+  test("an org never takes the address of a page", async () => {
+    const t = makeTestApp();
+    const s = await seedUser(t, "security@x.dev");
+    expect(s.orgSlug).toMatch(/^security-[a-z0-9]{4}$/);
+  });
+
   test("baseSlugFromEmail", () => {
     expect(baseSlugFromEmail("Ayush.M@x.dev")).toBe("ayush-m");
     expect(baseSlugFromEmail(`${"a".repeat(60)}@x.dev`)).toHaveLength(40);
