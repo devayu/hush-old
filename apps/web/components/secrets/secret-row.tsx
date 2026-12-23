@@ -20,7 +20,7 @@ import {
 import { relativeTime } from "@/lib/format";
 import { actorName, valueLines } from "@/lib/secrets";
 import { cn } from "@/lib/utils";
-import { copyToClipboard, type RevealState, useReveal, useWorkspace } from "./reveal";
+import { copyToClipboard, RevealCancelled, type RevealState, useReveal, useWorkspace } from "./reveal";
 
 export type RowApi = { toggle: () => void; copy: () => void };
 
@@ -184,7 +184,8 @@ export const SecretRow = React.memo(function SecretRow({
       await copyToClipboard(reveal.getValue);
       setCopied(true);
       announce(`Copied ${item.key}`);
-    } catch {
+    } catch (e) {
+      if (e instanceof RevealCancelled) return;
       toast(`Couldn't copy ${item.key}. Show the value and copy it by hand.`);
     } finally {
       setCopying(false);

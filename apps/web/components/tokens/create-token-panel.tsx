@@ -7,8 +7,9 @@ import { FieldError } from "@/components/q/field-error";
 import { PendingLabel } from "@/components/q/pending-label";
 import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
 import { GuardedButton, useActionFailure } from "@/components/q/write-guard";
-import { ProofFields, useProof } from "@/components/shell/account";
+import { ProofFields, useAccount, useProof } from "@/components/shell/account";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -48,6 +49,8 @@ export function CreateTokenPanel({
   const nameRef = React.useRef<HTMLInputElement>(null);
   const daysRef = React.useRef<HTMLInputElement>(null);
   const proof = useProof();
+  const emailEnabled = useAccount()?.emailEnabled ?? false;
+  const [alerts, setAlerts] = React.useState(true);
   const [name, setName] = React.useState("");
   const [scope, setScope] = React.useState<"read" | "write">("read");
   const [project, setProject] = React.useState<string>(ALL);
@@ -102,6 +105,7 @@ export function CreateTokenPanel({
         project: project === ALL ? null : project,
         env: project === ALL || env === ALL ? null : env,
         expiresInDays,
+        alerts,
         ...proof.body(),
       });
     } catch {
@@ -306,6 +310,25 @@ export function CreateTokenPanel({
             <FieldError id={`${ids}-expires-error`}>{errors.expires}</FieldError>
           </div>
         </div>
+
+        {emailEnabled ? (
+          <div className="flex flex-col gap-1">
+            <Label htmlFor={`${ids}-alerts`} className="flex min-h-6 w-fit items-center gap-3">
+              <Checkbox
+                id={`${ids}-alerts`}
+                checked={alerts}
+                disabled={pending}
+                aria-describedby={`${ids}-alerts-note`}
+                onCheckedChange={(v) => setAlerts(v === true)}
+              />
+              Email me about unusual use
+            </Label>
+            <p id={`${ids}-alerts-note`} className="pl-7 type-caption text-foreground-3">
+              Use from a new network, or many secrets read in an hour. Turn it off for CI, where the network changes
+              often.
+            </p>
+          </div>
+        ) : null}
 
         <div className="flex max-w-sm flex-col gap-2">
           <ProofFields proof={proof} disabled={pending} />

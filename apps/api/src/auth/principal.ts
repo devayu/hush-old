@@ -4,6 +4,7 @@ import type { AppEnv } from "../context";
 import type { Db } from "../db/client";
 import { HttpError } from "../errors";
 import { TokenBucketLimiter } from "../middleware/rateLimit";
+import type { Alerts } from "../services/alerts";
 import { writeAuditRow } from "../services/audit";
 import { verifyApiToken } from "./api-token";
 
@@ -24,6 +25,7 @@ export type SessionVerifier = (c: Context<AppEnv>) => Promise<Principal | null>;
 export type AuthenticateOpts = {
   failedTokenLimiter?: TokenBucketLimiter;
   now?: () => number;
+  alerts?: Alerts;
 };
 
 const AUDIT_THROTTLE_MS = 60_000;
@@ -69,7 +71,7 @@ export function authenticate(db: Db, verifySession: SessionVerifier, opts: Authe
       try {
         const m = /^Bearer\s+(\S+)$/i.exec(authz.trim());
         if (!m?.[1]) throw new HttpError(401, "unauthenticated", "Invalid or expired token.");
-        c.set("principal", await verifyApiToken(c, db, m[1]));
+        c.set("principal", await verifyApiToken(c, db, m[1], opts.alerts));
       } catch (err) {
         if (err instanceof HttpError && err.status === 401) {
           const res = failedLimiter.consume(ipKey);

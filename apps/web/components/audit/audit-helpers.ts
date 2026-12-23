@@ -18,6 +18,8 @@ const DESTRUCTIVE_ACTIONS = new Set<AuditAction>([
   "secret.delete",
   "token.revoke",
   "token.auth_failed",
+  "token.new_network",
+  "token.bulk_read",
   "auth.login_failed",
   "auth.login_disabled",
   "auth.two_factor_failed",
@@ -59,6 +61,9 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "user.two_factor_reset": "2FA RESET",
   "token.create": "TOKEN NEW",
   "token.revoke": "TOKEN REV",
+  "token.update": "TOKEN EDIT",
+  "token.new_network": "NEW NETWORK",
+  "token.bulk_read": "BULK READ",
   "token.auth_failed": "TOKEN FAIL",
 };
 

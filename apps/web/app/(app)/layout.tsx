@@ -18,7 +18,13 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   if (!result.ok && result.reason === "unauthenticated") redirect("/login");
   const me = result.ok ? result.me : null;
   const account = me?.security
-    ? { name: me.user.name, email: me.user.email, security: me.security, githubEnabled: config.github }
+    ? {
+        name: me.user.name,
+        email: me.user.email,
+        security: me.security,
+        githubEnabled: config.github,
+        emailEnabled: config.email,
+      }
     : null;
   const initialStatus = result.ok ? null : result.reason === "degraded" ? "degraded" : "down";
 

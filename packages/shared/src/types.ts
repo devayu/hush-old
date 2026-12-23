@@ -6,6 +6,7 @@ export const ERROR_CODES = [
   "user_disabled",
   "invalid_password",
   "invalid_code",
+  "confirm_required",
   "signup_closed",
   "not_found",
   "conflict",
@@ -75,6 +76,9 @@ export const AUDIT_ACTIONS = {
   "user.two_factor_reset": "auth",
   "token.create": "tokens",
   "token.revoke": "tokens",
+  "token.update": "tokens",
+  "token.new_network": "tokens",
+  "token.bulk_read": "tokens",
   "token.auth_failed": "tokens",
 } as const;
 
@@ -301,6 +305,8 @@ export type TokenMeta = {
   lastUsedIp: string | null;
   createdAt: string;
   revokedAt: string | null;
+  /** Email the owner about use from a new network or unusually broad reads. */
+  alerts: boolean;
 };
 
 export type TokensListResponse = {

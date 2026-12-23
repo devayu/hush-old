@@ -1,6 +1,6 @@
 import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { createOTP } from "@better-auth/utils/otp";
-import { and, eq, like } from "drizzle-orm";
+import { and, eq, like, or } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { account, twoFactor, users, verification } from "../db/schema";
 import { HttpError } from "../errors";
@@ -42,10 +42,17 @@ export function signInMethods(db: Pick<Db, "select">, userId: string): SignInMet
   };
 }
 
-/** Drops every "Trust this device" record, so the next sign-in on each browser asks for a code. */
-export function forgetTrustedDevices(db: Pick<Db, "delete">, userId: string): void {
+export const KNOWN_DEVICE_PREFIX = "known-device-";
+
+/** The next sign-in on each browser asks for a code, if there is an authenticator, and sends a new-device alert. */
+export function forgetDevices(db: Pick<Db, "delete">, userId: string): void {
   db.delete(verification)
-    .where(and(like(verification.identifier, "trust-device-%"), eq(verification.value, userId)))
+    .where(
+      and(
+        or(like(verification.identifier, "trust-device-%"), like(verification.identifier, `${KNOWN_DEVICE_PREFIX}%`)),
+        eq(verification.value, userId),
+      ),
+    )
     .run();
 }
 

@@ -22,7 +22,7 @@ describe("audit read API & event coverage (M4)", () => {
     expect(AUDIT_GROUPS).toEqual(["writes", "reveals", "auth", "tokens"]);
 
     const actions = Object.keys(AUDIT_ACTIONS);
-    expect(actions.length).toBe(33);
+    expect(actions.length).toBe(36);
     for (const [action, group] of Object.entries(AUDIT_ACTIONS)) {
       expect(typeof action).toBe("string");
       expect(validGroups.has(group)).toBe(true);
@@ -88,17 +88,11 @@ describe("audit read API & event coverage (M4)", () => {
       body: JSON.stringify({ currentPassword: TEST_PASSWORD, newPassword, revokeOtherSessions: false }),
     });
     expect(cpRes.status).toBe(200);
-    const cpCookie =
-      cpRes.headers
-        .getSetCookie()
-        .map((c) => c.split(";")[0])
-        .join("; ") || loginCookie;
-
     expect(
       (
         await t.app.request("/api/auth/sign-out", {
           method: "POST",
-          headers: proxyHeaders({ "x-hush-client-ip": ip, cookie: cpCookie }),
+          headers: proxyHeaders({ "x-hush-client-ip": ip, cookie: loginCookie }),
           body: JSON.stringify({}),
         })
       ).status,

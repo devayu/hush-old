@@ -64,6 +64,7 @@ Schema: `apps/api/src/db/schema.ts`. IDs are UUIDv7 text. Timestamps are epoch m
 | `secrets` | unique (`environment_id`, `key`), `version`, `kek_id` | `environment_id` -> environments, cascade | One live row per key. Covering index `secrets_stats_idx (org_id, project_id, environment_id, key)`. |
 | `secret_versions` | (`environment_id`, `key`, `version`), `deleted` | `environment_id` cascade; `secret_id` has no FK | Old row copied here before every update or delete; 10 newest kept per (env, key). |
 | `api_tokens` | `token_hash` unique, `display_prefix`, `scope` | org, user, optional project and environment, all cascade | `last_used_at`/`last_used_ip` written at most once per 60 s. |
+| `token_networks` | PK (`token_id`, `network`) | token cascade | Networks a token was used from, for alerts. |
 | `audit_log` | (`org_id`, `id` desc), (`org_id`, `action_group`, `id` desc) | none (snapshots) | `org_id` is `"-"` when unknown (failed token auth, unknown login email). Triggers abort `UPDATE` and `DELETE`; someone who can alter the database file can still drop them. |
 | `kek_canary` | `kek_id` pk | | One encrypted canary per keyring key. |
 
@@ -116,9 +117,16 @@ Better Auth (`auth/better-auth.ts`), mounted in the API process:
 - Signup: `HUSH_SIGNUP=first-user` (default) allows only the first user; `open` allows anyone, and production refuses to start with it unless email is configured. With email on, a sign-up has no org and no session until its 6-digit code and password are both checked; unfinished sign-ups are dropped after 24 h. An address that already has an account gets the same response and a notice by email. `admin create-user` always works.
 - `session.create.before` rejects disabled users after password verification (403 `user_disabled`). A wrong password still gets the generic 401.
 - Authenticator (optional per account, `twoFactor` plugin): after the password or GitHub, `/two-factor/verify-totp` or `/verify-backup-code` creates the session. No other path can create one for an account with an authenticator. "Trust this device" lasts 30 days and ends when the password changes or the authenticator is turned off. Turning it on signs out every other session.
-- Confirming identity (`auth/confirm.ts`): changing the password, setting up the authenticator, connecting or disconnecting GitHub and creating a token ask again. The method is the authenticator or a backup code if one is set up, else the password, else an emailed code. Turning the authenticator off and replacing backup codes need the password and a code. Reveals do not ask.
+- Confirming identity (`auth/confirm.ts`): changing the password, setting up the authenticator, connecting or disconnecting GitHub and creating a token ask again. The method is the authenticator or a backup code if one is set up, else the password, else an emailed code. Turning the authenticator off and replacing backup codes need the password and a code. Opening secrets asks only past a limit, see below.
 - GitHub links only from a signed-in session. A GitHub sign-in whose email matches an existing account is refused, not merged.
 - Email (`services/mailer.ts`, Resend): codes last 10 minutes and are never logged. Sending runs in the background and never fails a request. Account changes send a notice.
+- Alerts (`services/alerts.ts`) email the account owner and never block a request:
+  - A sign-in from a browser that has not signed in to this account before. Known browsers hold a signed `hush.device` cookie for a year; a password change, reset or turning the authenticator off forgets the others. None in the first 15 minutes of an account. Using a stolen session cookie is not a sign-in, so it sends nothing.
+  - A new API token.
+  - A token used from a new network (IPv4 /16, IPv6 /32). Someone on the same provider can go unnoticed. The first use is not reported.
+  - A token that reads 10 different secrets one at a time, or exports 5 different environments, within an hour.
+  - At most 5 emails a day per kind and per token (or user). The audit log gets every `token.new_network` and one `token.bulk_read` an hour. The last two stop when `alerts` is off for the token. Only a signed-in user can turn it off, after confirming identity.
+- Opening secrets (`services/reads.ts`): after 10 different secrets in 24 hours a session gets 403 `confirm_required`. `POST /v1/me/confirm-reveals` lets that session continue for 30 minutes and restarts the count. Tokens are not limited. The count is in memory.
 - Password reset by email signs out every session and revokes the user's API tokens. It does not turn the authenticator off.
 - A lost authenticator with no backup codes: `admin reset-2fa --email`.
 - The audit plugin (last in the list, so it sees the final response) writes the `auth.*` rows.
@@ -150,6 +158,7 @@ Rate limits:
 | emailed confirmation code | userId | 3 / 10 min |
 | Better Auth, other `/api/auth/*` | client IP | 100 / 60 s |
 | failed token auth (`TokenBucketLimiter`) | client IP | 30 / 60 s; also one `token.auth_failed` audit row per IP per minute |
+| opening secrets | userId | 10 different ones / 24 h, then confirm identity (403, not 429) |
 | authenticated `/v1/*` | userId or tokenId | 600 / 60 s |
 
 All are in-memory and reset on restart. Over limit: 429 `rate_limited` with `retryAfterSeconds` and both retry headers.
@@ -179,6 +188,7 @@ Common to every `/v1/*` route: 401 `unauthenticated`, 404 `not_found` (org, proj
 | | `GET /auth-config` | none | - | `{signup, github, email}`: what the sign-in page may offer |
 | me | `GET /v1/me` | S, T | - | `security` is null for tokens |
 | | `POST /v1/me/confirm-code` | S | - | emails a code to a user with no password and no authenticator; 204 |
+| | `POST /v1/me/confirm-reveals` | S | - | `{password?, code?}`; opens secrets past the limit for 30 minutes, 204 |
 | | `POST /v1/me/github/disconnect` | S | - | `{password?, code?}`; 409 if GitHub is the only way to sign in |
 | | `DELETE /v1/me/tokens` | S | - | revokes all of the caller's own tokens, `{revoked}`; 403 for tokens |
 | projects | `GET /v1/orgs/:org/projects` | S, T | project.read | |
@@ -190,7 +200,7 @@ Common to every `/v1/*` route: 401 `unauthenticated`, 404 `not_found` (org, proj
 | envs | `POST .../projects/:project/envs` | S, Tw | env.write | 403 env-restricted, 409 slug taken |
 | | `DELETE E` | S, Twu | env.delete | 409 has secrets without `?force=true` |
 | secrets | `GET E/secrets` | S, T | secret.list | not audited |
-| | `GET E/secrets/:key` | S, T | secret.read | audited reveal, `no-store` |
+| | `GET E/secrets/:key` | S, T | secret.read | audited reveal, `no-store`; 403 `confirm_required` for sessions past the limit |
 | | `PUT E/secrets/:key` | S, Tw | secret.write | 201 or 200; 412 `If-Match` mismatch (`"0"` = create-only); 400 over 1000 keys or 64 KiB |
 | | `DELETE E/secrets/:key` | S, Tw | secret.write | 204 |
 | | `GET E/secrets/:key/versions` | S, T | secret.list | metadata only |
@@ -200,6 +210,7 @@ Common to every `/v1/*` route: 401 `unauthenticated`, 404 `not_found` (org, proj
 | export | `GET E/export` | S, T | secret.export | 304 on `If-None-Match`; `ETag: W/"<envId>:<revision>"` |
 | tokens | `GET /v1/orgs/:org/tokens` | S, Twu | token.read | |
 | | `POST /v1/orgs/:org/tokens` | S, Twu | token.manage | 403 broader scope, 404 unknown project/env; sessions send `password` or `code`: 400 missing, 403 `invalid_password` / `invalid_code` |
+| | `PATCH /v1/orgs/:org/tokens/:id` | S | token.manage | `{alerts, password?, code?}`; proof only to turn alerts off; 403 for someone else's token |
 | | `DELETE /v1/orgs/:org/tokens/:id` | S, Twu, or the token itself | token.manage | 404 unknown id |
 | audit | `GET /v1/orgs/:org/audit` | S, Twu | audit.read | `?group&project&cursor&limit` |
 

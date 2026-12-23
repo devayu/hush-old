@@ -114,6 +114,7 @@ export function startMockApi(opts: { orgSlug?: string } = {}): MockApiServer {
       lastUsedIp: null,
       createdAt: "2026-01-01T00:00:00.000Z",
       revokedAt: null,
+      alerts: true,
     },
   });
 
@@ -194,6 +195,7 @@ export function startMockApi(opts: { orgSlug?: string } = {}): MockApiServer {
           lastUsedIp: null,
           createdAt: new Date().toISOString(),
           revokedAt: null,
+          alerts: true,
         };
         tokens.set(raw, { token: raw, meta });
         const body: TokenCreateResponse = { token: raw, meta };

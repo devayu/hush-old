@@ -12,6 +12,8 @@ export const LIMITS = {
   secretsPerEnvironment: 1000,
   batchMaxKeys: 500,
   bodyMaxBytes: 1_048_576,
+  /** Different secrets a signed-in user may open in 24 hours before confirming it is them. */
+  revealsBeforeConfirm: 10,
 } as const;
 
 export function isValidSecretKey(key: string): boolean {

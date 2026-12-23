@@ -4,12 +4,14 @@ import { LIMITS, type SecretMetaItem, type SecretsListResponse } from "@hush/sha
 import { MoreHorizontalIcon, PlusIcon, UploadIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
+import { confirmRevealsAction } from "@/app/(app)/[org]/actions";
 import { type EnvTab, EnvTabs } from "@/components/env/env-tabs";
 import { EmptyState } from "@/components/q/empty-state";
 import { PageHeader } from "@/components/q/page-header";
 import { useShortcut } from "@/components/q/use-shortcut";
 import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
 import { GuardedButton, useWritesBlocked } from "@/components/q/write-guard";
+import { ProofDialog } from "@/components/shell/proof-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -108,7 +110,14 @@ export function SecretsWorkspace({
     requestAnimationFrame(() => setMessage(msg));
   }, []);
   const hideAll = React.useCallback(() => setHideSignal((n) => n + 1), []);
-  const ctx = React.useMemo(() => ({ target, announce, hideSignal }), [target, announce, hideSignal]);
+  const [confirming, setConfirming] = React.useState(false);
+  const confirmed = React.useRef<((ok: boolean) => void)[]>([]);
+  // Rows that hit the limit together share one dialog.
+  const confirm = React.useCallback(() => {
+    setConfirming(true);
+    return new Promise<boolean>((resolve) => confirmed.current.push(resolve));
+  }, []);
+  const ctx = React.useMemo(() => ({ target, announce, hideSignal, confirm }), [target, announce, hideSignal, confirm]);
 
   const register = React.useCallback((key: string, api: RowApi | null) => {
     if (api) rowsApi.current.set(key, api);
@@ -475,6 +484,19 @@ export function SecretsWorkspace({
           />
         ) : null}
         {history ? <VersionsSheet target={target} item={history} onClose={() => setHistory(null)} /> : null}
+        {confirming ? (
+          <ProofDialog
+            title="Confirm it's you"
+            description={`You opened ${LIMITS.revealsBeforeConfirm} different secrets in the last 24 hours. Confirm to open more for the next 30 minutes.`}
+            action="Confirm"
+            busy="Checking…"
+            submit={confirmRevealsAction}
+            onClose={(ok) => {
+              setConfirming(false);
+              for (const resolve of confirmed.current.splice(0)) resolve(ok);
+            }}
+          />
+        ) : null}
         {deleteEnvOpen ? (
           <DeleteEnvDialog target={target} secretCount={secrets.length} onClose={() => setDeleteEnvOpen(false)} />
         ) : null}

@@ -25,6 +25,7 @@ import { meRoutes } from "./routes/me";
 import { projectRoutes } from "./routes/projects";
 import { secretRoutes } from "./routes/secrets";
 import { tokenRoutes } from "./routes/tokens";
+import { createReads } from "./services/reads";
 import type { OpenSecretFn } from "./services/secrets";
 
 export type AppDeps = {
@@ -135,6 +136,7 @@ export function createApp({ db, auth, config, log = silentLogger, openSecret, ra
     return normalizeAuthResponse(await auth.handler(c.get("authRequest")), c.get("requestId"));
   });
 
+  const reads = createReads(auth.alerts);
   const v1 = new Hono<AppEnv>();
   v1.use(
     bodyLimit({
@@ -142,18 +144,18 @@ export function createApp({ db, auth, config, log = silentLogger, openSecret, ra
       onError: (c) => errorResponse(c, 400, "validation_failed", "Request body is larger than 1 MiB."),
     }),
   );
-  v1.use(authenticate(db, (c) => verifyWebSession(c, auth, db), { failedTokenLimiter }));
+  v1.use(authenticate(db, (c) => verifyWebSession(c, auth, db), { failedTokenLimiter, alerts: auth.alerts }));
   v1.use(principalRateLimit(principalLimiter));
-  v1.route("/", meRoutes(db, auth));
+  v1.route("/", meRoutes(db, auth, reads));
   v1.use("/orgs/:org/*", resolveOrg(db));
   v1.use("/orgs/:org/projects/:project/*", resolveProject(db));
   v1.use("/orgs/:org/projects/:project/envs/:env/*", resolveEnv(db));
   v1.route("/orgs/:org/projects", projectRoutes(db));
   v1.route("/orgs/:org/projects/:project/matrix", matrixRoutes(db));
   v1.route("/orgs/:org/projects/:project/envs", envRoutes(db));
-  v1.route("/orgs/:org/projects/:project/envs/:env", secretRoutes(db, config.masterKeys, openSecret));
-  v1.route("/orgs/:org/projects/:project/envs/:env", exportRoutes(db, config.masterKeys, openSecret));
-  v1.route("/orgs/:org/tokens", tokenRoutes(db, auth.confirm));
+  v1.route("/orgs/:org/projects/:project/envs/:env", secretRoutes(db, config.masterKeys, reads, openSecret));
+  v1.route("/orgs/:org/projects/:project/envs/:env", exportRoutes(db, config.masterKeys, reads, openSecret));
+  v1.route("/orgs/:org/tokens", tokenRoutes(db, auth));
   v1.route("/orgs/:org/audit", auditRoutes(db));
   app.route("/v1", v1);
 

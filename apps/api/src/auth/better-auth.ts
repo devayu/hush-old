@@ -1,6 +1,6 @@
-import { createHmac } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import type { AuditAction } from "@hush/shared";
-import { type BetterAuthPlugin, betterAuth } from "better-auth";
+import { type BetterAuthPlugin, betterAuth, type GenericEndpointContext } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { symmetricDecrypt, symmetricEncrypt } from "better-auth/crypto";
@@ -12,10 +12,11 @@ import { account, orgMembers, session, twoFactor as twoFactorTable, users, verif
 import { HttpError } from "../errors";
 import { newId } from "../ids";
 import { TokenBucketLimiter } from "../middleware/rateLimit";
+import { createAlerts } from "../services/alerts";
 import { primaryOrgIdForUser, writeAuditRow } from "../services/audit";
 import { CODE_TTL_MINUTES, type Mailer, type NoticeKind } from "../services/mailer";
 import { revokeUserTokens } from "../services/tokens";
-import { createConfirmIdentity, forgetTrustedDevices, signInMethods } from "./confirm";
+import { createConfirmIdentity, forgetDevices, KNOWN_DEVICE_PREFIX, signInMethods } from "./confirm";
 import { ensurePersonalOrg } from "./personal-org";
 
 type AuthConfig = Pick<Config, "uiOrigin" | "betterAuthSecret" | "signupMode" | "github">;
@@ -76,6 +77,9 @@ const SESSION_PATHS_WITH_2FA = new Set([
 ]);
 
 const DAY_MS = 86_400_000;
+const KNOWN_DEVICE_DAYS = 365;
+/** Someone who just signed up knows about their own first sign-ins. */
+const NEW_ACCOUNT_MS = 15 * 60_000;
 
 function bodyString(body: unknown, key: string): string | undefined {
   if (!body || typeof body !== "object") return undefined;
@@ -106,6 +110,7 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
   const signOutUserByRequest = new WeakMap<Request, string>();
   // Marks /two-factor/verify-totp requests that turned the authenticator on (as opposed to signing in).
   const enabledTwoFactor = new WeakSet<Request>();
+  const alerts = createAlerts(db, mailer);
   const mailLimiter = new TokenBucketLimiter(5, 3600);
 
   const key = async () => (await auth.$context).secretConfig;
@@ -151,6 +156,45 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
       .where("id" in where ? eq(users.id, where.id) : eq(users.email, where.email))
       .get();
 
+  /**
+   * Marks this browser as one the user signs in from. False when it was not known before.
+   * One random id per browser, one row per user on it.
+   */
+  async function rememberDevice(ctx: GenericEndpointContext, userId: string): Promise<boolean> {
+    const cookie = ctx.context.createAuthCookie("device", { maxAge: KNOWN_DEVICE_DAYS * 86_400 });
+    const id = (await ctx.getSignedCookie(cookie.name, ctx.context.secret)) || randomBytes(24).toString("base64url");
+    const identifier = `${KNOWN_DEVICE_PREFIX}${id}-${userId}`;
+    const now = new Date();
+    const known = db.delete(verification).where(eq(verification.identifier, identifier)).returning().all();
+    db.insert(verification)
+      .values({
+        id: newId(),
+        identifier,
+        value: userId,
+        expiresAt: new Date(now.getTime() + KNOWN_DEVICE_DAYS * DAY_MS),
+        createdAt: now,
+        updatedAt: now,
+      })
+      .run();
+    await ctx.setSignedCookie(cookie.name, id, ctx.context.secret, cookie.attributes);
+    return known.some((row) => row.expiresAt > now);
+  }
+
+  /** After the last step of a sign-in, so the session is real. */
+  async function signedIn(
+    ctx: GenericEndpointContext,
+    user: AuditUser & { createdAt: Date },
+    metadata: Record<string, unknown>,
+  ) {
+    const known = await rememberDevice(ctx, user.id);
+    auditUser(ctx, "auth.login", user, { metadata: known ? metadata : { ...metadata, newDevice: true } });
+    if (known || Date.now() - user.createdAt.getTime() < NEW_ACCOUNT_MS) return;
+    alerts.newDevice(user.id, {
+      ip: ctx.headers?.get("x-hush-client-ip") ?? null,
+      userAgent: ctx.headers?.get("user-agent") ?? null,
+    });
+  }
+
   /** Sign-ups that never entered their code hold no data. Removing them frees the address again. */
   function dropAbandonedSignUps() {
     db.delete(users)
@@ -184,7 +228,7 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
 
             if (ctx.path === GITHUB_CALLBACK) {
               if (newSession) {
-                auditUser(ctx, "auth.login", newSession.user, { metadata: { method: "github" } });
+                await signedIn(ctx, newSession.user, { method: "github" });
               } else if (returned && typeof returned === "object" && "twoFactorRedirect" in returned) {
                 const to = ctx.context.responseHeaders?.get("location") ?? "/";
                 const target = new URL(to, config.uiOrigin);
@@ -200,7 +244,7 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
             switch (ctx.path) {
               case "/sign-in/email": {
                 if (!failed) {
-                  if (newSession) auditUser(ctx, "auth.login", newSession.user, { metadata: { method: "password" } });
+                  if (newSession) await signedIn(ctx, newSession.user, { method: "password" });
                   return;
                 }
                 const code = returned.body?.code;
@@ -243,7 +287,7 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
                   return;
                 }
                 const method = ctx.path === "/two-factor/verify-totp" ? "authenticator" : "backup_code";
-                auditUser(ctx, "auth.login", newSession.user, { metadata: { secondFactor: method } });
+                await signedIn(ctx, newSession.user, { secondFactor: method });
                 return;
               }
 
@@ -258,12 +302,14 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
             if (failed || !user) return;
             switch (ctx.path) {
               case "/change-password":
-                forgetTrustedDevices(db, user.id);
+                forgetDevices(db, user.id);
+                await rememberDevice(ctx, user.id);
                 auditUser(ctx, "auth.password_change", user);
                 notify("password_changed", user.email);
                 return;
               case "/two-factor/disable":
-                forgetTrustedDevices(db, user.id);
+                forgetDevices(db, user.id);
+                await rememberDevice(ctx, user.id);
                 auditUser(ctx, "auth.two_factor_off", user);
                 notify("two_factor_off", user.email);
                 return;
@@ -315,7 +361,7 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
       onPasswordReset: async ({ user }, request) => {
         // A reset is how a taken-over account is recovered, so credentials minted meanwhile must die too.
         const tokensRevoked = revokeUserTokens(db, user.id);
-        forgetTrustedDevices(db, user.id);
+        forgetDevices(db, user.id);
         auditUser({ headers: request?.headers }, "auth.password_reset", user, { metadata: { tokensRevoked } });
         mailer?.notice(user.email, "password_reset");
       },
@@ -510,7 +556,7 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
     },
   });
 
-  return Object.assign(auth, { confirm, mailer });
+  return Object.assign(auth, { confirm, mailer, alerts });
 }
 
 export type Auth = ReturnType<typeof createAuth>;

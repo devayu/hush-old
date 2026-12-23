@@ -8,11 +8,12 @@ import type { Db } from "../db/client";
 import { account, apiTokens, environments, orgMembers, orgs, projects, users } from "../db/schema";
 import { HttpError } from "../errors";
 import { audit, primaryOrgIdForUser } from "../services/audit";
+import type { Reads } from "../services/reads";
 import { revokeUserTokens } from "../services/tokens";
 import { parseJson } from "./validate";
 
 /** GET /v1/me (session or token); DELETE /v1/me/tokens and the POST routes (session only). */
-export function meRoutes(db: Db, { confirm, mailer }: Pick<Auth, "confirm" | "mailer">) {
+export function meRoutes(db: Db, { confirm, mailer }: Pick<Auth, "confirm" | "mailer">, reads: Reads) {
   const app = new Hono<AppEnv>();
   app.get("/me", (c) => {
     const p = c.get("principal");
@@ -83,6 +84,14 @@ export function meRoutes(db: Db, { confirm, mailer }: Pick<Auth, "confirm" | "ma
     const p = c.get("principal");
     if (p.kind !== "session") throw new HttpError(403, "forbidden", "Sign in to the dashboard to do that.");
     confirm.sendCode(p.userId);
+    return c.body(null, 204);
+  });
+
+  app.post("/me/confirm-reveals", async (c) => {
+    const p = c.get("principal");
+    if (p.kind !== "session") throw new HttpError(403, "forbidden", "Sign in to the dashboard to do that.");
+    await confirm.check(p.userId, await parseJson(c, confirmSchema));
+    reads.confirmed(p);
     return c.body(null, 204);
   });
 

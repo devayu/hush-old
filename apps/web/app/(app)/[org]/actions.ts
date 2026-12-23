@@ -46,6 +46,7 @@ export type CreateTokenInput = {
   project: string | null;
   env: string | null;
   expiresInDays: number | null;
+  alerts: boolean;
   password?: string;
   code?: string;
 };
@@ -58,6 +59,7 @@ export async function createTokenAction(
   const body: Record<string, unknown> = {
     name: input.name,
     scope: input.scope,
+    alerts: input.alerts,
     password: input.password,
     code: input.code,
   };
@@ -70,6 +72,29 @@ export async function createTokenAction(
 export async function revokeTokenAction(org: string, id: string): Promise<ActionResult<null>> {
   return run(async () => {
     await apiFetch<undefined>(`${orgPath(org)}/tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
+    return null;
+  });
+}
+
+export async function setTokenAlertsAction(
+  org: string,
+  id: string,
+  alerts: boolean,
+  proof: { password?: string; code?: string } = {},
+): Promise<ActionResult<null>> {
+  return run(async () => {
+    await apiFetch<undefined>(`${orgPath(org)}/tokens/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: { ...proof, alerts },
+    });
+    return null;
+  });
+}
+
+/** Lets this session open more secrets for a while. */
+export async function confirmRevealsAction(proof: { password?: string; code?: string }): Promise<ActionResult<null>> {
+  return run(async () => {
+    await apiFetch<undefined>("/v1/me/confirm-reveals", { method: "POST", body: proof });
     return null;
   });
 }

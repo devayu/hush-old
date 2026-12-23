@@ -14,6 +14,7 @@ import type { Db } from "../db/client";
 import { environments, projects } from "../db/schema";
 import { HttpError, notFound } from "../errors";
 import { audit } from "../services/audit";
+import type { Reads } from "../services/reads";
 import {
   batchSecrets,
   copySecrets,
@@ -29,7 +30,7 @@ import { listEnvironmentSecrets } from "../services/stats";
 import { parseJson, parseValue } from "./validate";
 
 /** Mounted at `/v1/orgs/:org/projects/:project/envs/:env`. */
-export function secretRoutes(db: Db, keyring: Keyring, openSecretFn?: OpenSecretFn) {
+export function secretRoutes(db: Db, keyring: Keyring, reads: Reads, openSecretFn?: OpenSecretFn) {
   const app = new Hono<AppEnv>();
 
   app.get("/secrets", (c) => {
@@ -135,6 +136,7 @@ export function secretRoutes(db: Db, keyring: Keyring, openSecretFn?: OpenSecret
     );
     const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
     const body = revealSecret(db, keyring, ref, c.req.param("key"), openSecretFn);
+    reads.reveal(c, env.id, body.key);
     audit(db, c, "secret.reveal", {
       ...ref,
       projectSlug: project.slug,

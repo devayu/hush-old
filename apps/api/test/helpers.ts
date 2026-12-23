@@ -8,7 +8,7 @@ import { createDb, type Db } from "../src/db/client";
 import { runMigrations } from "../src/db/migrate";
 import { orgMembers, orgs } from "../src/db/schema";
 import type { Logger } from "../src/log";
-import type { CodePurpose, Mailer, NoticeKind } from "../src/services/mailer";
+import type { AlertKind, CodePurpose, Mailer, NoticeKind } from "../src/services/mailer";
 
 export const PROXY_SECRET = "test-proxy-secret";
 export const UI_ORIGIN = "http://localhost:3000";
@@ -57,11 +57,13 @@ export type TestApp = ReturnType<typeof makeTestApp>;
 export function fakeMailer() {
   const codes: { to: string; purpose: CodePurpose; code: string }[] = [];
   const notices: { to: string; kind: NoticeKind }[] = [];
+  const alerts: { to: string; kind: AlertKind; details: Record<string, unknown> }[] = [];
   const mailer: Mailer = {
     code: (to, purpose, code) => void codes.push({ to, purpose, code }),
     notice: (to, kind) => void notices.push({ to, kind }),
+    alert: (to, kind, details) => void alerts.push({ to, kind, details }),
   };
-  return { mailer, codes, notices, lastCode: () => codes.at(-1)?.code ?? "" };
+  return { mailer, codes, notices, alerts, lastCode: () => codes.at(-1)?.code ?? "" };
 }
 
 /** A fresh private-range IP, so Better Auth's per-IP limiter (process-wide) never trips across tests. */

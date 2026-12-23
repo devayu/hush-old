@@ -21,6 +21,7 @@ export function listOrgTokens(db: Db, orgId: string): TokenMeta[] {
       lastUsedIp: apiTokens.lastUsedIp,
       createdAt: apiTokens.createdAt,
       revokedAt: apiTokens.revokedAt,
+      alerts: apiTokens.alerts,
     })
     .from(apiTokens)
     .leftJoin(projects, eq(projects.id, apiTokens.projectId))
@@ -41,6 +42,7 @@ export function listOrgTokens(db: Db, orgId: string): TokenMeta[] {
     lastUsedIp: r.lastUsedIp ?? null,
     createdAt: r.createdAt.toISOString(),
     revokedAt: r.revokedAt ? r.revokedAt.toISOString() : null,
+    alerts: r.alerts,
   }));
 }
 
@@ -54,6 +56,7 @@ export type MintTokenOpts = {
   environmentId: string | null;
   envSlug: string | null;
   expiresAt: Date | null;
+  alerts: boolean;
 };
 
 /** Creates an API token inside a transaction, persisting only its sha256 hash and returning plaintext once. */
@@ -71,6 +74,7 @@ export function mintOrgToken(
       projectId: opts.projectId,
       environmentId: opts.environmentId,
       expiresAt: opts.expiresAt,
+      alerts: opts.alerts,
     });
     onTx?.(tx, created);
     return {
@@ -87,6 +91,7 @@ export function mintOrgToken(
         lastUsedIp: null,
         createdAt: created.createdAt.toISOString(),
         revokedAt: null,
+        alerts: opts.alerts,
       },
     };
   });

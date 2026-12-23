@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import { and, eq, isNull } from "drizzle-orm";
 import { createApiToken } from "./auth/api-token";
 import { type Auth, createAuth } from "./auth/better-auth";
-import { forgetTrustedDevices } from "./auth/confirm";
+import { forgetDevices } from "./auth/confirm";
 import { ensurePersonalOrg } from "./auth/personal-org";
 import { loadConfig } from "./config";
 import { checkCanaries } from "./crypto/canary";
@@ -202,7 +202,7 @@ export function resetTwoFactor(db: Db, rawEmail: string): { userId: string; emai
     tx.update(users).set({ twoFactorEnabled: false, updatedAt: now }).where(eq(users.id, user.id)).run();
     tx.delete(twoFactor).where(eq(twoFactor.userId, user.id)).run();
     tx.delete(session).where(eq(session.userId, user.id)).run();
-    forgetTrustedDevices(tx, user.id);
+    forgetDevices(tx, user.id);
     writeAuditRow(tx, {
       orgId: primaryOrgIdForUser(tx, user.id),
       actorType: "system",

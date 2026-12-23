@@ -95,6 +95,8 @@ export const createTokenSchema = z
       .min(1, "Expiry must be at least 1 day.")
       .max(3650, "Expiry must be at most 3650 days.")
       .nullish(),
+    /** Only a signed-in user may turn alerts off. */
+    alerts: z.boolean().optional().default(true),
     /** Required for sessions, ignored for API tokens. */
     ...confirmSchema.shape,
   })
@@ -107,6 +109,9 @@ export const createTokenSchema = z
       });
     }
   });
+
+/** Turning alerts off needs `password` or `code`; turning them on does not. */
+export const updateTokenSchema = z.object({ alerts: z.boolean(), ...confirmSchema.shape });
 
 export const auditGroupSchema = z.enum(AUDIT_GROUPS);
 

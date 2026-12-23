@@ -245,10 +245,24 @@ export const apiTokens = sqliteTable(
     expiresAt: ts("expires_at"),
     lastUsedAt: ts("last_used_at"),
     lastUsedIp: text("last_used_ip"),
+    alerts: integer("alerts", { mode: "boolean" }).notNull().default(true),
     createdAt: ts("created_at").notNull(),
     revokedAt: ts("revoked_at"),
   },
   (t) => [check("api_tokens_scope_check", sql`${t.scope} in ('read','write')`)],
+);
+
+/** Networks a token has been used from. A use from any other one is reported. See `services/alerts.ts`. */
+export const tokenNetworks = sqliteTable(
+  "token_networks",
+  {
+    tokenId: text("token_id")
+      .notNull()
+      .references(() => apiTokens.id, { onDelete: "cascade" }),
+    network: text("network").notNull(),
+    firstSeenAt: ts("first_seen_at").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.tokenId, t.network] })],
 );
 
 export const auditLog = sqliteTable(

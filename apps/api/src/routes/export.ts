@@ -5,6 +5,7 @@ import type { AppEnv } from "../context";
 import type { Keyring } from "../crypto/keyring";
 import type { Db } from "../db/client";
 import { audit } from "../services/audit";
+import type { Reads } from "../services/reads";
 import { exportEnvironment, type OpenSecretFn } from "../services/secrets";
 
 function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
@@ -20,7 +21,7 @@ function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
  * checked after authorization and before any decryption. A 304 lets the caller keep using
  * values it already holds, so it is audited too, with `{ unchanged: true }`.
  */
-export function exportRoutes(db: Db, keyring: Keyring, openSecretFn?: OpenSecretFn) {
+export function exportRoutes(db: Db, keyring: Keyring, reads: Reads, openSecretFn?: OpenSecretFn) {
   const app = new Hono<AppEnv>();
   app.get("/export", (c) => {
     const org = c.get("org");
@@ -46,7 +47,9 @@ export function exportRoutes(db: Db, keyring: Keyring, openSecretFn?: OpenSecret
     }
 
     const body: ExportResponse = exportEnvironment(db, keyring, ref, openSecretFn);
-    record({ count: Object.keys(body).length });
+    const keys = Object.keys(body);
+    reads.export(c, env.id, keys);
+    record({ count: keys.length });
     return c.json(body);
   });
   return app;

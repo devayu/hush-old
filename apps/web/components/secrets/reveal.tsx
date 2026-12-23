@@ -24,7 +24,12 @@ type WorkspaceCtx = {
   announce: (msg: string) => void;
   /** Bumped by Esc, Shift+R and tab-hidden: every row re-masks. */
   hideSignal: number;
+  /** Asks the user to confirm it is them. False when they cancel. */
+  confirm: () => Promise<boolean>;
 };
+
+/** The user closed the confirm dialog. Not an error. */
+export class RevealCancelled extends Error {}
 
 export const WorkspaceContext = React.createContext<WorkspaceCtx | null>(null);
 
@@ -39,13 +44,14 @@ function prefersReducedMotion(): boolean {
 }
 
 export function useReveal(key: string) {
-  const { target, announce, hideSignal } = useWorkspace();
+  const { target, announce, hideSignal, confirm } = useWorkspace();
   const { recheck } = useHealth();
   const [state, setState] = React.useState<RevealState>({ s: "masked" });
   const [now, setNow] = React.useState(() => Date.now());
   const stateRef = React.useRef(state);
   stateRef.current = state;
   const req = React.useRef(0);
+  const confirming = React.useRef(false);
 
   const hide = React.useCallback(() => {
     const cur = stateRef.current.s;
@@ -67,13 +73,20 @@ export function useReveal(key: string) {
 
   /** Fetch through the audited server action. */
   const fetchValue = React.useCallback(async (): Promise<string> => {
-    const r = await revealSecretAction(target, key);
+    let r = await revealSecretAction(target, key);
+    if (!r.ok && r.error.code === "confirm_required") {
+      confirming.current = true;
+      const confirmed = await confirm();
+      confirming.current = false;
+      if (!confirmed) throw new RevealCancelled();
+      r = await revealSecretAction(target, key);
+    }
     if (r.ok) return r.data.value;
     if (r.error.status === 401) {
       window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
     } else if (isUnreachable(r.error) || r.error.code === "kek_unavailable") void recheck();
     throw new Error("reveal failed");
-  }, [target, key, recheck]);
+  }, [target, key, recheck, confirm]);
 
   const reveal = React.useCallback(async () => {
     const id = ++req.current;
@@ -81,8 +94,8 @@ export function useReveal(key: string) {
     try {
       const value = await fetchValue();
       if (id === req.current) show(value);
-    } catch {
-      if (id === req.current) setState({ s: "error" });
+    } catch (e) {
+      if (id === req.current) setState({ s: e instanceof RevealCancelled ? "masked" : "error" });
     }
   }, [fetchValue, show]);
 
@@ -119,7 +132,8 @@ export function useReveal(key: string) {
   // Esc, Shift+R, tab hidden.
   const firstSignal = React.useRef(hideSignal);
   React.useEffect(() => {
-    if (hideSignal !== firstSignal.current) hide();
+    // Leaving the tab for a code must not drop the value being waited for.
+    if (hideSignal !== firstSignal.current && !confirming.current) hide();
   }, [hideSignal, hide]);
 
   const secondsLeft = state.s === "revealed" ? Math.max(0, Math.ceil((state.hidesAt - now) / 1000)) : 30;

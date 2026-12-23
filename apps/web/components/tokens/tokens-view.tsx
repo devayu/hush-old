@@ -1,11 +1,11 @@
 "use client";
 
 import type { TokenCreateResponse, TokenMeta } from "@hush/shared";
-import { ChevronDownIcon, ChevronRightIcon, PlusIcon, TerminalIcon } from "lucide-react";
+import { BellIcon, BellOffIcon, ChevronDownIcon, ChevronRightIcon, PlusIcon, TerminalIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
-import { revokeTokenAction } from "@/app/(app)/[org]/actions";
+import { revokeTokenAction, setTokenAlertsAction } from "@/app/(app)/[org]/actions";
 import { EmptyState } from "@/components/q/empty-state";
 import { Mark } from "@/components/q/mark";
 import { PageHeader } from "@/components/q/page-header";
@@ -13,7 +13,9 @@ import { PendingLabel } from "@/components/q/pending-label";
 import { RelativeTime } from "@/components/q/relative-time";
 import { TruncatedText } from "@/components/q/truncated-text";
 import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
-import { GuardedButton, useActionFailure, useWritesBlocked } from "@/components/q/write-guard";
+import { GuardedButton, UNAVAILABLE_TOOLTIP, useActionFailure, useWritesBlocked } from "@/components/q/write-guard";
+import { useAccount } from "@/components/shell/account";
+import { ProofDialog } from "@/components/shell/proof-dialog";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -24,7 +26,9 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDate, formatTimestamp, tokenLimit, tokenPrefix, tokenStatus } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { CliGuide } from "./cli-guide";
 import { CreateTokenPanel, type ProjectOption } from "./create-token-panel";
 import { TokenRevealOnce } from "./token-reveal-once";
@@ -70,13 +74,49 @@ function StatusCell({ token }: { token: TokenMeta }) {
   );
 }
 
-function TokenList({ tokens, onRevoke }: { tokens: TokenMeta[]; onRevoke?: (token: TokenMeta) => void }) {
+/** Crossed-out bell = off. The tooltip says it in words. */
+function AlertsButton({ token, onClick }: { token: TokenMeta; onClick: () => void }) {
+  const blocked = useWritesBlocked();
+  const Icon = token.alerts ? BellIcon : BellOffIcon;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={token.alerts ? "text-foreground-2" : "text-foreground-3"}
+          aria-label={`Turn ${token.alerts ? "off" : "on"} alerts for ${token.name}`}
+          aria-disabled={blocked || undefined}
+          onClick={() => !blocked && onClick()}
+        >
+          <Icon strokeWidth={1.5} aria-hidden="true" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>
+        {blocked ? UNAVAILABLE_TOOLTIP : token.alerts ? "Email alerts are on" : "Email alerts are off"}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+function TokenList({
+  tokens,
+  onRevoke,
+  onAlerts,
+}: {
+  tokens: TokenMeta[];
+  onRevoke?: (token: TokenMeta) => void;
+  onAlerts?: (token: TokenMeta) => void;
+}) {
+  const columns = onAlerts
+    ? "sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_7rem]"
+    : "sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_4rem]";
   return (
     <ViewfinderFrame className="p-0">
       <div className="reading-plate">
         <div
           aria-hidden="true"
-          className="hidden grid-cols-[1.2fr_1fr_1fr_4rem] gap-4 bg-chrome px-5 py-3 type-label text-foreground-3 sm:grid"
+          className={cn("hidden gap-4 bg-chrome px-5 py-3 type-label text-foreground-3 sm:grid", columns)}
         >
           <span>Token</span>
           <span>Access</span>
@@ -86,9 +126,17 @@ function TokenList({ tokens, onRevoke }: { tokens: TokenMeta[]; onRevoke?: (toke
           {tokens.map((token) => (
             <li
               key={token.id}
-              className="grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-3 px-4 py-4 type-body sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_4rem] sm:items-center sm:px-5"
+              className={cn(
+                "grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-3 px-4 py-4 type-body sm:items-center sm:px-5",
+                columns,
+              )}
             >
-              <div className="col-span-2 row-start-1 grid min-w-0 gap-1 max-sm:col-start-1 max-sm:pr-20 sm:col-span-1 sm:row-auto">
+              <div
+                className={cn(
+                  "col-span-2 row-start-1 grid min-w-0 gap-1 max-sm:col-start-1 sm:col-span-1 sm:row-auto",
+                  onAlerts ? "max-sm:pr-28" : "max-sm:pr-20",
+                )}
+              >
                 <TruncatedText
                   id={nameId(token.id)}
                   tabIndex={-1}
@@ -129,14 +177,17 @@ function TokenList({ tokens, onRevoke }: { tokens: TokenMeta[]; onRevoke?: (toke
                 </span>
               </div>
               {onRevoke && (
-                <GuardedButton
-                  variant="ghost"
-                  className="-mr-2 justify-self-end px-2 text-foreground-2 hover:text-destructive-text max-sm:col-start-2 max-sm:row-start-1"
-                  aria-label={`Revoke ${token.name}`}
-                  onClick={() => onRevoke(token)}
-                >
-                  Revoke
-                </GuardedButton>
+                <div className="-mr-2 flex items-center justify-self-end max-sm:col-start-2 max-sm:row-start-1">
+                  {onAlerts ? <AlertsButton token={token} onClick={() => onAlerts(token)} /> : null}
+                  <GuardedButton
+                    variant="ghost"
+                    className="px-2 text-foreground-2 hover:text-destructive-text"
+                    aria-label={`Revoke ${token.name}`}
+                    onClick={() => onRevoke(token)}
+                  >
+                    Revoke
+                  </GuardedButton>
+                </div>
               )}
             </li>
           ))}
@@ -194,6 +245,8 @@ export function TokensView({
   const [creating, setCreating] = React.useState(false);
   const [created, setCreated] = React.useState<TokenCreateResponse | null>(null);
   const [target, setTarget] = React.useState<TokenMeta | null>(null);
+  const [silencing, setSilencing] = React.useState<TokenMeta | null>(null);
+  const emailEnabled = useAccount()?.emailEnabled ?? false;
   const [revoking, setRevoking] = React.useState(false);
   const createButtonRef = React.useRef<HTMLButtonElement>(null);
   const listRef = React.useRef<HTMLElement>(null);
@@ -232,6 +285,21 @@ export function TokensView({
       const el = id ? document.getElementById(nameId(id)) : null;
       (el ?? createButtonRef.current)?.focus();
     });
+  }
+
+  function alertsSet(token: TokenMeta, alerts: boolean) {
+    setTokens((list) => list.map((t) => (t.id === token.id ? { ...t, alerts } : t)));
+    toast(`Alerts ${alerts ? "on" : "off"} for ${token.name}.`);
+    router.refresh();
+  }
+
+  /** Turning alerts off asks for proof in a dialog; turning them on does not. */
+  async function toggleAlerts(token: TokenMeta) {
+    if (token.alerts) return setSilencing(token);
+    const res = await setTokenAlertsAction(org.slug, token.id, true).catch(() => null);
+    if (!res) fail("network");
+    else if (res.ok) alertsSet(token, true);
+    else if (!fail(res.error)) toast(`Couldn't turn on alerts for ${token.name}. ${res.error.message}`);
   }
 
   async function revoke() {
@@ -304,7 +372,11 @@ export function TokensView({
           {panel}
           {active.length > 0 ? (
             <section ref={listRef} tabIndex={-1} aria-label={`API tokens in ${org.name}`} className="outline-offset-2">
-              <TokenList tokens={active} onRevoke={setTarget} />
+              <TokenList
+                tokens={active}
+                onRevoke={setTarget}
+                onAlerts={emailEnabled ? (t) => void toggleAlerts(t) : undefined}
+              />
             </section>
           ) : (
             !panel && (
@@ -331,6 +403,19 @@ export function TokensView({
         onStep={setStep}
         showingToken={!!created}
       />
+      {silencing ? (
+        <ProofDialog
+          title={`Turn off alerts for ${silencing.name}?`}
+          description="You won't get an email when this token is used from a new network or reads many secrets in an hour. Its reads stay in the audit log."
+          action="Turn off alerts"
+          busy="Turning off…"
+          submit={(proof) => setTokenAlertsAction(org.slug, silencing.id, false, proof)}
+          onClose={(done) => {
+            setSilencing(null);
+            if (done) alertsSet(silencing, false);
+          }}
+        />
+      ) : null}
       <AlertDialog
         open={target !== null}
         onOpenChange={(open) => {

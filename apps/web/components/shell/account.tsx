@@ -11,7 +11,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
 type Security = NonNullable<MeResponse["security"]>;
-export type Account = { name: string; email: string; security: Security; githubEnabled: boolean };
+export type Account = {
+  name: string;
+  email: string;
+  security: Security;
+  githubEnabled: boolean;
+  emailEnabled: boolean;
+};
 
 const AccountContext = React.createContext<Account | null>(null);
 export const AccountProvider = AccountContext.Provider;

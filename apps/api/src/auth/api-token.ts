@@ -7,6 +7,7 @@ import type { Db } from "../db/client";
 import { apiTokens, users } from "../db/schema";
 import { HttpError } from "../errors";
 import { newId } from "../ids";
+import type { Alerts } from "../services/alerts";
 import type { Principal } from "./principal";
 
 export const TOKEN_PREFIX = "hush_";
@@ -34,6 +35,7 @@ export function createApiToken(
     projectId?: string | null;
     environmentId?: string | null;
     expiresAt?: Date | null;
+    alerts?: boolean;
   },
 ): CreatedToken {
   const token = generateToken();
@@ -52,6 +54,7 @@ export function createApiToken(
       projectId: opts.projectId ?? null,
       environmentId: opts.environmentId ?? null,
       expiresAt: opts.expiresAt ?? null,
+      alerts: opts.alerts ?? true,
       createdAt,
     })
     .run();
@@ -60,7 +63,7 @@ export function createApiToken(
 
 const unauthenticated = () => new HttpError(401, "unauthenticated", "Invalid or expired token.");
 
-export async function verifyApiToken(c: Context<AppEnv>, db: Db, bearer: string): Promise<Principal> {
+export async function verifyApiToken(c: Context<AppEnv>, db: Db, bearer: string, alerts?: Alerts): Promise<Principal> {
   if (!TOKEN_RE.test(bearer)) throw unauthenticated();
   const row = db
     .select({ t: apiTokens, disabledAt: users.disabledAt })
@@ -73,6 +76,7 @@ export async function verifyApiToken(c: Context<AppEnv>, db: Db, bearer: string)
     throw unauthenticated();
   }
   const t = row.t;
+  alerts?.tokenUsed(c, t);
   if (!t.lastUsedAt || now - t.lastUsedAt.getTime() >= 60_000) {
     db.update(apiTokens)
       .set({ lastUsedAt: new Date(now), lastUsedIp: c.get("clientIp") || null })

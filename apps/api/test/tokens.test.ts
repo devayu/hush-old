@@ -72,6 +72,7 @@ describe("token management API & policy enforcement (M4)", () => {
     const listed = listBody.tokens.find((tok) => tok.id === created.meta.id);
     expect(listed).toEqual(created.meta);
     expect(Object.keys(listed as Record<string, unknown>).sort()).toEqual([
+      "alerts",
       "createdAt",
       "displayPrefix",
       "envSlug",

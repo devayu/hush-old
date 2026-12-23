@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { Resend } from "resend";
 import type { Config } from "../config";
 import type { Logger } from "../log";
@@ -42,13 +43,64 @@ const NOTICE_COPY = {
   },
 } as const;
 
+/** Fixed-width UTC, because the reader's time zone is unknown: "23 Dec 2026, 08:12 UTC". */
+function when(d: Date): string {
+  const [, day, month, year, time] = d.toUTCString().split(" ");
+  return `${Number(day)} ${month} ${year}, ${time?.slice(0, 5)} UTC`;
+}
+
+/**
+ * Templates insert variables as raw HTML and mail apps turn "a.b" into a link. A token name may come from whoever
+ * stole a token, so only letters, digits, spaces, "-" and "_" of it are shown.
+ */
+const plain = (name: string) =>
+  name
+    .replace(/[^\p{L}\p{N}_-]+/gu, " ")
+    .trim()
+    .slice(0, 60);
+const tokenName = (t: TokenLabel) => `"${plain(t.name)}" (${t.prefix})`;
+const from = (ip: string | null) => (ip && isIP(ip) ? ip : "an unknown address");
+
+type TokenLabel = { name: string; prefix: string };
+type Seen = { ip: string | null; at: Date };
+
+const TOKEN_ADVICE =
+  "If this wasn't you, revoke the token on the API tokens page and change the secrets it can read. If this is expected, you can turn off alerts for this token there.";
+
+const ALERT_COPY = {
+  new_device: {
+    title: "New device signed in",
+    body: (d: Seen & { device: string }) =>
+      `${d.device} signed in to your hush account from ${from(d.ip)} on ${when(d.at)}. If this wasn't you, reset your password now. That signs out every device and revokes your API tokens.`,
+  },
+  token_created: {
+    title: "API token created",
+    body: (d: Seen & { token: TokenLabel; scope: "read" | "write"; limit: string | null; expiresAt: Date | null }) =>
+      `The API token ${tokenName(d.token)} was created from ${from(d.ip)} on ${when(d.at)}. It can ${d.scope === "write" ? "read and change" : "read"} secrets in ${d.limit ?? "all projects"} and ${d.expiresAt ? `expires on ${when(d.expiresAt).split(",")[0]}` : "never expires"}. If this wasn't you, revoke it on the API tokens page and reset your password.`,
+  },
+  token_new_network: {
+    title: "API token used from a new network",
+    body: (d: Seen & { token: TokenLabel }) =>
+      `The API token ${tokenName(d.token)} was used from ${from(d.ip)} on ${when(d.at)}. It hasn't been used from that network before. ${TOKEN_ADVICE}`,
+  },
+  token_bulk_read: {
+    title: "API token read many secrets",
+    body: (d: Seen & { token: TokenLabel; count: number; of: "secrets" | "environments" }) =>
+      `The API token ${tokenName(d.token)} read ${d.count} different ${d.of} within an hour, most recently from ${from(d.ip)} on ${when(d.at)}. ${TOKEN_ADVICE}`,
+  },
+} as const;
+
+export type AlertKind = keyof typeof ALERT_COPY;
+export type AlertDetails<K extends AlertKind> = Parameters<(typeof ALERT_COPY)[K]["body"]>[0];
+
 export type CodePurpose = keyof typeof CODE_COPY;
 export type NoticeKind = keyof typeof NOTICE_COPY;
 
-/** Both methods return at once. Delivery runs in the background and never blocks or fails a request. */
+/** All methods return at once. Delivery runs in the background and never blocks or fails a request. */
 export type Mailer = {
   code: (to: string, purpose: CodePurpose, code: string) => void;
   notice: (to: string, kind: NoticeKind) => void;
+  alert: <K extends AlertKind>(to: string, kind: K, details: AlertDetails<K>) => void;
 };
 
 export const CODE_TTL_MINUTES = 10;
@@ -110,6 +162,11 @@ export function createMailer(
     notice(to, kind) {
       const { title, body } = NOTICE_COPY[kind];
       void send(to, TEMPLATES.notice, `${title} · hush`, { TITLE: title, BODY: body });
+    },
+    alert(to, kind, details) {
+      const { title, body } = ALERT_COPY[kind];
+      const text = (body as (d: typeof details) => string)(details);
+      void send(to, TEMPLATES.notice, `${title} · hush`, { TITLE: title, BODY: text });
     },
   };
 }

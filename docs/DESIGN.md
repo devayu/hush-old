@@ -52,11 +52,11 @@ The root palette in `apps/web/app/globals.css` also styles portal content. The m
 - `/login` places the astronaut on the left and an unboxed email and password form on the right. Stack the artwork above the form on mobile. The same layout holds `/login/code`, `/login/sign-up` and `/login/reset`. Reset, sign-up and GitHub appear only when the API has them turned on.
 - `/login/code` asks for an authenticator code and offers a backup code as the alternative. Trusting the device is off by default.
 - The account menu opens password, authenticator and GitHub in dialogs. Authenticator setup has three steps: confirm it's you, scan, save backup codes. The QR code is always black on white. Closing before the backup codes are copied or downloaded warns once.
-- `ProofFields` in `components/shell/account.tsx` is the only place that asks a signed-in user to confirm who they are. Reuse it for new sensitive actions.
+- `ProofFields` in `components/shell/account.tsx` is the only place that asks a signed-in user to confirm who they are. Reuse it for new sensitive actions. `ProofDialog` wraps it for a single step: opening many secrets, turning token alerts off.
 - `/[org]` shows a project grid with key counts and clickable environment coverage bars. With multiple projects, show search and a missing-values filter. Keep a searchable project directory beside the comparison and secrets views on desktop and behind Switch project on small screens. Each environment shows the number of keys set over the number of distinct project keys. Solid ink marks present keys, muted dither marks missing keys and a blank bar indicates an empty project.
 - `/[org]/[project]` places a single expandable missing-value count and sort control above the comparison grid. Expand the count for per-environment fill and copy actions. On phones, keep three environment columns visible by hiding the age and stacking column labels above counts. Keep arrow-key navigation and sticky columns.
 - `/[org]/[project]/[env]` keeps import and add actions in the same order as Overview. Place the key filter beside the tabs when space allows.
-- `/[org]/tokens` keeps creation inline. New tokens start masked in a one-time copy panel. The CLI guide opens to sign-in after creation and never puts a credential in a command.
+- `/[org]/tokens` keeps creation inline. New tokens start masked in a one-time copy panel. The CLI guide opens to sign-in after creation and never puts a credential in a command. The bell on each token shows whether email alerts are on; it appears only when the API can send email.
 - `/[org]/audit` groups events by day. Keep category, project and text filters above the log, with local or UTC timestamps and NDJSON export.
 
 ## Secret safety and accessibility

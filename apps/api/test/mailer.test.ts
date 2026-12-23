@@ -16,7 +16,8 @@ afterEach(() => {
 });
 
 function resend(statuses: number[]) {
-  const calls: { key: string | null; body: Record<string, unknown> }[] = [];
+  type Body = Record<string, unknown> & { template?: { variables: Record<string, string> } };
+  const calls: { key: string | null; body: Body }[] = [];
   globalThis.fetch = (async (_url: string, init: RequestInit) => {
     calls.push({ key: new Headers(init.headers).get("idempotency-key"), body: JSON.parse(String(init.body)) });
     const status = statuses[calls.length - 1] ?? 200;
@@ -67,6 +68,23 @@ test("retries server errors with one idempotency key, and gives up on a rejected
   second.m.notice("me@x.dev", "password_changed");
   expect(await second.settled()).toMatchObject({ msg: "email_failed", err: "some_error", attempts: 1 });
   expect(rejected).toHaveLength(1);
+});
+
+test("alerts say what happened and never pass on markup or links from a token name", async () => {
+  const calls = resend([200]);
+  const { m, settled } = mailer();
+  m.alert("me@x.dev", "token_new_network", {
+    token: { name: '<a href="https://evil.example">ci</a> naïve_1', prefix: "hush_ab12cd" },
+    ip: "203.0.113.9",
+    at: new Date("2026-12-03T08:12:30Z"),
+  });
+  await settled();
+  const { TITLE, BODY } = calls[0]?.body.template?.variables ?? {};
+  expect(TITLE).toBe("API token used from a new network");
+  expect(BODY).toStartWith(
+    'The API token "a href https evil example ci a naïve_1" (hush_ab12cd) was used from 203.0.113.9 on 3 Dec 2026, 08:12 UTC.',
+  );
+  expect(BODY).not.toMatch(/[<>]|evil\.example/);
 });
 
 test("config: open sign-up in production needs email, GitHub needs email, halves are refused", () => {
