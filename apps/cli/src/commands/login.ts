@@ -1,3 +1,4 @@
+import { DEFAULT_API_URL } from "@hush/shared";
 import {
   findProjectFile,
   isKnownHost,
@@ -15,12 +16,10 @@ import { readHidden } from "../prompt";
 export async function login(opts: { api?: string }): Promise<number> {
   const pf = findProjectFile()?.data;
   const chosen = nonEmpty(opts.api) ?? nonEmpty(process.env.HUSH_API_URL);
-  const raw = chosen ?? pf?.api;
-  if (!raw) throw new CliError("pass --api <url> (or set HUSH_API_URL)", EXIT.usage);
-  const apiUrl = normalizeApiUrl(raw);
+  const apiUrl = normalizeApiUrl(chosen ?? nonEmpty(pf?.api) ?? DEFAULT_API_URL);
 
   // With a TTY the prompt names the host, so the user decides. Piped input has no such moment.
-  if (!chosen && !process.stdin.isTTY && !isKnownHost(apiUrl)) {
+  if (!chosen && apiUrl !== DEFAULT_API_URL && !process.stdin.isTTY && !isKnownHost(apiUrl)) {
     throw new CliError(`${apiUrl} is only named by ${PROJECT_FILE}; if you trust it, pass --api ${apiUrl}`, EXIT.usage);
   }
 

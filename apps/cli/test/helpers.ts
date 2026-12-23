@@ -14,6 +14,8 @@ import type {
 } from "@hush/shared";
 
 export const CLI = join(import.meta.dir, "../src/index.ts");
+/** How tests start hush. `HUSH_TEST_CLI=/path/to/hush` runs them against the built file, on Node. */
+export const HUSH = process.env.HUSH_TEST_CLI ? ["node", process.env.HUSH_TEST_CLI] : ["bun", CLI];
 
 export type MockToken = {
   token: string;
@@ -435,7 +437,7 @@ export async function execCli(
   for (const [k, v] of Object.entries(opts.env)) {
     if (v !== undefined) cleanEnv[k] = v;
   }
-  const proc = Bun.spawn(["bun", CLI, ...args], {
+  const proc = Bun.spawn([...HUSH, ...args], {
     cwd: opts.cwd,
     env: cleanEnv,
     stdin: opts.stdin !== undefined ? "pipe" : "ignore",

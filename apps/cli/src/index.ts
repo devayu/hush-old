@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 import { type ParseArgsConfig, parseArgs } from "node:util";
 import { cacheClear } from "./commands/cache";
 import { get } from "./commands/get";
@@ -461,17 +460,21 @@ async function main(argv: string[]): Promise<number> {
   }
 }
 
-try {
-  process.exitCode = await main(process.argv.slice(2));
-} catch (e) {
-  if (e instanceof CliError) {
-    process.stderr.write(`hush: ${e.message}\n`);
-    process.exitCode = e.exitCode;
-  } else if (e instanceof TypeError && "code" in e && String(e.code).startsWith("ERR_PARSE_ARGS")) {
-    process.stderr.write(`hush: ${e.message}\n`);
-    process.exitCode = EXIT.usage;
-  } else {
-    process.stderr.write(`hush: ${e instanceof Error ? e.message : String(e)}\n`);
-    process.exitCode = EXIT.general;
+async function start() {
+  try {
+    process.exitCode = await main(process.argv.slice(2));
+  } catch (e) {
+    if (e instanceof CliError) {
+      process.stderr.write(`hush: ${e.message}\n`);
+      process.exitCode = e.exitCode;
+    } else if (e instanceof TypeError && "code" in e && String(e.code).startsWith("ERR_PARSE_ARGS")) {
+      process.stderr.write(`hush: ${e.message}\n`);
+      process.exitCode = EXIT.usage;
+    } else {
+      process.stderr.write(`hush: ${e instanceof Error ? e.message : String(e)}\n`);
+      process.exitCode = EXIT.general;
+    }
   }
 }
+
+void start();

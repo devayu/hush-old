@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
   chmodSync,
@@ -48,46 +49,38 @@ export function noKeychainPath(cfgDir: string): string {
 type ExecResult = { exitCode: number; stdout: string; stderr: string; timedOut: boolean };
 
 async function execTool(
-  cmd: string[],
+  cmd: readonly string[],
   opts: { stdin?: string; timeoutMs?: number; env?: NodeJS.ProcessEnv } = {},
 ): Promise<ExecResult> {
-  const timeoutMs = opts.timeoutMs ?? KEYCHAIN_TIMEOUT_MS;
-  let proc: ReturnType<typeof Bun.spawn>;
-  try {
-    proc = Bun.spawn(cmd, {
-      stdin: opts.stdin !== undefined ? "pipe" : "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-      env: opts.env ?? process.env,
-    });
-  } catch (e) {
-    throw new KeychainUnavailableError(`failed to launch ${cmd[0]}: ${e instanceof Error ? e.message : String(e)}`);
-  }
-
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    try {
+  const [bin = "", ...args] = cmd;
+  return await new Promise((resolve, reject) => {
+    const proc = spawn(bin, args, { stdio: ["pipe", "pipe", "pipe"], env: opts.env ?? process.env });
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
       proc.kill("SIGKILL");
-    } catch {
-      // ignore
-    }
-  }, timeoutMs);
-
-  try {
-    if (opts.stdin !== undefined && proc.stdin && typeof proc.stdin !== "number") {
-      proc.stdin.write(opts.stdin);
-      proc.stdin.end();
-    }
-    const [stdout, stderr, exitCode] = await Promise.all([
-      proc.stdout && typeof proc.stdout !== "number" ? new Response(proc.stdout).text() : Promise.resolve(""),
-      proc.stderr && typeof proc.stderr !== "number" ? new Response(proc.stderr).text() : Promise.resolve(""),
-      proc.exited,
-    ]);
-    return { exitCode, stdout, stderr, timedOut };
-  } finally {
-    clearTimeout(timer);
-  }
+    }, opts.timeoutMs ?? KEYCHAIN_TIMEOUT_MS);
+    const out: Buffer[] = [];
+    const err: Buffer[] = [];
+    proc.stdout.on("data", (b: Buffer) => out.push(b));
+    proc.stderr.on("data", (b: Buffer) => err.push(b));
+    // A tool that exits before reading its input is reported by its exit code.
+    proc.stdin.on("error", () => {});
+    proc.on("error", (e) => {
+      clearTimeout(timer);
+      reject(new KeychainUnavailableError(`failed to launch ${bin}: ${e.message}`));
+    });
+    proc.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({
+        exitCode: code ?? -1,
+        stdout: Buffer.concat(out).toString("utf8"),
+        stderr: Buffer.concat(err).toString("utf8"),
+        timedOut,
+      });
+    });
+    proc.stdin.end(opts.stdin);
+  });
 }
 
 /** macOS backend using `/usr/bin/security` (key written via stdin to `-i`, never argv). */

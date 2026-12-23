@@ -1,3 +1,4 @@
+import { SITE_URL } from "@hush/shared";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -7,7 +8,7 @@ import "./globals.css";
 import "./motion.css";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://hush.offspace.studio"),
+  metadataBase: new URL(SITE_URL),
   title: "hush",
   description: "Developer secrets manager",
 };

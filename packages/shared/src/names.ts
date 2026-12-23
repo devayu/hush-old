@@ -7,8 +7,24 @@ export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,62}$/;
 /** Keys with this prefix are reserved for hush itself. */
 export const RESERVED_KEY_PREFIX = "HUSH_";
 
+/** Where the hush command talks to unless told otherwise. */
+export const DEFAULT_API_URL = "https://hush-api.offspace.studio";
+/** Where hosted hush and its install script live. */
+export const SITE_URL = "https://hush.offspace.studio";
+
 /** First path segments the dashboard uses itself. An org with one of these slugs could not be opened. */
-export const RESERVED_ORG_SLUGS = ["api", "email", "fonts", "login", "open", "privacy", "security", "terms"];
+export const RESERVED_ORG_SLUGS = [
+  "api",
+  "cli",
+  "email",
+  "fonts",
+  "install",
+  "login",
+  "open",
+  "privacy",
+  "security",
+  "terms",
+];
 
 export const LIMITS = {
   valueMaxBytes: 65_536,
@@ -18,7 +34,7 @@ export const LIMITS = {
   /** Not counting revoked ones. */
   tokensPerOrg: 100,
   /** Encrypted values, old versions included. */
-  storedBytesPerOrg: 52_428_800,
+  storedBytesPerOrg: 10_485_760,
   batchMaxKeys: 500,
   bodyMaxBytes: 1_048_576,
   /** Different secrets a signed-in user may open in 24 hours before confirming it is them. */

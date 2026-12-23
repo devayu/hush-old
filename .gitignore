@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .next/
+apps/web/public/cli/
+apps/web/public/install
 *.tsbuildinfo
 
 # secrets and local data

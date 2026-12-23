@@ -17,8 +17,7 @@ import {
   writeCredentials,
 } from "../src/config";
 import { CliError, EXIT } from "../src/errors";
-
-const CLI = join(import.meta.dir, "../src/index.ts");
+import { HUSH } from "./helpers";
 
 const temps: string[] = [];
 function makeTemp(prefix = "hush-prec-"): string {
@@ -249,7 +248,7 @@ describe("D2 resolution precedence", () => {
     });
 
     // CLI subprocess with no project -> exit 2
-    const proc = Bun.spawn(["bun", CLI, "run", "-e", "dev", "--", "true"], {
+    const proc = Bun.spawn([...HUSH, "run", "-e", "dev", "--", "true"], {
       cwd: cfgDir,
       env: {
         PATH: process.env.PATH ?? "",
@@ -283,7 +282,7 @@ test("HUSH_TOKEN is not sent to a host that only .hush.json names", () => {
 test("piped login refuses a host that only .hush.json names", async () => {
   const dir = makeTemp();
   writeFileSync(join(dir, PROJECT_FILE), JSON.stringify({ api: "http://127.0.0.1:1" }));
-  const proc = Bun.spawn(["bun", CLI, "login"], {
+  const proc = Bun.spawn([...HUSH, "login"], {
     cwd: dir,
     env: { PATH: process.env.PATH ?? "", HOME: dir, HUSH_CONFIG_DIR: dir },
     stdin: new Response("hush_secret\n"),

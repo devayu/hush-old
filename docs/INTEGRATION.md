@@ -12,14 +12,16 @@ How to get secrets from hush into your other projects: local dev, files, CI and 
 
 ## Getting the `hush` command
 
-There are no release binaries yet. The CLI runs with Bun from a checkout of this repo. Commands in this guide written as `hush ...` assume this alias:
-
 ```sh
-# in ~/.zshrc or ~/.bashrc; adjust the path to your checkout
-alias hush='/path/to/hush/apps/cli/bin/hush'
+curl -fsSL https://hush.offspace.studio/install | sh
+hush --version
 ```
 
-Use the launcher, not `bun .../src/index.ts`. Bun runs any script that a `bunfig.toml` in the current directory lists under `preload`, and auto-loads `.env` and `.env.local` from there. Run without the launcher inside a repo you do not trust, that repo's code runs with access to your hush token. The launcher turns both off. From the hush repo root, `bun run cli ...` does the same thing as the alias, with one difference: the repo's own `.env.local` (master keys included) reaches the child. Use `bun run cli` only for the hush demo.
+Needs macOS or Linux and Node.js 20 or newer. On Windows, use WSL. The command goes to `~/.local/bin/hush`. If your terminal can't find it, the script prints the line to add to your shell profile. Run the script again to update.
+
+The command talks to hosted hush. For your own copy, name its API once with `hush login --api https://api.example.com`.
+
+To work on hush itself, run `apps/cli/bin/hush` from a checkout. Use that launcher, not `bun .../src/index.ts`: Bun runs any script that a `bunfig.toml` in the current directory lists under `preload`, and loads `.env` files from there. The launcher turns both off. `bun run cli` also passes the repo's own `.env.local` (master keys included) to the child, so use it only for the hush demo.
 
 ## Set up a new project
 
@@ -39,7 +41,7 @@ hush import .env.example -p my-app -e dev         # existing keys skipped; add -
 3. Log in once per machine with a token from the dashboard Tokens page:
 
 ```sh
-hush login --api https://api.example.com          # paste the hush_ token at the hidden prompt
+hush login                                        # paste the hush_ token at the hidden prompt
 ```
 
 4. In your app's repo, pin the target:
@@ -99,7 +101,7 @@ In CI, configure hush with env vars only. Nothing needs `login` or `.hush.json`:
 
 | var | value |
 |---|---|
-| `HUSH_API_URL` | your API base URL. Required with `HUSH_TOKEN`: the CLI will not send that token to a host that only `.hush.json` names |
+| `HUSH_API_URL` | only for your own copy of hush. The CLI will not send `HUSH_TOKEN` to a host that only `.hush.json` names |
 | `HUSH_TOKEN` | a per-environment token from the CI secret store |
 | `HUSH_ORG` | your org slug (skips a `/v1/me` lookup) |
 | `HUSH_PROJECT`, `HUSH_ENV` | target |
@@ -120,7 +122,6 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     env:
-      HUSH_API_URL: https://api.example.com
       HUSH_TOKEN: ${{ secrets.HUSH_TOKEN_PROD }}
       HUSH_ORG: personal-ab12
       HUSH_PROJECT: my-app
@@ -128,20 +129,13 @@ jobs:
       HUSH_NO_CACHE: "1"
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
-        with:
-          repository: <owner>/hush        # private repo: also pass a token with read access
-          path: .hush-cli
-      - uses: oven-sh/setup-bun@v2
-      - run: bun install --frozen-lockfile
-        working-directory: .hush-cli
-      - run: .hush-cli/apps/cli/bin/hush run -- ./scripts/deploy.sh
+      - run: curl -fsSL https://hush.offspace.studio/install | sh
+      - run: ~/.local/bin/hush run -- ./scripts/deploy.sh
 ```
 
-Any other CI or shell (assumes the alias):
+Any other CI or shell:
 
 ```sh
-export HUSH_API_URL=https://api.example.com
 export HUSH_TOKEN="$CI_HUSH_TOKEN_STAGING"
 export HUSH_ORG=personal-ab12 HUSH_PROJECT=my-app HUSH_ENV=staging
 hush run --no-cache -- ./scripts/deploy.sh

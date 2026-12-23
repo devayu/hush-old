@@ -6,7 +6,9 @@ import { createProject } from "../src/services/projects";
 import { upsertSecrets } from "../src/services/secrets";
 import { makeTestApp, seedUser } from "./helpers";
 
-const CLI = join(import.meta.dir, "../../cli/src/index.ts");
+const HUSH = process.env.HUSH_TEST_CLI
+  ? ["node", process.env.HUSH_TEST_CLI]
+  : ["bun", join(import.meta.dir, "../../cli/src/index.ts")];
 
 describe("e2e: hush run injects secrets", () => {
   const t = makeTestApp();
@@ -45,7 +47,7 @@ describe("e2e: hush run injects secrets", () => {
   });
 
   async function cli(args: string[], env: Record<string, string>) {
-    const proc = Bun.spawn(["bun", CLI, ...args], {
+    const proc = Bun.spawn([...HUSH, ...args], {
       env: { PATH: process.env.PATH ?? "", HOME: configDir, HUSH_CONFIG_DIR: configDir, ...env },
       cwd: configDir,
       stdout: "pipe",

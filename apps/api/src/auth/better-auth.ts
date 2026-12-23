@@ -129,7 +129,8 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
   // Marks /two-factor/verify-totp requests that turned the authenticator on (as opposed to signing in).
   const enabledTwoFactor = new WeakSet<Request>();
   const alerts = createAlerts(db, mailer);
-  const mailLimiter = new TokenBucketLimiter(5, 3600);
+  // The daily one keeps a single person from using up what the email plan sends for everyone.
+  const mailLimiters = [new TokenBucketLimiter(5, 3600), new TokenBucketLimiter(10, 86_400)];
 
   const passkeys = createPasskeys(db, config.uiOrigin);
   const key = async () => (await auth.$context).secretConfig;
@@ -558,8 +559,8 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
         if (EMAILING_PATHS.has(ctx.path) && mailer) {
           const email = bodyEmail(ctx.body);
           // Per address and before any lookup, so it neither floods an inbox nor reveals who has an account.
-          const slot = email ? mailLimiter.consume(email) : { allowed: true, retryAfterSeconds: 0 };
-          if (!slot.allowed) {
+          const slot = email ? mailLimiters.map((l) => l.consume(email)).find((s) => !s.allowed) : undefined;
+          if (slot) {
             throw new APIError(
               "TOO_MANY_REQUESTS",
               { code: "rate_limited", message: "Too many requests." },

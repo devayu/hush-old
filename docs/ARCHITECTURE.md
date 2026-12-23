@@ -8,7 +8,7 @@ Reference for how hush is built at HEAD on `feat/m0-skeleton`. The spec is [PLAN
 |---|---|---|---|
 | web | `apps/web` | Next.js 16 on Vercel | Dashboard. Holds no DB access and no `BETTER_AUTH_SECRET`. All API calls happen server-side. |
 | API | `apps/api` | Bun + Hono, one process on a VPS | Better Auth, `/v1/*`, SQLite (WAL), envelope crypto. Binds `127.0.0.1:${PORT:-8787}` only. |
-| CLI | `apps/cli` | Bun (`apps/cli/bin/hush`) | `login`, `run`, `pull`, CRUD, tokens, encrypted local cache. |
+| CLI | `apps/cli` | Node 20+ when installed, Bun from a checkout | `login`, `run`, `pull`, CRUD, tokens, encrypted local cache. |
 | shared | `packages/shared` | imported by all three | zod schemas, response types, `ErrorCode`, `AuditAction`, name rules and limits, dotenv parse/serialize. |
 
 ```
@@ -139,7 +139,7 @@ Better Auth (`auth/better-auth.ts`), mounted in the API process:
 - Passkeys (`auth/passkeys.ts`): the relying party is the `HUSH_UI_ORIGIN` host, so they stop working if that host changes. Every use needs the fingerprint, face or PIN, so a passkey counts as both factors. Signing in uses Better Auth's plugin; adding, listing and removing go through `/v1/me/passkeys`, because the plugin's own routes ask for no proof of identity. A challenge works once and for 5 minutes.
 - Confirming identity (`auth/confirm.ts`): changing the password, setting up the authenticator, connecting or disconnecting GitHub and creating a token ask again. A passkey always works. Without one the method is the authenticator or a backup code if one is set up, else the password, else an emailed code. Turning the authenticator off and replacing backup codes need the password and a code or passkey. Opening secrets asks only past a limit, see below.
 - GitHub links only from a signed-in session. A GitHub sign-in whose email matches an existing account is refused, not merged.
-- Email (`services/mailer.ts`, Resend): codes last 10 minutes and are never logged. Sending runs in the background and never fails a request. Account changes send a notice.
+- Email (`services/mailer.ts`, Resend): codes last 10 minutes and are never logged. Sending runs in the background and never fails a request. Account changes send a notice. Codes: an address gets at most 5 an hour and 10 a day for sign-up and password reset, and a user at most 3 per 10 minutes and 20 a day for confirming changes.
 - Alerts (`services/alerts.ts`) email the account owner and never block a request:
   - A sign-in from a browser that has not signed in to this account before. Known browsers hold a signed `hush.device` cookie for a year; a password change, reset or turning the authenticator off forgets the others. None in the first 15 minutes of an account. Using a stolen session cookie is not a sign-in, so it sends nothing.
   - A new API token.
@@ -183,7 +183,7 @@ Rate limits:
 | authenticated `/v1/*` | userId or tokenId | 600 / 60 s |
 | authenticated `/v1/*`, a user's sessions and tokens together | userId | 1200 / 60 s and 30,000 / 24 h |
 
-Stored per org (`services/quota.ts`, `LIMITS`): 100 projects, 20 environments per project, 1000 secrets per environment, 100 tokens, 50 MiB of values including old versions. Bodies to `/api/auth/*` stop at 64 KiB.
+Stored per org (`services/quota.ts`, `LIMITS`): 100 projects, 20 environments per project, 1000 secrets per environment, 100 tokens, 10 MiB of values including old versions. Bodies to `/api/auth/*` stop at 64 KiB.
 
 All are in-memory and reset on restart. Over limit: 429 `rate_limited` with `retryAfterSeconds` and both retry headers.
 
@@ -251,11 +251,17 @@ Dashboard routes at HEAD: `/login`, `/login/code`, `/login/sign-up`, `/login/res
 
 ## 7. CLI
 
-Entry `apps/cli/bin/hush`, a shell launcher that runs `src/index.ts` with `bun --config=/dev/null --no-env-file`, so a `bunfig.toml` or `.env` in the current directory cannot run code or set variables. Arguments: (`node:util` `parseArgs`, `strict: true`). Every target command takes `--api`, `--org`, `-p/--project`, `-e/--env`, `-h/--help`. Diagnostics go to stderr, data to stdout.
+**Installing.** `curl -fsSL https://hush.offspace.studio/install | sh`. The web build runs `apps/cli/build.ts`, which bundles the CLI into one CommonJS file and writes it next to `apps/cli/install.sh` in `apps/web/public` (both gitignored). The script contains the SHA-256 of the file from the same build. It checks for macOS or Linux and Node 20+, downloads `/cli/hush.cjs`, compares the checksum, then puts the file in `~/.local/share/hush/hush.cjs` with a link at `~/.local/bin/hush` (`HUSH_INSTALL_DIR` moves the link). The `.cjs` name stops a `package.json` in a parent folder from changing how Node reads it. Running the script again updates. The checksum catches a broken or half-updated download. It does not protect against someone who controls the site, because both files come from there.
+
+The CLI uses no Bun APIs, and the build fails if one gets in. Bun removes the test keychain from release builds (`HUSH_RELEASE`). To run the CLI tests against a built file on Node: `HUSH_TEST_BUILD=1 bun apps/cli/build.ts /tmp/hush && cd apps/cli && HUSH_TEST_CLI=/tmp/hush/cli/hush.cjs bun test`.
+
+**From a checkout.** `apps/cli/bin/hush` is a shell launcher that runs `src/index.ts` with `bun --config=/dev/null --no-env-file`, so a `bunfig.toml` or `.env` in the current directory cannot run code or set variables. Node reads neither.
+
+Arguments: (`node:util` `parseArgs`, `strict: true`). Every target command takes `--api`, `--org`, `-p/--project`, `-e/--env`, `-h/--help`. Diagnostics go to stderr, data to stdout.
 
 | command | own flags | notes |
 |---|---|---|
-| `login` | `--api` | Token from a hidden prompt, or all of stdin when not a TTY. The prompt names the API host. Piped input is refused when only `.hush.json` names the host. Validated with `GET /v1/me`. |
+| `login` | `--api` | Token from a hidden prompt, or all of stdin when not a TTY. The prompt names the API host. Without a host anywhere it signs in to hosted hush. Piped input is refused when only `.hush.json` names another host. Validated with `GET /v1/me`. |
 | `logout` | `--keep-token` | Self-revokes the token on the server unless `--keep-token`, deletes its cache dir and host entry. |
 | `whoami` | `--json` | |
 | `init` | `--force` | Writes `.hush.json` in cwd (`api`, `org`, `project`, `environment`). Interactive picker without `-p`; env defaults to `dev`. |
@@ -275,7 +281,7 @@ Entry `apps/cli/bin/hush`, a shell launcher that runs `src/index.ts` with `bun -
 
 | value | order (first wins) |
 |---|---|
-| API URL | `--api` > `HUSH_API_URL` > `.hush.json api` > the only host in credentials (two or more = exit 2). With `HUSH_TOKEN` set, a host that only `.hush.json` names and that has no credentials entry is refused, exit 2 |
+| API URL | `--api` > `HUSH_API_URL` > `.hush.json api` > the only host in credentials (two or more = exit 2) > hosted hush (`DEFAULT_API_URL`). With `HUSH_TOKEN` set, a host that only `.hush.json` names and that has no credentials entry is refused, exit 2 |
 | token | `HUSH_TOKEN` > credentials entry for the resolved API URL. There is no `--token` flag. |
 | org | `--org` > `HUSH_ORG` > `.hush.json org` > credentials `orgSlug` > first org from `GET /v1/me` |
 | project | `-p/--project` > `HUSH_PROJECT` > `.hush.json project` > exit 2 |
@@ -312,7 +318,7 @@ Cache (`cache.ts`, `keychain.ts`), used only by `run`:
 
 ## 8. Deployment, secrets, backups
 
-Planned topology (PLAN F1-F3): Vercel for `apps/web`; one small VPS running the API under systemd with Caddy terminating TLS in front of `127.0.0.1:8787`; SQLite at `/var/lib/hush/hush.db`; Litestream to Cloudflare R2. **Not built: there is no `deploy/` directory** (no Caddyfile, systemd unit, `litestream.yml`, `deploy.sh` or `install.sh`), no `build:cli` script, no release binaries. The API applies migrations at boot (`index.ts`); the `db:migrate` script does the same for dev.
+Planned topology (PLAN F1-F3): Vercel for `apps/web`; one small VPS running the API under systemd with Caddy terminating TLS in front of `127.0.0.1:8787`; SQLite at `/var/lib/hush/hush.db`; Litestream to Cloudflare R2. **Not built: there is no `deploy/` directory** (no Caddyfile, systemd unit, `litestream.yml`, `deploy.sh` or `install.sh`), no native release binaries (section 7 covers how the CLI is installed). The API applies migrations at boot (`index.ts`); the `db:migrate` script does the same for dev.
 
 API config (`apps/api/src/config.ts`). Secrets are read from `$CREDENTIALS_DIRECTORY/<cred>`, then the file named by `<NAME>_FILE`, then `<NAME>`; missing = exit 1 at boot.
 
@@ -356,6 +362,6 @@ The clock-skew and disk-full rows are derived from the code paths, not from test
 
 - `admin purge-project`.
 - `deploy/*`: Caddyfile, `hush-api.service`, `litestream.yml`, `litestream.service`, `deploy.sh`, `install.sh`.
-- `build:cli` script, `apps/cli/scripts/build.ts`, release binaries. The CLI runs only via Bun from a repo checkout. The Windows keychain backend exists in code, but no Windows binary does.
+- Native release binaries. The CLI installs as one file that runs on Node. The Windows keychain backend exists in code, but the installer supports only macOS and Linux.
 - Dashboard audit page `/[org]/audit`.
 - Short-lived CI identity (OIDC). CI uses long-lived API tokens.

@@ -68,9 +68,9 @@ describe("caps", () => {
 
     const later = Date.now() + 6 * 60_000;
     const room = LIMITS.storedBytesPerOrg - 2 * used;
-    expect(() => reserveStorage(t.db, s.orgId, room + 1, later)).toThrow("50 MiB");
+    expect(() => reserveStorage(t.db, s.orgId, room + 1, later)).toThrow("10 MiB");
     reserveStorage(t.db, s.orgId, room, later);
-    expect(() => reserveStorage(t.db, s.orgId, 1, later)).toThrow("50 MiB");
+    expect(() => reserveStorage(t.db, s.orgId, 1, later)).toThrow("10 MiB");
     reserveStorage(t.db, "another-org", room, later);
     reserveStorage(t.db, s.orgId, 1, later + 6 * 60_000);
   });

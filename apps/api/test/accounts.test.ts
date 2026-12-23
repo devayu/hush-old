@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { account, apiTokens, auditLog, orgs, session, users } from "../src/db/schema";
 import { browser, fakeMailer, makeTestApp, seedUser, TEST_PASSWORD } from "./helpers";
@@ -119,6 +119,24 @@ describe("sign-up with email", () => {
     for (let i = 0; i < 4; i++) expect((await again()).status).toBe(200);
     expect(await again()).toMatchObject({ status: 429, body: { error: { code: "rate_limited" } } });
     expect(mail.codes).toHaveLength(5);
+  });
+
+  test("and at most 20 on the first day, then 10 a day", async () => {
+    const { t } = publicApp();
+    let accepted = 0;
+    try {
+      for (let hour = 0; hour < 24; hour++) {
+        setSystemTime(new Date(Date.now() + 3_600_000));
+        for (let i = 0; i < 5; i++) {
+          const res = await browser(t).post("/api/auth/email-otp/request-password-reset", { email: "me@x.dev" });
+          if (res.status === 200) accepted++;
+        }
+      }
+      expect(accepted).toBeGreaterThanOrEqual(15);
+      expect(accepted).toBeLessThanOrEqual(20);
+    } finally {
+      setSystemTime();
+    }
   });
 
   test("codes for passwordless sign-in cannot be requested", async () => {

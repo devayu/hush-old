@@ -35,6 +35,6 @@ test("the launcher ignores a hostile bunfig.toml and .env in the current directo
     expect(version.stdout).toMatch(/\d+\.\d+/);
     expect(version.pwned).toBe(false);
     const whoami = await run([cmd, "whoami"]);
-    expect(whoami.stderr).toContain("no API URL");
+    expect(whoami.stderr).toContain("not logged in to https://hush-api.offspace.studio; run: hush login");
   }
 });

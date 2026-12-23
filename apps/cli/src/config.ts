@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { MeResponse } from "@hush/shared";
+import { DEFAULT_API_URL, type MeResponse } from "@hush/shared";
 import { CliError, EXIT } from "./errors";
 import { getMe } from "./http";
 
@@ -136,7 +136,7 @@ export function isKnownHost(apiUrl: string, env = process.env): boolean {
 }
 
 /**
- * D2: `--api` > `HUSH_API_URL` > `.hush.json api` > the only host in credentials.
+ * D2: `--api` > `HUSH_API_URL` > `.hush.json api` > the only host in credentials > hosted hush.
  * `HUSH_TOKEN` is not tied to a host, and `.hush.json` comes from whatever repo is checked out,
  * so that file alone may not choose where the token is sent.
  */
@@ -157,7 +157,7 @@ export function resolveApiUrl(flag: string | undefined, pf: ProjectFile | undefi
   const hosts = Object.keys(readCredentials(env).hosts);
   if (hosts.length === 1 && hosts[0]) return normalizeApiUrl(hosts[0]);
   if (hosts.length > 1) throw new CliError("more than one API host is logged in; pass --api", EXIT.usage);
-  throw new CliError("no API URL: pass --api, set HUSH_API_URL, or run hush login", EXIT.usage);
+  return DEFAULT_API_URL;
 }
 
 /** D2: `HUSH_TOKEN` > credentials for the resolved API URL. */
@@ -168,7 +168,10 @@ export function resolveTokenInfo(apiUrl: string, env = process.env): TokenInfo {
   if (entry) {
     return { token: entry.token, tokenId: entry.tokenId, credOrgSlug: entry.orgSlug, fromEnv: false };
   }
-  throw new CliError(`not logged in to ${apiUrl}; run: hush login --api ${apiUrl}`, EXIT.auth);
+  throw new CliError(
+    `not logged in to ${apiUrl}; run: ${apiUrl === DEFAULT_API_URL ? "hush login" : `hush login --api ${apiUrl}`}`,
+    EXIT.auth,
+  );
 }
 
 export function resolveToken(apiUrl: string, env = process.env): string {

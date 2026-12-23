@@ -1,5 +1,7 @@
 export async function readAllStdin(): Promise<string> {
-  return await new Response(Bun.stdin.stream()).text();
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 /** Hidden prompt on a TTY (no echo); otherwise all of stdin with one trailing newline stripped. */

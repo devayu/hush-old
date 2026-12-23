@@ -1,6 +1,6 @@
 "use client";
 
-import type { TokenMeta } from "@hush/shared";
+import { DEFAULT_API_URL, SITE_URL, type TokenMeta } from "@hush/shared";
 import { CheckIcon, ChevronDownIcon, CopyIcon, TerminalIcon } from "lucide-react";
 import { Accordion } from "radix-ui";
 import * as React from "react";
@@ -121,6 +121,8 @@ type GuideProps = {
 
 export function CliGuide({ org, apiUrl, target, step, onStep, showingToken }: GuideProps) {
   const init = target?.projectSlug ? `hush init -p ${target.projectSlug} -e ${target.envSlug ?? "dev"}` : "hush init";
+  // The CLI already talks to hosted hush. Any other copy has to be named.
+  const api = apiUrl === DEFAULT_API_URL ? "" : ` --api ${apiUrl}`;
   return (
     <aside
       id="how-to-use"
@@ -139,31 +141,22 @@ export function CliGuide({ org, apiUrl, target, step, onStep, showingToken }: Gu
       </div>
       <Accordion.Root type="single" collapsible value={step} onValueChange={onStep} className="border-t border-line">
         <Step id="install" number="01" title="Set up the CLI">
-          <p>Check whether Hush is already installed.</p>
+          <p>
+            Paste this into your terminal. It works on macOS and Linux, and needs{" "}
+            <a
+              className="text-accent-text underline underline-offset-4"
+              href="https://nodejs.org/en/download"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Node.js 20 or newer
+            </a>
+            . On Windows, use WSL.
+          </p>
+          <Command>{`curl -fsSL ${SITE_URL}/install | sh`}</Command>
+          <p>Check that it worked. If the command isn’t found, open a new terminal and try again.</p>
           <Command>hush --version</Command>
-          <details>
-            <summary className="w-fit cursor-pointer font-medium text-accent-text underline decoration-frame underline-offset-4">
-              Command not found?
-            </summary>
-            <div className="mt-3 flex flex-col gap-3">
-              <p>
-                On macOS or Linux, install{" "}
-                <a className="underline underline-offset-2" href="https://bun.sh" target="_blank" rel="noreferrer">
-                  Bun
-                </a>
-                . You’ll need access to the private Hush repository. Skip cloning if you already have it.
-              </p>
-              <Command>git clone https://github.com/devayu/hush.git</Command>
-              <Command>cd hush</Command>
-              <p>In the Hush repository root, run these commands in zsh or bash.</p>
-              <Command>{`bun install --frozen-lockfile
-alias hush="'$PWD/apps/cli/bin/hush'"`}</Command>
-              <p>
-                For future terminals, save the alias in <code>~/.zshrc</code> or <code>~/.bashrc</code> with the full
-                repository path in place of <code>$PWD</code>.
-              </p>
-            </div>
-          </details>
+          <p>To update hush later, run the first command again.</p>
         </Step>
         <Step id="project" number="02" title="Add your secrets">
           <p>
@@ -197,18 +190,18 @@ alias hush="'$PWD/apps/cli/bin/hush'"`}</Command>
         </Step>
         <Step id="login" number="04" title="Sign in from your terminal">
           <p>Run this first. When the hidden prompt appears, copy your token, paste it and press Enter.</p>
-          <Command>{`hush login --api ${apiUrl}`}</Command>
+          <Command>{`hush login${api}`}</Command>
           {showingToken && (
             <a className="w-fit font-medium text-accent-text underline underline-offset-4 xl:hidden" href="#new-token">
               Back to your new token
             </a>
           )}
           <p>Check which account and permissions you’re using.</p>
-          <Command>{`hush whoami --api ${apiUrl}`}</Command>
+          <Command>{`hush whoami${api}`}</Command>
         </Step>
         <Step id="link" number="05" title="Connect your project">
           <p>In your app’s root folder, run this once{target?.projectSlug ? "." : " and choose your project."}</p>
-          <Command>{`${init} --api ${apiUrl}`}</Command>
+          <Command>{`${init}${api}`}</Command>
           <p>
             Hush saves the target in <code>.hush.json</code>. It contains no secrets. The default environment is{" "}
             <code>dev</code>. Use <code>-e staging</code> for staging if your token allows it.
@@ -234,7 +227,7 @@ alias hush="'$PWD/apps/cli/bin/hush'"`}</Command>
             To disconnect this machine and clear its cache, run the command below. To retire a token or replace an
             exposed one, choose <strong>Revoke</strong> on this page.
           </p>
-          <Command>{`hush logout --keep-token --api ${apiUrl}`}</Command>
+          <Command>{`hush logout --keep-token${api}`}</Command>
         </Step>
       </Accordion.Root>
     </aside>

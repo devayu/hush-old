@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import {
   chmodSync,
@@ -43,8 +44,8 @@ function findExistingDir(p: string): string {
 
 function runGit(args: string[], cwd: string): { exitCode: number; stdout: string } | null {
   try {
-    const res = Bun.spawnSync(["git", ...args], { cwd, stdout: "pipe", stderr: "pipe" });
-    return { exitCode: res.exitCode, stdout: res.stdout.toString("utf8") };
+    const res = spawnSync("git", args, { cwd, stdio: ["ignore", "pipe", "pipe"], encoding: "utf8" });
+    return res.error || res.status === null ? null : { exitCode: res.status, stdout: res.stdout };
   } catch {
     return null;
   }

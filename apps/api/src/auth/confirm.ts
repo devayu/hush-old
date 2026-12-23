@@ -78,6 +78,7 @@ export function createConfirmIdentity(
   const burst = new TokenBucketLimiter(5, 60);
   const codes = new TokenBucketLimiter(10, 900);
   const sends = new TokenBucketLimiter(3, 600);
+  const dailySends = new TokenBucketLimiter(20, 86_400);
   const consume = (limiter: TokenBucketLimiter, userId: string) => {
     const slot = limiter.consume(userId);
     if (!slot.allowed) {
@@ -170,6 +171,7 @@ export function createConfirmIdentity(
         throw new HttpError(409, "conflict", "This account does not confirm changes by email.");
       }
       consume(sends, userId);
+      consume(dailySends, userId);
       const code = String(randomInt(1_000_000)).padStart(6, "0");
       const now = new Date();
       db.transaction((tx) => {

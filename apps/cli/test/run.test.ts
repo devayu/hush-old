@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PROJECT_FILE } from "../src/config";
-import { CLI, execCli, type MockApiServer, startMockApi } from "./helpers";
+import { execCli, HUSH, type MockApiServer, startMockApi } from "./helpers";
 
 describe("CLI run (D4) and commands (D3)", () => {
   let api: MockApiServer;
@@ -185,7 +185,7 @@ describe("CLI run (D4) and commands (D3)", () => {
       "setInterval(() => {}, 1000);",
     ].join("\n");
 
-    const proc = Bun.spawn(["bun", CLI, "run", "-p", "demo", "-e", "dev", "--", "bun", "-e", script], {
+    const proc = Bun.spawn([...HUSH, "run", "-p", "demo", "-e", "dev", "--", "bun", "-e", script], {
       cwd: dir,
       env: {
         PATH: process.env.PATH ?? "",
@@ -224,7 +224,7 @@ describe("CLI run (D4) and commands (D3)", () => {
       "setInterval(() => {}, 1000);",
     ].join("\n");
 
-    const proc = Bun.spawn(["bun", CLI, "run", "-p", "demo", "-e", "dev", "--", "bun", "-e", script], {
+    const proc = Bun.spawn([...HUSH, "run", "-p", "demo", "-e", "dev", "--", "bun", "-e", script], {
       cwd: dir,
       env: {
         PATH: process.env.PATH ?? "",
