@@ -20,11 +20,17 @@ export function createDb(path: string, mustExist = false): Db {
       throw err;
     }
   }
-  sqlite.exec("PRAGMA journal_mode = WAL;");
+  // First, so the next line already waits for another process that is writing.
   sqlite.exec("PRAGMA busy_timeout = 5000;");
+  sqlite.exec("PRAGMA journal_mode = WAL;");
   sqlite.exec("PRAGMA foreign_keys = ON;");
   sqlite.exec("PRAGMA synchronous = NORMAL;");
   // Overwrite deleted rows with zeros, so a stolen file does not hold what its owner deleted.
   sqlite.exec("PRAGMA secure_delete = ON;");
-  return drizzle({ client: sqlite, schema }) as Db;
+  const db = drizzle({ client: sqlite, schema }) as Db;
+  // Take the write lock at the start. A transaction that reads first and writes later cannot wait for another
+  // process, such as an admin command: SQLite fails it at once with "database is locked".
+  const transaction = db.transaction.bind(db);
+  db.transaction = (run, config) => transaction(run, { behavior: "immediate", ...config });
+  return db;
 }

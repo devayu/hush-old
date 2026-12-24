@@ -202,6 +202,7 @@ export function fakeVercel(opts: { port?: number; redirectUri?: string } = {}) {
     url: `http://127.0.0.1:${server.port}`,
     state,
     projects,
+    installations,
     calls,
     addProject,
     deploy,

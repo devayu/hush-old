@@ -2,6 +2,9 @@ import { z } from "zod";
 import { LIMITS, RESERVED_KEY_PREFIX, RESERVED_PROJECT_SLUGS, SECRET_KEY_RE, SLUG_RE } from "./names";
 import { AUDIT_GROUPS } from "./types";
 
+// Zod tries `eval` for speed. The dashboard forbids it, and each attempt is reported as a policy violation.
+z.config({ jitless: true });
+
 export const slugSchema = z.string().regex(SLUG_RE, "Use lowercase letters, digits and dashes.");
 
 export const displayNameSchema = z

@@ -40,7 +40,7 @@ export function HealthProvider({
     setChecking(true);
     let next: ClientHealth;
     try {
-      const res = await fetch("/api/health", { cache: "no-store", signal: AbortSignal.timeout(5000) });
+      const res = await fetch("/api/health", { cache: "no-store", signal: AbortSignal.timeout(8000) });
       const body = (await res.json()) as WebHealth;
       next = { status: body.status, latencyMs: body.latencyMs, version: body.version };
     } catch {

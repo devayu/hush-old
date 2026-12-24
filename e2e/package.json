@@ -1,0 +1,17 @@
+{
+  "name": "hush-e2e",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "DO_NOT_TRACK=1 e2e run",
+    "browser": "e2e-web install chromium",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@e2e-dev/web": "0.17.2",
+    "@types/bun": "1.4.5",
+    "@types/node": "26.6.12",
+    "e2e": "0.26.1",
+    "typescript": "5.9.3"
+  }
+}

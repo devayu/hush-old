@@ -1,0 +1,121 @@
+import type { Browser } from "@e2e-dev/web";
+import { expect, test } from "./support/fixtures.ts";
+import { playwright } from "./support/playwright.ts";
+
+const PUBLIC = ["/", "/login", "/login/sign-up", "/login/reset", "/security", "/privacy", "/terms", "/agents"];
+
+/** Collects what the browser complains about: blocked scripts, crashes, failed requests. */
+async function complaints(browser: Browser) {
+  const found: string[] = [];
+  const { page } = await opened(browser);
+  page.on("console", (m) => void (m.type() === "error" && found.push(m.text())));
+  page.on("pageerror", (e) => void found.push(String(e)));
+  page.on("response", (r) => void (r.status() >= 400 && found.push(`${r.status()} ${r.url()}`)));
+  return found;
+}
+/** The tab exists only after the first page. */
+async function opened(browser: Browser) {
+  await browser.goto("/icon.svg");
+  return playwright();
+}
+
+/** What sticks out of the screen sideways, if the page can be scrolled that way. */
+const overflow = (browser: Browser) =>
+  browser.evaluate(() => {
+    const root = document.documentElement;
+    if (root.scrollWidth <= root.clientWidth) return null;
+    const wide = [...document.querySelectorAll("body *")].filter(
+      (e) => e.getBoundingClientRect().right > root.clientWidth + 1,
+    );
+    const last = wide.filter((e) => !wide.some((other) => other !== e && e.contains(other))).slice(0, 3);
+    return `${location.pathname}: ${last.map((e) => `${e.tagName} "${e.textContent}" ${e.className}`).join(" | ")}`;
+  });
+
+test.describe("every page", () => {
+  test("opens without errors or scripts the policy blocks, on a small phone too", async ({
+    app,
+    browser,
+    me,
+    newProject,
+    screen,
+  }) => {
+    const project = await newProject({
+      dev: { [`A_${"LONG_".repeat(14)}KEY`]: "1", API_KEY: "2" },
+      prod: { API_KEY: "3" },
+    });
+    const found = await complaints(browser);
+    const mine = ["", "/tokens", "/audit", "/vercel", `/${project.slug}`, `/${project.slug}/dev`];
+    for (const path of mine.map((p) => `/${me.org}${p}`)) {
+      await browser.setViewport({ width: 1280, height: 860 });
+      await app.open(path);
+      await expect(screen.getByRole("heading").first()).toBeVisible();
+      await expect(screen.getByText(/^API · \d+ ms$/)).toBeVisible();
+      await browser.setViewport({ width: 320, height: 640 });
+      await expect.poll(() => overflow(browser)).toBe(null);
+    }
+    await browser.clearCookies();
+    for (const path of PUBLIC) {
+      await browser.setViewport({ width: 1280, height: 860 });
+      await app.open(path);
+      await expect(screen.getByRole("heading").first()).toBeVisible();
+      await browser.setViewport({ width: 320, height: 640 });
+      await expect.poll(() => overflow(browser)).toBe(null);
+    }
+    expect(found).toEqual([]);
+  });
+
+  test("links on the public pages lead somewhere", async ({ app, browser }) => {
+    const links = new Set<string>();
+    for (const path of PUBLIC) {
+      await app.open(path);
+      const here = await browser.evaluate(() =>
+        [...document.querySelectorAll("a[href]")].map((a) => (a as HTMLAnchorElement).href),
+      );
+      for (const link of here) if (new URL(link).host === "localhost:3210") links.add(link.replace(/#.*/, ""));
+    }
+    expect(links.size).toBeGreaterThan(5);
+    const broken: string[] = [];
+    await Promise.all(
+      [...links].map(async (link) => {
+        const { status } = await fetch(link);
+        if (status >= 400) broken.push(`${status} ${link}`);
+      }),
+    );
+    expect(broken).toEqual([]);
+  });
+
+  test("cannot be put in a frame, and only runs its own scripts", async ({ newProject, me }) => {
+    const project = await newProject();
+    for (const path of [...PUBLIC, `/${me.org}/${project.slug}`]) {
+      const { headers } = await fetch(`http://localhost:3210${path}`, {
+        headers: { cookie: me.cookies.map((c) => `${c.name}=${c.value}`).join("; ") },
+      });
+      const policy = headers.get("content-security-policy") ?? "";
+      expect(policy).toContain("frame-ancestors 'none'");
+      expect(policy).toMatch(/script-src [^;]*'nonce-/);
+      expect(policy.match(/script-src [^;]*/)?.[0]).not.toContain("unsafe-eval");
+      expect(headers.get("x-frame-options")).toBe("DENY");
+    }
+  });
+
+  test("the chosen theme stays", async ({ app, browser, me, newProject, screen }) => {
+    await newProject();
+    await app.open(`/${me.org}`);
+    const dark = () => browser.evaluate(() => document.documentElement.classList.contains("dark"));
+    const before = await dark();
+    await screen.getByRole("button", /^Switch to (dark|light) theme$/).tap();
+    await expect.poll(dark).toBe(!before);
+    await app.open(`/${me.org}/tokens`);
+    expect(await dark()).toBe(!before);
+  });
+
+  test("the instructions for coding agents are plain text and name real commands", async ({ computer }) => {
+    const res = await fetch("http://localhost:3210/agents.md");
+    expect(res.headers.get("content-type")).toMatch(/text\/(markdown|plain)/);
+    const text = await res.text();
+    const help = (await computer.hush(["--help"])).stdout;
+    const used = new Set([...text.matchAll(/\bhush (login|logout|whoami|init|run|pull|push|ls|get|set|rm|import)\b/g)]);
+    expect(used.size).toBeGreaterThan(3);
+    for (const [command] of used) expect(help).toContain(command);
+  });
+});

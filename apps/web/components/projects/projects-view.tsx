@@ -184,13 +184,11 @@ export function ProjectsView({
                 type="single"
                 aria-label="Project status"
                 value={missingOnly ? "missing" : "all"}
+                // Not in a transition: React would hand the focus back here while someone already types in the search.
                 onValueChange={(v) => {
-                  if (v) {
-                    React.startTransition(() => {
-                      setMissingOnly(v === "missing");
-                      setLimit(PAGE);
-                    });
-                  }
+                  if (!v) return;
+                  setMissingOnly(v === "missing");
+                  setLimit(PAGE);
                 }}
                 className="max-sm:w-full [&_button]:max-sm:flex-1"
               >

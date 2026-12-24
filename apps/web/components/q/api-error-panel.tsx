@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useTransition } from "react";
+import { useCallback, useEffect, useRef, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { BlockLoader } from "./block-loader";
 import { useHealth } from "./health-provider";
@@ -34,6 +34,23 @@ export function ApiErrorPanel({ reset }: { reset: () => void }) {
     void recheck();
   }, [recheck]);
 
+  const retry = useCallback(() => {
+    startTransition(() => {
+      router.refresh();
+      reset();
+    });
+  }, [router, reset]);
+
+  // Opens the page by itself once the API is back. Only then: an error while it is up would repeat forever.
+  const wasAway = useRef(false);
+  useEffect(() => {
+    if (status === "down" || status === "degraded") wasAway.current = true;
+    else if (status === "ok" && wasAway.current) {
+      wasAway.current = false;
+      retry();
+    }
+  }, [status, retry]);
+
   return (
     <ViewfinderFrame as="section">
       <div className="flex flex-col items-start gap-4 p-8 max-sm:p-5">
@@ -44,16 +61,7 @@ export function ApiErrorPanel({ reset }: { reset: () => void }) {
           </PixelHeading>
         </div>
         <p className="max-w-prose type-body text-foreground-2 text-pretty">{reading.body}</p>
-        <Button
-          variant="secondary"
-          disabled={pending}
-          onClick={() =>
-            startTransition(() => {
-              router.refresh();
-              reset();
-            })
-          }
-        >
+        <Button variant="secondary" disabled={pending} onClick={retry}>
           {pending ? (
             <>
               <BlockLoader />

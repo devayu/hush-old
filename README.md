@@ -51,3 +51,4 @@ bun run cli run -p demo -e dev -- printenv HELLO
 | `bun run cli`         | `login` `logout` `whoami` `init` `run` `pull` `push vercel` `ls` `get` `set` `rm` `import` `token` `cache clear`; `bun run cli --help` |
 | `bun test`            | all tests                                                                                                                              |
 | `bun run check`       | biome + `tsc -b`                                                                                                                       |
+| `bun run e2e`         | builds the dashboard, then tests it in a browser together with the CLI and a throwaway API. See [e2e](./e2e/README.md)                 |

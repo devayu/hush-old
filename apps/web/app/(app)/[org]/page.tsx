@@ -42,7 +42,13 @@ export default async function ProjectsPage({ params, searchParams }: Props) {
       />
     );
   }
-  if (offer && data.projects.length === 0) redirect(`/${org.slug}?setup`);
+  if (offer && data.projects.length === 0) {
+    // Carries on what GitHub answered, so the page can still say it.
+    const answer = new URLSearchParams(
+      Object.entries(query).flatMap(([key, value]) => (typeof value === "string" ? [[key, value]] : [])),
+    );
+    redirect(`/${org.slug}?setup${answer.size ? `&${answer}` : ""}`);
+  }
 
   const progress =
     offer && tokens

@@ -274,8 +274,8 @@ async function main() {
       const { db, config } = await openDb();
       const password = await readSecretInput(`Password for ${email} (min 12 chars): `);
       if (password.length < 12) fail("password must be at least 12 characters", 2);
-      // The operator on the VPS may add users even when public signup is closed.
-      const auth = createAuth(db, { ...config, signupMode: "open" });
+      // The operator may add users when public signup is closed, and there is no browser here to pass a bot check.
+      const auth = createAuth(db, { ...config, signupMode: "open", turnstile: undefined });
       const res = await auth.api.signUpEmail({ body: { email, password, name } }).catch((e: unknown) => {
         fail(`could not create user: ${e instanceof Error ? e.message : "unknown error"}`);
       });
