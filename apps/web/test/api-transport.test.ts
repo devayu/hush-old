@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import net from "node:net";
-import { apiTransport, askOnce } from "../lib/api-transport";
+import { apiTransport } from "../lib/api-transport";
 import { checkApiHealth } from "../lib/health";
 
 const seen: string[] = [];
@@ -11,6 +11,7 @@ const api = Bun.serve({
     seen.push(`${req.method} ${new URL(req.url).pathname} ${await req.text()}`);
     if (new URL(req.url).pathname === "/away") return new Response(null, { status: 302, headers: { location: "/x" } });
     if (new URL(req.url).pathname === "/empty") return new Response(null, { status: 204 });
+    if (new URL(req.url).pathname === "/slow") await Bun.sleep(3000);
     const headers = new Headers({ "content-type": "text/plain" });
     headers.append("set-cookie", "a=1");
     headers.append("set-cookie", "b=2");
@@ -71,8 +72,13 @@ describe("calls to the API", () => {
     expect(connections - before).toBe(1);
   });
 
-  test("a refused connection fails at once without a time limit to wait for", async () => {
-    await expect(apiTransport("http://127.0.0.1:1/x")).rejects.toThrow();
+  test("an answer that is slow but comes is used", async () => {
+    const res = await apiTransport(`${base}/slow`, { signal: AbortSignal.timeout(8000) });
+    expect(await res.text()).toBe("hello");
+  });
+
+  test("a refused write fails at once", async () => {
+    await expect(apiTransport("http://127.0.0.1:1/x", { method: "POST" })).rejects.toThrow();
   });
 });
 
@@ -82,9 +88,13 @@ describe("while a new version of the API starts", () => {
   const host = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
-    fetch(req) {
+    async fetch(req) {
       asked.push(req.method);
-      if (Date.now() < gapUntil) return Response.json({ status: "error", code: 502 }, { status: 502 });
+      if (Date.now() < gapUntil) {
+        // Seen at Railway: one error, then requests that stay without an answer, even once the API is back.
+        if (asked.length > 1) await Bun.sleep(9_000);
+        return Response.json({ status: "error", code: 502 }, { status: 502 });
+      }
       const own = { "x-request-id": "1" };
       if (new URL(req.url).pathname === "/locked") return Response.json({ ok: false }, { status: 503, headers: own });
       return Response.json({ ok: true, version: "2" }, { headers: own });
@@ -126,10 +136,10 @@ describe("while a new version of the API starts", () => {
 
   test("health stays ok over the gap and does not count the waiting as slowness", async () => {
     gap(700);
-    const health = await checkApiHealth(url, askOnce, 5000);
+    const health = await checkApiHealth(url, 5000);
     expect(health.status).toBe("ok");
     expect(health.latencyMs).toBeLessThan(300);
     gap(60_000);
-    expect((await checkApiHealth(url, askOnce, 500)).status).toBe("down");
+    expect((await checkApiHealth(url, 500)).status).toBe("down");
   });
 });

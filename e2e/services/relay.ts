@@ -4,7 +4,8 @@ import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 /**
  * - `up`: passes everything on.
  * - `down`: refuses every connection.
- * - `restarting`: the host answers 502 itself, as it does while a new version of the API starts.
+ * - `restarting`: what the host does while a new version of the API starts, measured on 24 December 2026. It
+ *   answers the first request with a 502 of its own. Later ones get no answer, not even once the API is back.
  * - `stalled`: connections that are already open stay open and never answer again. New ones work. This is what
  *   made the dashboard say "API unreachable" while the API was fine.
  * - `silent`: takes every connection and never answers.
@@ -19,6 +20,7 @@ const HOST_ANSWER =
 export async function startRelay(apiUrl: string, lockedUrl = apiUrl) {
   let mode: RelayMode = "up";
   let seen = 0;
+  let first = false;
   const open = new Set<Socket>();
   const dead = new WeakSet<Socket>();
 
@@ -27,7 +29,11 @@ export async function startRelay(apiUrl: string, lockedUrl = apiUrl) {
     if (mode === "down") return void client.destroy();
     if (mode === "restarting") {
       client.on("error", () => {});
-      client.once("data", () => client.end(HOST_ANSWER));
+      open.add(client);
+      dead.add(client);
+      client.on("close", () => open.delete(client));
+      if (first) client.once("data", () => client.end(HOST_ANSWER));
+      first = false;
       return;
     }
     const upstream = connect(Number(new URL(mode === "locked" ? lockedUrl : apiUrl).port), "127.0.0.1");
@@ -51,8 +57,11 @@ export async function startRelay(apiUrl: string, lockedUrl = apiUrl) {
   return {
     url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     set(next: RelayMode) {
+      const restarted = mode === "restarting";
       mode = next;
+      first = next === "restarting";
       for (const s of open) {
+        if (restarted && dead.has(s)) continue;
         if (next === "stalled" || next === "silent") dead.add(s);
         else s.destroy();
       }
