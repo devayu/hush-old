@@ -10,9 +10,11 @@ import type {
 } from "@hush/shared";
 import { SLUG_RE } from "@hush/shared";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { type ActionResult, toActionError } from "@/lib/action-result";
 import { apiFetch } from "@/lib/api";
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from "@/lib/passkey";
+import { SETUP_COOKIE } from "@/lib/setup";
 
 /** What a signed-in user gives to confirm it is them. `useProof` collects it. */
 export type Proof = { password?: string; code?: string; passkey?: Record<string, unknown> };
@@ -45,12 +47,26 @@ export async function createProjectAction(
   return result;
 }
 
+/** Finished or skipped: stop offering the guided setup in this browser. It stays reachable from Tokens. */
+export async function closeSetupAction(org: string): Promise<void> {
+  orgPath(org);
+  (await cookies()).set(SETUP_COOKIE, "1", {
+    path: `/${org}`,
+    maxAge: 60 * 60 * 24 * 365,
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+  });
+}
+
 export type CreateTokenInput = {
   name: string;
   scope: "read" | "write";
   project: string | null;
   env: string | null;
   expiresInDays: number | null;
+  /** Wins over days. */
+  expiresInHours?: number | null;
   alerts: boolean;
 } & Proof;
 
@@ -70,6 +86,7 @@ export async function createTokenAction(
   if (input.project) body.project = input.project;
   if (input.project && input.env) body.env = input.env;
   if (input.expiresInDays !== null) body.expiresInDays = input.expiresInDays;
+  if (input.expiresInHours) body.expiresInHours = input.expiresInHours;
   return run(() => apiFetch<TokenCreateResponse>(`${orgPath(org)}/tokens`, { method: "POST", body }));
 }
 

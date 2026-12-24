@@ -85,7 +85,15 @@ export type TokenStatus =
   | { kind: "revoked" }
   | { kind: "expired" }
   | { kind: "active" }
-  | { kind: "expiring"; days: number; soon: boolean };
+  | { kind: "expiring"; in: string; soon: boolean };
+
+const units = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+
+/** A day or less, rounded up: "24 hours", "45 minutes". */
+function shortTime(ms: number): string {
+  const minutes = Math.ceil(ms / 60_000);
+  return minutes >= 60 ? units(Math.ceil(minutes / 60), "hour") : units(minutes, "minute");
+}
 
 export function tokenStatus(t: Pick<TokenMeta, "expiresAt" | "revokedAt">, now: number = Date.now()): TokenStatus {
   if (t.revokedAt) return { kind: "revoked" };
@@ -93,7 +101,7 @@ export function tokenStatus(t: Pick<TokenMeta, "expiresAt" | "revokedAt">, now: 
   const left = new Date(t.expiresAt).getTime() - now;
   if (left <= 0) return { kind: "expired" };
   const days = Math.ceil(left / DAY);
-  return { kind: "expiring", days, soon: days <= 7 };
+  return { kind: "expiring", in: left > DAY ? units(days, "day") : shortTime(left), soon: days <= 7 };
 }
 
 /** "hush_ab12cd…": the API's displayPrefix may or may not carry the `hush_` marker. */

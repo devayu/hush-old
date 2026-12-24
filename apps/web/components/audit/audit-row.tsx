@@ -192,7 +192,7 @@ export function AuditRow({
                       : "-inset-y-1.5",
               )}
             />
-            <span className={cn("relative z-10 size-1 rounded-none", TICK_COLOR[severity])} />
+            <span className={cn("relative size-1 rounded-none", TICK_COLOR[severity])} />
           </span>
 
           <span className="type-caption tabular-nums text-foreground-2">{timeHMS}</span>
@@ -230,7 +230,7 @@ export function AuditRow({
         </span>
 
         {/* Mobile stacked card (>=44px touch target) */}
-        <span className="flex min-h-11 items-stretch gap-2.5 px-3 py-3 md:hidden">
+        <span className="flex min-h-11 items-stretch gap-2.5 px-3 py-2 md:hidden">
           <span className="relative flex w-3 shrink-0 items-start justify-center pt-2" aria-hidden="true">
             <span
               className={cn(
@@ -238,16 +238,16 @@ export function AuditRow({
                 isFirstInDay && isLastInDay && !expanded
                   ? "top-2.5 bottom-auto h-0"
                   : isFirstInDay
-                    ? "top-2.5 -bottom-3"
+                    ? "top-2.5 -bottom-2"
                     : isLastInDay && !expanded
-                      ? "-top-3 h-5.5"
-                      : "-inset-y-3",
+                      ? "-top-2 h-4.5"
+                      : "-inset-y-2",
               )}
             />
-            <span className={cn("relative z-10 size-1 rounded-none", TICK_COLOR[severity])} />
+            <span className={cn("relative size-1 rounded-none", TICK_COLOR[severity])} />
           </span>
 
-          <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="flex items-center justify-between gap-2">
               <span
                 className={cn(

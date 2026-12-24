@@ -15,18 +15,18 @@ export const TARGET_NAMES: Record<VercelTarget, string> = {
 const POLL_MS = 2500;
 const POLLS = 12;
 
-/** Reads the page again while hush is still sending, for half a minute at most. */
-export function useRefreshWhile(pending: boolean) {
+/** Reads the page again while something is still on its way, for half a minute unless told otherwise. */
+export function useRefreshWhile(pending: boolean, polls = POLLS) {
   const router = useRouter();
   React.useEffect(() => {
     if (!pending) return;
-    let left = POLLS;
+    let left = polls;
     const timer = setInterval(() => {
       if (document.visibilityState === "visible") router.refresh();
       if (--left === 0) clearInterval(timer);
     }, POLL_MS);
     return () => clearInterval(timer);
-  }, [pending, router]);
+  }, [pending, polls, router]);
 }
 
 const SHOWN_KEYS = 8;

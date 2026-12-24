@@ -88,10 +88,15 @@ describe("tokens", () => {
     expect(tokenStatus({ expiresAt: "2026-12-10T00:00:00Z", revokedAt: null }, now)).toEqual({ kind: "expired" });
     expect(tokenStatus({ expiresAt: "2026-12-23T12:00:00Z", revokedAt: null }, now)).toEqual({
       kind: "expiring",
-      days: 12,
+      in: "12 days",
       soon: false,
     });
     expect(tokenStatus({ expiresAt: "2026-12-15T12:00:00Z", revokedAt: null }, now)).toMatchObject({ soon: true });
+    const left = (iso: string) => tokenStatus({ expiresAt: iso, revokedAt: null }, now);
+    expect(left("2026-12-12T12:00:00Z")).toMatchObject({ in: "24 hours", soon: true });
+    expect(left("2026-12-11T13:00:00Z")).toMatchObject({ in: "1 hour" });
+    expect(left("2026-12-11T12:44:30Z")).toMatchObject({ in: "45 minutes" });
+    expect(left("2026-12-11T12:00:20Z")).toMatchObject({ in: "1 minute" });
     expect(tokenStatus({ expiresAt: null, revokedAt: "2026-12-01T00:00:00Z" }, now)).toEqual({ kind: "revoked" });
   });
   test("limit", () => {

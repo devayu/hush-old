@@ -7,9 +7,11 @@ import * as React from "react";
 import { confirmRevealsAction } from "@/app/(app)/[org]/actions";
 import { type EnvTab, EnvTabs } from "@/components/env/env-tabs";
 import { EmptyState } from "@/components/q/empty-state";
+import { Page } from "@/components/q/page";
 import { PageHeader } from "@/components/q/page-header";
+import { Pane, PaneFoot, PaneScroll } from "@/components/q/pane";
+import { SearchField } from "@/components/q/search-field";
 import { useShortcut } from "@/components/q/use-shortcut";
-import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
 import { GuardedButton, useWritesBlocked } from "@/components/q/write-guard";
 import { ProofDialog } from "@/components/shell/proof-dialog";
 import { Button } from "@/components/ui/button";
@@ -20,7 +22,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { filterKeys, plural } from "@/lib/secrets";
 import { AddSecretRow } from "./add-secret-row";
 import { CopyFromDialog } from "./copy-from-dialog";
@@ -272,34 +273,14 @@ export function SecretsWorkspace({
     secrets.length > 0 || full ? (
       <div className="flex flex-col gap-2 max-sm:w-full">
         {secrets.length > 0 ? (
-          <div className="relative w-64 max-sm:w-full">
-            <Input
-              ref={filterRef}
-              type="search"
-              placeholder="Filter keys"
-              aria-label="Filter keys"
-              aria-keyshortcuts="/"
-              autoComplete="off"
-              spellCheck={false}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape" && query) {
-                  e.preventDefault();
-                  setQuery("");
-                }
-              }}
-              className="w-full pr-8"
-            />
-            {!query ? (
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 border border-line bg-surface px-1.5 py-0.5 type-pixel-11 text-foreground-3"
-              >
-                /
-              </span>
-            ) : null}
-          </div>
+          <SearchField
+            ref={filterRef}
+            label="Filter keys"
+            shortcut="/"
+            value={query}
+            onChange={setQuery}
+            className="w-64"
+          />
         ) : null}
         {full ? (
           <p className="type-caption text-foreground-2">
@@ -313,16 +294,14 @@ export function SecretsWorkspace({
 
   return (
     <WorkspaceContext.Provider value={ctx}>
-      <div>
-        <PageHeader title={project.name} projectSlug={project.slug} actions={headerActions} />
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
+      <Page fit>
+        <PageHeader title={project.name} projectSlug={project.slug} meta={vercel} actions={headerActions} />
+        <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <EnvTabs org={org.slug} project={project.slug} envs={envs} active={env.slug} />
           {toolbar}
         </div>
-        {vercel}
-
         {list.missing.length > 0 ? (
-          <div className="mb-5">
+          <div className="mb-4 shrink-0">
             <MissingNudge
               env={env.slug}
               keys={list.missing}
@@ -351,8 +330,9 @@ export function SecretsWorkspace({
             }
           />
         ) : (
-          <ViewfinderFrame>
-            <div className="reading-plate overflow-x-auto">
+          <Pane>
+            {/* Focus moves by row, so leave room for the sticky header. */}
+            <PaneScroll className="scroll-pt-row overflow-x-auto">
               <table ref={tableRef} className="w-full border-separate border-spacing-0 type-body md:table-fixed">
                 <caption className="sr-only">Secrets in {env.slug}</caption>
                 {/* Fixed widths from 768 up (Key takes the rest); below that the key cell stacks everything. By shows from 1280. */}
@@ -376,14 +356,14 @@ export function SecretsWorkspace({
                       <th
                         key={label}
                         scope="col"
-                        className={`sticky top-0 z-10 h-10 border-line border-b bg-surface px-3 text-left align-middle type-th text-foreground-3 ${cls}`}
+                        className={`sticky top-0 z-10 h-row border-line border-b bg-surface px-pane text-left align-middle type-th text-foreground-3 max-md:h-8 ${cls}`}
                       >
                         {label}
                       </th>
                     ))}
                     <th
                       scope="col"
-                      className="sticky top-0 z-10 h-10 border-line border-b bg-surface px-3 text-right align-middle type-th text-foreground-3 max-md:w-px"
+                      className="sticky top-0 z-10 h-row border-line border-b bg-surface px-pane text-right max-md:h-8 align-middle type-th text-foreground-3 max-md:w-px"
                     >
                       <span className="sr-only">Actions</span>
                     </th>
@@ -436,20 +416,18 @@ export function SecretsWorkspace({
                   </Button>
                 </div>
               ) : null}
-              {secrets.length > 0 ? (
-                <div className="flex items-center justify-between gap-2 border-line border-t bg-chrome px-3 py-2.5">
-                  <p className="type-caption tabular-nums text-foreground-3">
-                    {query.trim() && visible.length !== secrets.length
-                      ? `${visible.length} of ${plural(secrets.length, "secret", "secrets")}`
-                      : plural(secrets.length, "secret", "secrets")}
-                  </p>
-                  <span className="hidden type-caption text-foreground-3 sm:inline">
-                    J/K navigate · R reveal · C copy · Esc hide
-                  </span>
-                </div>
-              ) : null}
-            </div>
-          </ViewfinderFrame>
+            </PaneScroll>
+            {secrets.length > 0 ? (
+              <PaneFoot>
+                <p className="tabular-nums">
+                  {query.trim() && visible.length !== secrets.length
+                    ? `${visible.length} of ${plural(secrets.length, "secret", "secrets")}`
+                    : plural(secrets.length, "secret", "secrets")}
+                </p>
+                <span className="hidden sm:inline">J/K navigate · R reveal · C copy · Esc hide</span>
+              </PaneFoot>
+            ) : null}
+          </Pane>
         )}
 
         <p aria-live="polite" className="sr-only">
@@ -504,7 +482,7 @@ export function SecretsWorkspace({
         {deleteEnvOpen ? (
           <DeleteEnvDialog target={target} secretCount={secrets.length} onClose={() => setDeleteEnvOpen(false)} />
         ) : null}
-      </div>
+      </Page>
     </WorkspaceContext.Provider>
   );
 }

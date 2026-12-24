@@ -18,8 +18,18 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { tokenPrefix } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
-export function TokenRevealOnce({ created, onClose }: { created: TokenCreateResponse; onClose: () => void }) {
+export function TokenRevealOnce({
+  created,
+  onClose,
+  inset = false,
+}: {
+  created: TokenCreateResponse;
+  onClose: () => void;
+  /** Already inside a frame, so it draws none of its own. */
+  inset?: boolean;
+}) {
   const [copied, setCopied] = React.useState(false);
   const [everCopied, setEverCopied] = React.useState(false);
   const [visible, setVisible] = React.useState(false);
@@ -71,12 +81,13 @@ export function TokenRevealOnce({ created, onClose }: { created: TokenCreateResp
     else setConfirmOpen(true);
   }
 
+  const Frame = inset ? "section" : ViewfinderFrame;
   return (
-    <ViewfinderFrame
-      as="section"
+    <Frame
+      {...(inset ? null : { as: "section" as const })}
       id="new-token"
       aria-label="New API token"
-      className="q-panel-in scroll-mt-6 p-5 sm:p-6"
+      className={cn("q-panel-in scroll-mt-6", !inset && "p-5 sm:p-6")}
     >
       <div className="flex items-start gap-3">
         <div className="flex size-9 shrink-0 items-center justify-center bg-primary text-white">
@@ -169,6 +180,6 @@ export function TokenRevealOnce({ created, onClose }: { created: TokenCreateResp
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </ViewfinderFrame>
+    </Frame>
   );
 }

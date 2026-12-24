@@ -4,6 +4,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 /* Room for the astronaut in the middle and text on both sides. */
 @custom-variant wide (@media (min-width: 64rem) and (min-aspect-ratio: 5 / 4));
+/* Room to keep a whole page in the window and scroll only its data. In rem, so zooming in turns it off. */
+@custom-variant fit (@media (min-width: 64rem) and (min-height: 40rem));
 
 /* The same surface and ink tokens apply to both the workspace and portals. */
 :root {
@@ -128,6 +130,21 @@
   --shadow-float: var(--shadow-float);
 }
 
+/*
+ * Layout scale. Every control, row and pane takes its size from here: h-control, h-row, px-pane.
+ * Touch screens keep 44px targets through `max-sm:`.
+ */
+@theme {
+  /* Buttons in a page header, fields and segmented controls. */
+  --spacing-control: 2.25rem;
+  /* One line of a table. */
+  --spacing-row: 2.5rem;
+  /* The bar above or below the data in a pane. */
+  --spacing-bar: 2.75rem;
+  /* Inline padding of panes, their bars and their cells. */
+  --spacing-pane: 1rem;
+}
+
 /* Fonts: Fontshare General Sans (body), IBM Plex Mono (code), Departure Mono (11/22/33px pixel display). */
 @theme {
   --font-sans: "General Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
@@ -179,6 +196,18 @@
   letter-spacing: 0.04em;
   text-transform: uppercase;
   font-variant-numeric: tabular-nums;
+}
+/* The one h1 of a dashboard page. */
+@utility type-page {
+  font-family: var(--font-sans);
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  @media (min-width: 40rem) {
+    font-size: 28px;
+    line-height: 36px;
+  }
 }
 @utility type-title {
   font-family: var(--font-sans);
@@ -467,6 +496,47 @@
     inset: calc(var(--draft-ext) * -1) 0;
     border-left: 1px solid var(--draft-line);
     border-right: 1px solid var(--draft-line);
+  }
+
+  /*
+   * Pages that fit the window (`Page fit`). The masthead, page header, filters and pane bars stay put;
+   * only `PaneScroll` moves. When the parts above a pane need more room than there is, `main` scrolls
+   * instead. Below `fit` all of this is off and the document scrolls as usual.
+   */
+  @variant fit {
+    .app-shell:has(.page-fit) {
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+    }
+    .app-shell:has(.page-fit) > main {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+    }
+    .app-shell:has(.page-fit) > main,
+    .app-shell:has(.page-fit) .workspace,
+    .page-fit {
+      display: flex;
+      flex-direction: column;
+    }
+    .app-shell:has(.page-fit) .workspace,
+    .page-fit {
+      flex: 1;
+      min-height: 0;
+    }
+    /* As tall as its rows, up to the space that is left. */
+    .pane {
+      display: flex;
+      flex-direction: column;
+      min-height: 9rem;
+    }
+    .pane-scroll {
+      /* Holds the absolutely placed sr-only labels, which would otherwise make the page scroll. */
+      position: relative;
+      min-height: 0;
+      overflow-y: auto;
+    }
   }
 
   /* Borderless reading surface for tables, forms and payloads. */

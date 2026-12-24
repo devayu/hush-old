@@ -21,7 +21,7 @@ const MAX_VISIBLE = 5;
 
 const tabClass = (active: boolean) =>
   cn(
-    "q-tab relative z-10 inline-flex h-10 shrink-0 items-center max-sm:w-full max-sm:justify-center px-3.5 max-sm:px-2 max-[365px]:px-1 max-[365px]:text-xs type-body-strong outline-none transition-colors duration-150 max-sm:h-11",
+    "q-tab relative z-10 inline-flex h-control shrink-0 items-center max-sm:w-full max-sm:justify-center px-3.5 max-sm:px-2 max-[365px]:px-1 max-[365px]:text-xs type-body-strong outline-none transition-colors duration-150 max-sm:h-11",
     "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
     active ? "text-accent-text" : "text-foreground-2 hover:bg-hover hover:text-foreground",
   );

@@ -20,9 +20,12 @@ import {
   unlinkVercelAction,
 } from "@/app/(app)/[org]/vercel/actions";
 import { EmptyState } from "@/components/q/empty-state";
+import { Page } from "@/components/q/page";
 import { PageHeader } from "@/components/q/page-header";
+import { Pane, PaneBar, PaneScroll } from "@/components/q/pane";
 import { PendingLabel } from "@/components/q/pending-label";
 import { RelativeTime } from "@/components/q/relative-time";
+import { SearchField } from "@/components/q/search-field";
 import { Skeleton } from "@/components/q/skeleton";
 import { TruncatedText } from "@/components/q/truncated-text";
 import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
@@ -42,6 +45,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import type { ActionResult } from "@/lib/action-result";
+import { cn } from "@/lib/utils";
 import { DeployNote } from "./deploy-note";
 import { type HushProject, LinkDialog } from "./link-dialog";
 import { SkippedKeys, TARGET_NAMES, TargetStatus, useRefreshWhile } from "./target-state";
@@ -90,52 +94,53 @@ function ConnectionPanel({
   }
 
   return (
-    <ViewfinderFrame as="section" aria-label="Connection" className="p-0">
-      <div className="reading-plate grid gap-4 px-4 py-4 sm:px-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="grid min-w-0 gap-1">
-            <TruncatedText text={connection.team} className="type-body-strong" />
-            {connection.broken ? (
-              <p className="max-w-prose type-body text-pretty text-warning-text">
-                Vercel no longer lets hush in. Changes stay in hush until you connect this team again.
-              </p>
-            ) : (
-              <p className="type-caption text-foreground-3">
-                Connected <RelativeTime iso={connection.connectedAt} />
-              </p>
-            )}
-          </div>
-          {canManage ? (
-            <div className="flex flex-wrap items-center gap-4">
-              <GuardedButton variant="ghost" className="px-2 text-foreground-2" onClick={onDisconnect}>
-                Disconnect
-              </GuardedButton>
-              {connection.broken ? (
-                <GuardedButton variant="primary" onClick={onConnect}>
-                  Connect again
-                </GuardedButton>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-        {connection.broken ? null : (
-          <div className="flex items-start gap-3">
-            <Checkbox
-              id={id}
-              className="mt-0.5"
-              checked={addNew}
-              disabled={!canManage || blocked}
-              onCheckedChange={(v) => void toggle(v === true)}
-            />
-            <div className="grid gap-1">
-              <Label htmlFor={id}>Add new Vercel projects to hush</Label>
-              <p className="max-w-prose type-caption text-pretty text-foreground-3">
-                Each gets a hush project with the same name. prod goes to production and staging to preview.
-              </p>
-            </div>
-          </div>
+    <ViewfinderFrame
+      as="section"
+      aria-label="Connection"
+      className="flex shrink-0 flex-wrap items-center gap-x-8 gap-y-3 px-pane py-3"
+    >
+      <div className="grid min-w-0 gap-0.5">
+        <TruncatedText text={connection.team} className="type-body-strong" />
+        {connection.broken ? (
+          <p className="max-w-prose type-body text-pretty text-warning-text">
+            Vercel no longer lets hush in. Changes stay in hush until you connect this team again.
+          </p>
+        ) : (
+          <p className="type-caption text-foreground-3">
+            Connected <RelativeTime iso={connection.connectedAt} />
+          </p>
         )}
       </div>
+      {connection.broken ? null : (
+        <div className="flex min-w-0 flex-1 basis-80 items-start gap-3">
+          <Checkbox
+            id={id}
+            className="mt-0.5"
+            checked={addNew}
+            disabled={!canManage || blocked}
+            aria-describedby={`${id}-note`}
+            onCheckedChange={(v) => void toggle(v === true)}
+          />
+          <div className="grid gap-0.5">
+            <Label htmlFor={id}>Add new Vercel projects to hush</Label>
+            <p id={`${id}-note`} className="type-caption text-pretty text-foreground-3">
+              Each gets a hush project with the same name. prod goes to production and staging to preview.
+            </p>
+          </div>
+        </div>
+      )}
+      {canManage ? (
+        <div className="ml-auto flex shrink-0 flex-wrap items-center gap-4">
+          <GuardedButton variant="ghost" className="-mr-2 px-2 text-foreground-2" onClick={onDisconnect}>
+            Disconnect
+          </GuardedButton>
+          {connection.broken ? (
+            <GuardedButton variant="primary" onClick={onConnect}>
+              Connect again
+            </GuardedButton>
+          ) : null}
+        </div>
+      ) : null}
     </ViewfinderFrame>
   );
 }
@@ -156,69 +161,74 @@ function LinkedProjects({
   onUnlink: (link: VercelLinkState) => void;
 }) {
   return (
-    <ViewfinderFrame className="p-0">
-      <ul className="reading-plate divide-y divide-line">
-        {links.map((link) => (
-          <li
-            key={link.project}
-            className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-x-4 gap-y-3 px-4 py-4 type-body sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto] sm:px-5"
-          >
-            <div className="grid min-w-0 gap-1">
-              <WorkspaceLink
-                href={`/${org}/${link.project}`}
-                className="relative w-fit max-w-full truncate type-body-strong hover:underline"
-              >
-                {link.project}
-              </WorkspaceLink>
-              <TruncatedText text={`Vercel: ${link.vercelProject.name}`} className="type-caption text-foreground-3" />
-            </div>
-            <div className="grid min-w-0 gap-2">
-              {link.targets.length === 0 ? (
-                <p className="text-warning-text">Nothing is sent. Choose an environment again.</p>
-              ) : null}
-              {link.targets.map((t) => (
-                <div key={t.target} className="grid gap-1">
-                  <div className="flex flex-wrap items-baseline gap-x-3">
-                    <span>
-                      {TARGET_NAMES[t.target]} from <span className="type-mono-sm">{t.env}</span>
-                    </span>
-                    <TargetStatus target={t} />
+    <Pane>
+      <PaneScroll>
+        <ul className="divide-y divide-line">
+          {links.map((link) => (
+            <li
+              key={link.project}
+              className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-x-4 gap-y-2 px-pane py-3 type-body sm:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_auto]"
+            >
+              <div className="grid min-w-0 gap-1">
+                <WorkspaceLink
+                  href={`/${org}/${link.project}`}
+                  className="relative w-fit max-w-full truncate type-body-strong hover:underline"
+                >
+                  {link.project}
+                </WorkspaceLink>
+                <TruncatedText text={`Vercel: ${link.vercelProject.name}`} className="type-caption text-foreground-3" />
+              </div>
+              <div className="grid min-w-0 gap-2">
+                {link.targets.length === 0 ? (
+                  <p className="text-warning-text">Nothing is sent. Choose an environment again.</p>
+                ) : null}
+                {link.targets.map((t) => (
+                  <div key={t.target} className="grid gap-1">
+                    <div className="flex flex-wrap items-baseline gap-x-3">
+                      <span>
+                        {TARGET_NAMES[t.target]} from <span className="type-mono-sm">{t.env}</span>
+                      </span>
+                      <TargetStatus target={t} />
+                    </div>
+                    <div className="grid gap-1 type-caption text-foreground-3 empty:hidden">
+                      <SkippedKeys label="Not sent" skipped={t.skipped} />
+                    </div>
+                    {t.target === "production" && canManage && !paused ? <DeployNote org={org} link={link} /> : null}
                   </div>
-                  <div className="grid gap-1 type-caption text-foreground-3 empty:hidden">
-                    <SkippedKeys label="Not sent" skipped={t.skipped} />
-                  </div>
-                  {t.target === "production" && canManage && !paused ? <DeployNote org={org} link={link} /> : null}
-                </div>
-              ))}
-            </div>
-            {canManage ? (
-              <div className="-mx-2 flex items-center">
-                {paused ? null : (
+                ))}
+              </div>
+              {canManage ? (
+                <div className="-mx-2 flex items-center">
+                  {paused ? null : (
+                    <GuardedButton
+                      variant="ghost"
+                      className="px-2 text-foreground-2"
+                      aria-label={`Edit the link of ${link.project}`}
+                      onClick={() => onEdit(link)}
+                    >
+                      Edit
+                    </GuardedButton>
+                  )}
                   <GuardedButton
                     variant="ghost"
-                    className="px-2 text-foreground-2"
-                    aria-label={`Edit the link of ${link.project}`}
-                    onClick={() => onEdit(link)}
+                    className="px-2 text-foreground-2 hover:text-destructive-text"
+                    aria-label={`Unlink ${link.project}`}
+                    onClick={() => onUnlink(link)}
                   >
-                    Edit
+                    Unlink
                   </GuardedButton>
-                )}
-                <GuardedButton
-                  variant="ghost"
-                  className="px-2 text-foreground-2 hover:text-destructive-text"
-                  aria-label={`Unlink ${link.project}`}
-                  onClick={() => onUnlink(link)}
-                >
-                  Unlink
-                </GuardedButton>
-              </div>
-            ) : null}
-          </li>
-        ))}
-      </ul>
-    </ViewfinderFrame>
+                </div>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      </PaneScroll>
+    </Pane>
   );
 }
+
+/** Longer lists get a search field. */
+const MANY = 8;
 
 /** Vercel projects without a link. Each can be linked to a hush project by hand, or get a new one of its own name. */
 function OtherProjects({
@@ -237,14 +247,16 @@ function OtherProjects({
   onLink: (projects: HushProject[], vercel: VercelProjectItem) => void;
 }) {
   const id = React.useId();
+  const [query, setQuery] = React.useState("");
   const twin = (v: VercelProjectItem) => projects.find((p) => p.slug === slugFromVercelName(v.name));
   const fresh = others.filter((v) => !twin(v));
+  const shown = others.filter((v) => v.name.toLowerCase().includes(query.trim().toLowerCase()));
   if (others.length === 0) return null;
   return (
-    <section aria-labelledby={id} className="grid grid-cols-[minmax(0,1fr)] gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2 id={id} className="type-title">
-          In Vercel, not linked
+    <section aria-labelledby={id} className="flex min-h-0 min-w-0 flex-col gap-3">
+      <div className="flex min-h-8 shrink-0 flex-wrap items-center justify-between gap-4">
+        <h2 id={id} className="flex items-center gap-2 type-title">
+          Not linked <span className="type-label tabular-nums text-foreground-3">{others.length}</span>
         </h2>
         {fresh.length > 1 ? (
           <GuardedButton variant="secondary" disabled={adding !== null} onClick={() => onAdd(fresh, "all")}>
@@ -252,48 +264,63 @@ function OtherProjects({
           </GuardedButton>
         ) : null}
       </div>
-      <ViewfinderFrame className="p-0">
-        <ul className="reading-plate divide-y divide-line">
-          {others.map((v) => {
-            const same = twin(v);
-            return (
-              <li key={v.id} className="flex min-w-0 items-center justify-between gap-4 px-4 py-2 type-body sm:px-5">
-                <TruncatedText text={v.name} />
-                {same ? (
-                  <GuardedButton variant="ghost" className="px-2" onClick={() => onLink([same], v)}>
-                    Link to {same.slug.length > 24 ? "its twin" : same.slug}
-                  </GuardedButton>
-                ) : (
-                  <div className="flex shrink-0 items-center">
-                    {projects.length > 0 ? (
+      <Pane>
+        {others.length > MANY ? (
+          <PaneBar className="border-line border-b">
+            <SearchField label="Find in Vercel" value={query} onChange={setQuery} className="w-full" />
+          </PaneBar>
+        ) : null}
+        <PaneScroll>
+          {shown.length === 0 ? (
+            <p role="status" className="px-pane py-3 type-body text-foreground-2 [overflow-wrap:anywhere]">
+              No Vercel project matches “{query.trim()}”.
+            </p>
+          ) : null}
+          <ul className="divide-y divide-line">
+            {shown.map((v) => {
+              const same = twin(v);
+              return (
+                <li
+                  key={v.id}
+                  className="flex min-h-row min-w-0 items-center justify-between gap-4 px-pane py-1 type-body"
+                >
+                  <TruncatedText text={v.name} />
+                  {same ? (
+                    <GuardedButton variant="ghost" className="px-2" onClick={() => onLink([same], v)}>
+                      Link to {same.slug.length > 24 ? "its twin" : same.slug}
+                    </GuardedButton>
+                  ) : (
+                    <div className="flex shrink-0 items-center">
+                      {projects.length > 0 ? (
+                        <GuardedButton
+                          variant="ghost"
+                          className="px-2 text-foreground-2"
+                          aria-label={`Link ${v.name} to a hush project`}
+                          disabled={adding !== null}
+                          onClick={() => onLink(projects, v)}
+                        >
+                          Link
+                        </GuardedButton>
+                      ) : null}
                       <GuardedButton
                         variant="ghost"
-                        className="px-2 text-foreground-2"
-                        aria-label={`Link ${v.name} to a hush project`}
+                        className="px-2"
+                        aria-label={`Add ${v.name} to hush`}
                         disabled={adding !== null}
-                        onClick={() => onLink(projects, v)}
+                        onClick={() => onAdd([v], v.id)}
                       >
-                        Link
+                        <PendingLabel pending={adding === v.id} idle="Add to hush" busy="Adding…" />
                       </GuardedButton>
-                    ) : null}
-                    <GuardedButton
-                      variant="ghost"
-                      className="px-2"
-                      aria-label={`Add ${v.name} to hush`}
-                      disabled={adding !== null}
-                      onClick={() => onAdd([v], v.id)}
-                    >
-                      <PendingLabel pending={adding === v.id} idle="Add to hush" busy="Adding…" />
-                    </GuardedButton>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </ViewfinderFrame>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </PaneScroll>
+      </Pane>
       {partial ? (
-        <p className="type-caption text-foreground-3">
+        <p className="shrink-0 type-caption text-foreground-3">
           Your team has more projects than hush lists here. New ones are still added by themselves.
         </p>
       ) : null}
@@ -340,6 +367,8 @@ export function VercelView({
 
   const linkedIds = new Set(links.map((l) => l.vercelProject.id));
   const others = typeof vercel === "object" && vercel ? vercel.projects.filter((v) => !linkedIds.has(v.id)) : [];
+  // The second column holds the list from Vercel, its loading state or its error.
+  const twoColumns = live && canManage && (typeof vercel !== "object" || vercel === null || others.length > 0);
   const unlinked = projects.filter((p) => !links.some((l) => l.project === p.slug));
 
   // `?link=shop` from a project's page. It opens once, when the list from Vercel is here.
@@ -395,7 +424,7 @@ export function VercelView({
   }
 
   return (
-    <div className="mx-auto max-w-4xl">
+    <Page fit>
       <PageHeader
         title="Vercel"
         actions={
@@ -426,7 +455,7 @@ export function VercelView({
           }
         />
       ) : (
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-8">
+        <div className="flex min-h-0 flex-col gap-6">
           <ConnectionPanel
             org={org}
             connection={connection}
@@ -434,56 +463,68 @@ export function VercelView({
             onConnect={() => setConnecting(true)}
             onDisconnect={() => setAsking({ kind: "disconnect" })}
           />
-          <section aria-label="Linked projects" className="grid grid-cols-[minmax(0,1fr)] gap-4">
-            <h2 className="type-title">Linked projects</h2>
-            {links.length > 0 ? (
-              <LinkedProjects
-                org={org}
-                links={links}
-                paused={connection.broken}
-                canManage={canManage}
-                onEdit={(link) => {
-                  const project = projects.find((p) => p.slug === link.project);
-                  if (project) setLinking({ projects: [project], link, vercel: [link.vercelProject] });
-                }}
-                onUnlink={(link) => setAsking({ kind: "unlink", project: link.project })}
-              />
-            ) : (
-              <p className="type-body text-foreground-2">None yet. Add one from Vercel below.</p>
+          <div
+            className={cn(
+              "grid min-h-0 grid-cols-[minmax(0,1fr)] gap-8 fit:grid-rows-[minmax(0,1fr)]",
+              twoColumns &&
+                (links.length > 0
+                  ? "lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-10"
+                  : "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] lg:gap-10"),
             )}
-            <p className="max-w-prose type-caption text-pretty text-foreground-3">
-              A site uses a new value from its next deploy. When production is behind, you can redeploy it here.
-              Previews get new values with your next push. A key you delete in hush is removed from Vercel too, if hush
-              put it there.
-            </p>
-          </section>
-          {live && canManage ? (
-            vercel === null ? (
-              <div role="status" className="grid gap-3">
-                <span className="sr-only">Loading projects from Vercel</span>
-                <Skeleton className="w-44" />
-                <Skeleton className="h-28" />
-              </div>
-            ) : typeof vercel === "string" ? (
-              <div className="flex flex-wrap items-center gap-4 type-body">
-                <p role="alert" className="text-pretty text-warning-text">
-                  Couldn&apos;t list your Vercel projects. {vercel}
-                </p>
-                <Button variant="secondary" onClick={() => void loadProjects()}>
-                  Try again
-                </Button>
-              </div>
-            ) : (
-              <OtherProjects
-                others={others}
-                partial={vercel.partial}
-                projects={unlinked}
-                adding={adding}
-                onAdd={(list, key) => void add(list, key)}
-                onLink={(list, v) => setLinking({ projects: list, link: null, vercel: [v] })}
-              />
-            )
-          ) : null}
+          >
+            <section aria-labelledby="linked-title" className="flex min-h-0 min-w-0 flex-col gap-3">
+              <h2 id="linked-title" className="flex min-h-8 shrink-0 items-center gap-2 type-title">
+                Linked <span className="type-label tabular-nums text-foreground-3">{links.length}</span>
+              </h2>
+              {links.length > 0 ? (
+                <LinkedProjects
+                  org={org}
+                  links={links}
+                  paused={connection.broken}
+                  canManage={canManage}
+                  onEdit={(link) => {
+                    const project = projects.find((p) => p.slug === link.project);
+                    if (project) setLinking({ projects: [project], link, vercel: [link.vercelProject] });
+                  }}
+                  onUnlink={(link) => setAsking({ kind: "unlink", project: link.project })}
+                />
+              ) : (
+                <p className="type-body text-foreground-2">None yet. Link or add a project from Vercel.</p>
+              )}
+              <p className="max-w-prose shrink-0 type-caption text-pretty text-foreground-3">
+                A site uses a new value from its next deploy. When production is behind, you can redeploy it here.
+                Previews get new values with your next push. A key you delete in hush is removed from Vercel too, if
+                hush put it there.
+              </p>
+            </section>
+            {live && canManage ? (
+              vercel === null ? (
+                <div role="status" className="grid content-start gap-3">
+                  <span className="sr-only">Loading projects from Vercel</span>
+                  <Skeleton className="w-44" />
+                  <Skeleton className="h-28" />
+                </div>
+              ) : typeof vercel === "string" ? (
+                <div className="flex flex-wrap items-center gap-4 self-start type-body">
+                  <p role="alert" className="text-pretty text-warning-text">
+                    Couldn&apos;t list your Vercel projects. {vercel}
+                  </p>
+                  <Button variant="secondary" onClick={() => void loadProjects()}>
+                    Try again
+                  </Button>
+                </div>
+              ) : (
+                <OtherProjects
+                  others={others}
+                  partial={vercel.partial}
+                  projects={unlinked}
+                  adding={adding}
+                  onAdd={(list, key) => void add(list, key)}
+                  onLink={(list, v) => setLinking({ projects: list, link: null, vercel: [v] })}
+                />
+              )
+            ) : null}
+          </div>
         </div>
       )}
 
@@ -538,6 +579,6 @@ export function VercelView({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </Page>
   );
 }

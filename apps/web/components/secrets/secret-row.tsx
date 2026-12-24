@@ -17,8 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { relativeTime } from "@/lib/format";
-import { actorName, valueLines } from "@/lib/secrets";
+import { actorName, compactAge, valueLines } from "@/lib/secrets";
 import { cn } from "@/lib/utils";
 import { copyToClipboard, RevealCancelled, type RevealState, useReveal, useWorkspace } from "./reveal";
 
@@ -209,38 +208,41 @@ export const SecretRow = React.memo(function SecretRow({
   );
 
   return (
-    <tr data-secret-key={item.key} className="draft-row group h-12 max-md:h-14">
+    <tr data-secret-key={item.key} className="draft-row group h-row">
       <th
         scope="row"
-        className="max-w-0 border-line border-b px-3 py-2 text-left align-middle font-normal transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover"
+        className="max-w-0 border-line border-b px-pane py-1 text-left max-md:py-2 max-md:pr-1 align-middle font-normal transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover"
       >
         <TruncatedText
           text={item.key}
           className="type-mono font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere]"
         />
         {desktop ? null : (
-          <div className="mt-1.5 flex flex-col gap-1.5">
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 has-[.bg-revealed]:grid has-[.bg-revealed]:grid-cols-[minmax(0,1fr)]">
             {value}
-            <span className="truncate type-caption tabular-nums text-foreground-3" suppressHydrationWarning>
-              v{item.version} · {relativeTime(item.updatedAt)} · {actorName(item.updatedBy)}
+            <span
+              className="min-w-0 flex-1 basis-12 truncate type-caption tabular-nums text-foreground-3"
+              suppressHydrationWarning
+            >
+              v{item.version} · {compactAge(item.updatedAt)}
             </span>
           </div>
         )}
       </th>
-      <td className="max-w-0 border-line border-b px-3 py-1.5 align-middle transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover max-md:hidden">
+      <td className="max-w-0 border-line border-b px-pane py-1 align-middle transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover max-md:hidden">
         {desktop ? value : null}
       </td>
-      <td className="border-line border-b px-3 align-middle type-mono-sm tabular-nums text-foreground-2 transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover max-md:hidden">
+      <td className="border-line border-b px-pane align-middle type-mono-sm tabular-nums text-foreground-2 transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover max-md:hidden">
         v{item.version}
       </td>
-      <td className="border-line border-b px-3 align-middle whitespace-nowrap transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover max-md:hidden">
+      <td className="border-line border-b px-pane align-middle whitespace-nowrap transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover max-md:hidden">
         <RelativeTime
           iso={item.updatedAt}
           extra={`by ${actorName(item.updatedBy)}${item.updatedBy.type === "token" ? " (token)" : ""}`}
         />
       </td>
       {/* Stays in the DOM below 1280 at zero width so the fixed columns after it don't shift. */}
-      <td className="max-w-40 border-line border-b px-3 align-middle transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover max-md:hidden max-xl:px-0">
+      <td className="max-w-40 border-line border-b px-pane align-middle transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover max-md:hidden max-xl:px-0">
         <div className="max-xl:hidden">
           <ByCell item={item} />
         </div>

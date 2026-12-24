@@ -38,15 +38,15 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           >
             Skip to content
           </a>
-          <div className="min-h-dvh bg-background">
-            <div className="masthead relative isolate">
+          <div className="app-shell min-h-dvh bg-background">
+            <div className="masthead relative isolate shrink-0">
               <PixelField />
               <AppHeader me={me} vercel={config.vercel} />
             </div>
             <main
               id="content"
               tabIndex={-1}
-              className="mx-auto w-full max-w-[1392px] px-4 py-7 outline-none sm:px-8 sm:py-10 lg:px-12"
+              className="mx-auto w-full max-w-[1392px] px-4 py-6 outline-none sm:px-8 sm:py-7 lg:px-12"
             >
               <DegradedBanner />
               <div className="workspace w-full">{children}</div>

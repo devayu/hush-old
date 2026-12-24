@@ -1,5 +1,8 @@
 import { type ClassValue, clsx } from "clsx";
-import { twMerge } from "tailwind-merge";
+import { extendTailwindMerge } from "tailwind-merge";
+
+/** The layout scale from globals.css, so `h-row` replaces `h-8` like any other height. */
+const twMerge = extendTailwindMerge({ extend: { theme: { spacing: ["control", "row", "bar", "pane"] } } });
 
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));

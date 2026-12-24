@@ -2,6 +2,7 @@
 
 import type { MatrixCell, MatrixEnvSummary, MatrixKeyRow } from "@hush/shared";
 import * as React from "react";
+import { PaneScroll } from "@/components/q/pane";
 import { actorName, cellState, compactAge, shortTimestamp, spokenAge } from "@/lib/secrets";
 import { cn } from "@/lib/utils";
 import { useGridTooltip } from "./grid-tooltip";
@@ -44,14 +45,14 @@ const MatrixRow = React.memo(function MatrixRow({
   activeCol: number;
 }) {
   return (
-    <tr aria-rowindex={r + 2} className="group h-14 hover:bg-hover">
+    <tr aria-rowindex={r + 2} className="group h-row max-sm:h-13 hover:bg-hover">
       <th
         scope="row"
         data-cell={cellId(r, 0)}
         data-tip={row.key}
         data-tip-truncated=""
         tabIndex={activeCol === 0 ? 0 : -1}
-        className="sticky left-0 z-10 max-w-0 border-line border-r border-b bg-surface px-2 sm:px-5 text-left font-normal group-hover:shadow-[inset_0_0_0_9999px_var(--hover)]"
+        className="sticky left-0 z-10 max-w-0 border-line border-r border-b bg-surface px-2 sm:px-pane text-left font-normal group-hover:shadow-[inset_0_0_0_9999px_var(--hover)]"
       >
         <span
           data-truncates=""
@@ -87,7 +88,7 @@ const MatrixRow = React.memo(function MatrixRow({
             tabIndex={activeCol === c ? 0 : -1}
             suppressHydrationWarning
             className={cn(
-              "group/cell relative border-line border-b px-1 text-center whitespace-nowrap sm:px-5 sm:text-left",
+              "group/cell relative border-line border-b px-1 text-center whitespace-nowrap sm:px-pane sm:text-left",
               state !== "no-access" && "cursor-pointer transition-colors duration-150 hover:bg-elevated",
             )}
           >
@@ -251,10 +252,10 @@ export function DiffMatrix({
   }
 
   return (
-    <div className="relative">
-      <div
+    <div className="relative flex min-h-0 flex-col">
+      <PaneScroll
         ref={scrollRef}
-        className="reading-plate max-h-[max(240px,calc(100dvh-300px))] overflow-auto"
+        className="max-h-[max(240px,calc(100dvh-300px))] overflow-auto fit:max-h-none"
         style={{ scrollPaddingTop: pad.top, scrollPaddingLeft: pad.left }}
         {...tooltip.handlers}
       >
@@ -288,7 +289,7 @@ export function DiffMatrix({
               <th
                 ref={cornerRef}
                 scope="col"
-                className="sticky top-0 left-0 z-30 h-12 border-line border-r border-b bg-surface px-2 sm:px-5 text-left align-middle type-th text-foreground-3"
+                className="sticky top-0 left-0 z-30 h-row max-sm:h-12 border-line border-r border-b bg-surface px-2 sm:px-pane text-left align-middle type-th text-foreground-3"
               >
                 Key
               </th>
@@ -299,7 +300,7 @@ export function DiffMatrix({
                   <th
                     key={env.slug}
                     scope="col"
-                    className="sticky top-0 z-20 h-12 border-line border-b bg-surface px-1 align-middle font-normal sm:px-5 sm:text-left"
+                    className="sticky top-0 z-20 h-row max-sm:h-12 border-line border-b bg-surface px-1 align-middle font-normal sm:px-pane sm:text-left"
                   >
                     <div className="flex flex-col items-center sm:flex-row sm:items-baseline sm:gap-2">
                       <span className="max-w-full truncate type-body-strong max-sm:type-label" title={env.slug}>
@@ -321,7 +322,7 @@ export function DiffMatrix({
             ))}
           </tbody>
         </table>
-      </div>
+      </PaneScroll>
       {clippedRight ? (
         <div aria-hidden="true" className="pointer-events-none absolute inset-y-1.5 right-px w-px bg-frame" />
       ) : null}

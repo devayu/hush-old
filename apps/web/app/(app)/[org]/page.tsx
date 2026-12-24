@@ -1,19 +1,58 @@
-import type { ProjectsListResponse } from "@hush/shared";
+import type { ProjectsListResponse, TokensListResponse } from "@hush/shared";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { cookies } from "next/headers";
+import { notFound, redirect } from "next/navigation";
 import { ProjectsView } from "@/components/projects/projects-view";
+import { SetupView } from "@/components/setup/setup-view";
 import { apiFetch } from "@/lib/api";
+import { getAuthConfig } from "@/lib/auth-config";
+import { serverEnv } from "@/lib/env";
 import { load } from "@/lib/project";
 import { loadOrgPage } from "@/lib/session";
+import { defaultProject, SETUP_COOKIE, setupProgress, setupProject, usableTokens } from "@/lib/setup";
 
-export const metadata: Metadata = { title: "Projects · hush" };
+type Props = { params: Promise<{ org: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-export default async function ProjectsPage({ params }: { params: Promise<{ org: string }> }) {
-  const { org: slug } = await params;
-  const [org, data] = await loadOrgPage(slug, (orgSlug) =>
-    load(() => apiFetch<ProjectsListResponse>(`/v1/orgs/${orgSlug}/projects`)),
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  return { title: "setup" in (await searchParams) ? "Set up hush" : "Projects · hush" };
+}
+
+/** The project list. `?setup` shows the guided setup here, because any `/[org]/<name>` could be a project. */
+export default async function ProjectsPage({ params, searchParams }: Props) {
+  const [{ org: slug }, query, jar] = await Promise.all([params, searchParams, cookies()]);
+  const open = "setup" in query;
+  const offer = !jar.has(SETUP_COOKIE);
+  const [org, [data, tokens]] = await loadOrgPage(slug, (orgSlug) =>
+    Promise.all([
+      load(() => apiFetch<ProjectsListResponse>(`/v1/orgs/${orgSlug}/projects`)),
+      // Only the setup needs these. Without them the project list still works.
+      open || offer ? apiFetch<TokensListResponse>(`/v1/orgs/${orgSlug}/tokens`).catch(() => null) : null,
+    ]),
   );
   if (!data) notFound();
 
-  return <ProjectsView org={{ slug: org.slug, name: org.name }} projects={data.projects} />;
+  if (open) {
+    return (
+      <SetupView
+        org={org.slug}
+        projects={data.projects.map(setupProject)}
+        tokens={usableTokens(tokens?.tokens ?? [])}
+        apiUrl={new URL(serverEnv().apiUrl).origin}
+        vercel={(await getAuthConfig()).vercel}
+      />
+    );
+  }
+  if (offer && data.projects.length === 0) redirect(`/${org.slug}?setup`);
+
+  const progress =
+    offer && tokens
+      ? setupProgress(defaultProject(data.projects.map(setupProject)), usableTokens(tokens.tokens))
+      : null;
+  return (
+    <ProjectsView
+      org={{ slug: org.slug, name: org.name }}
+      projects={data.projects}
+      setup={progress && progress.next !== "run" ? { next: progress.next, count: progress.count } : null}
+    />
+  );
 }

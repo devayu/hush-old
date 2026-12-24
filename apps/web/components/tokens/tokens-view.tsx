@@ -8,11 +8,12 @@ import { toast } from "sonner";
 import { revokeTokenAction, setTokenAlertsAction } from "@/app/(app)/[org]/actions";
 import { EmptyState } from "@/components/q/empty-state";
 import { Mark } from "@/components/q/mark";
+import { Page } from "@/components/q/page";
 import { PageHeader } from "@/components/q/page-header";
+import { Pane, PaneScroll } from "@/components/q/pane";
 import { PendingLabel } from "@/components/q/pending-label";
 import { RelativeTime } from "@/components/q/relative-time";
 import { TruncatedText } from "@/components/q/truncated-text";
-import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
 import { GuardedButton, UNAVAILABLE_TOOLTIP, useActionFailure, useWritesBlocked } from "@/components/q/write-guard";
 import { useAccount } from "@/components/shell/account";
 import { ProofDialog } from "@/components/shell/proof-dialog";
@@ -29,7 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDate, formatTimestamp, tokenLimit, tokenPrefix, tokenStatus } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { CliGuide } from "./cli-guide";
+import { CliGuide, type GuideWay } from "./cli-guide";
 import { CreateTokenPanel, type ProjectOption } from "./create-token-panel";
 import { TokenRevealOnce } from "./token-reveal-once";
 
@@ -62,7 +63,7 @@ function StatusCell({ token }: { token: TokenMeta }) {
         suppressHydrationWarning
       >
         <Mark kind="solid" />
-        Expires in {s.days} {s.days === 1 ? "day" : "days"}
+        Expires in {s.in}
       </span>
     );
   }
@@ -112,11 +113,14 @@ function TokenList({
     ? "sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_7rem]"
     : "sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_4rem]";
   return (
-    <ViewfinderFrame className="p-0">
-      <div className="reading-plate">
+    <Pane>
+      <PaneScroll>
         <div
           aria-hidden="true"
-          className={cn("hidden gap-4 bg-chrome px-5 py-3 type-label text-foreground-3 sm:grid", columns)}
+          className={cn(
+            "sticky top-0 z-10 hidden h-9 items-center gap-4 border-line border-b bg-surface px-pane type-th text-foreground-3 sm:grid",
+            columns,
+          )}
         >
           <span>Token</span>
           <span>Access</span>
@@ -127,13 +131,13 @@ function TokenList({
             <li
               key={token.id}
               className={cn(
-                "grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-3 px-4 py-4 type-body sm:items-center sm:px-5",
+                "grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-2 px-pane py-3 type-body sm:items-center sm:py-2.5",
                 columns,
               )}
             >
               <div
                 className={cn(
-                  "col-span-2 row-start-1 grid min-w-0 gap-1 max-sm:col-start-1 sm:col-span-1 sm:row-auto",
+                  "col-span-2 row-start-1 grid min-w-0 gap-0.5 max-sm:col-start-1 sm:col-span-1 sm:row-auto",
                   onAlerts ? "max-sm:pr-28" : "max-sm:pr-20",
                 )}
               >
@@ -145,14 +149,14 @@ function TokenList({
                 />
                 <code className="type-mono-sm text-foreground-3">{tokenPrefix(token)}</code>
               </div>
-              <div className="grid min-w-0 gap-1">
+              <div className="grid min-w-0 gap-0.5">
                 <span>{ACCESS[token.scope]}</span>
                 <TruncatedText
                   text={tokenLimit(token)}
                   className={token.projectSlug ? "type-mono-sm text-foreground-3" : "type-caption text-foreground-3"}
                 />
               </div>
-              <div className="grid min-w-0 gap-1">
+              <div className="grid min-w-0 gap-0.5">
                 {token.revokedAt ? (
                   <time dateTime={token.revokedAt} suppressHydrationWarning>
                     Revoked {formatDate(token.revokedAt)}
@@ -192,8 +196,8 @@ function TokenList({
             </li>
           ))}
         </ul>
-      </div>
-    </ViewfinderFrame>
+      </PaneScroll>
+    </Pane>
   );
 }
 
@@ -202,10 +206,10 @@ function RevokedSection({ tokens }: { tokens: TokenMeta[] }) {
   const id = React.useId();
   if (tokens.length === 0) return null;
   return (
-    <section className="flex flex-col gap-2">
+    <section className="flex min-h-0 flex-col gap-3">
       <Button
         variant="ghost"
-        className="w-fit px-2 text-foreground-3"
+        className="w-fit shrink-0 px-2 text-foreground-3"
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((v) => !v)}
@@ -217,7 +221,7 @@ function RevokedSection({ tokens }: { tokens: TokenMeta[] }) {
         )}
         Revoked <span className="tabular-nums">({tokens.length})</span>
       </Button>
-      <div id={id} hidden={!open}>
+      <div id={id} hidden={!open} className="min-h-0 flex-col [&:not([hidden])]:flex">
         {open && <TokenList tokens={tokens} />}
       </div>
     </section>
@@ -241,6 +245,7 @@ export function TokensView({
   const blocked = useWritesBlocked();
   const [tokens, setTokens] = React.useState(initial);
   const [step, setStep] = React.useState("install");
+  const [way, setWay] = React.useState<GuideWay>("agent");
   const [guideTarget, setGuideTarget] = React.useState<TokenMeta | null>(null);
   const [creating, setCreating] = React.useState(false);
   const [created, setCreated] = React.useState<TokenCreateResponse | null>(null);
@@ -273,7 +278,9 @@ export function TokensView({
     setCreating(false);
     setCreated(res);
     setGuideTarget(res.meta);
+    // Either way of setting up needs this step, and it is the only one that uses the token.
     setStep("login");
+    setWay("terminal");
     setTokens((list) => [res.meta, ...list.filter((t) => t.id !== res.meta.id)]);
     router.refresh();
   }
@@ -347,8 +354,11 @@ export function TokensView({
   ) : null;
 
   return (
-    <div className="grid min-w-0 items-start gap-10 xl:grid-cols-[minmax(0,1fr)_minmax(390px,35%)] xl:gap-12">
-      <div className="min-w-0">
+    <Page
+      fit
+      className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 fit:grid xl:grid-cols-[minmax(0,1fr)_minmax(380px,34%)] xl:items-stretch xl:gap-10 fit:xl:grid-rows-[minmax(0,1fr)]"
+    >
+      <div className="flex min-h-0 min-w-0 flex-col">
         <PageHeader
           title="API tokens"
           actions={
@@ -363,15 +373,20 @@ export function TokensView({
         />
         <a
           href="#how-to-use"
-          className="mb-5 inline-flex items-center gap-2 type-body-strong text-accent-text hover:underline xl:hidden"
+          className="mb-4 inline-flex w-fit items-center gap-2 type-body-strong text-accent-text hover:underline xl:hidden"
         >
           <TerminalIcon className="size-4" aria-hidden="true" />
-          Set up with an agent or the CLI
+          Set up a computer
         </a>
-        <div className="flex flex-col gap-6">
+        <div className="flex min-h-0 flex-col gap-5">
           {panel}
           {active.length > 0 ? (
-            <section ref={listRef} tabIndex={-1} aria-label={`API tokens in ${org.name}`} className="outline-offset-2">
+            <section
+              ref={listRef}
+              tabIndex={-1}
+              aria-label={`API tokens in ${org.name}`}
+              className="flex min-h-0 flex-col outline-offset-2"
+            >
               <TokenList
                 tokens={active}
                 onRevoke={setTarget}
@@ -401,6 +416,8 @@ export function TokensView({
         target={guideTarget}
         step={step}
         onStep={setStep}
+        way={way}
+        onWay={setWay}
         showingToken={!!created}
       />
       {silencing ? (
@@ -447,6 +464,6 @@ export function TokensView({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </Page>
   );
 }

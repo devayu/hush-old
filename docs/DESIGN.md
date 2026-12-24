@@ -2,6 +2,40 @@
 
 Hush uses a cobalt navigation bar, square reading surfaces and a tilted white label with a pixel lock. The same lock appears on project folders and the app icon. `app/favicon.ico` and `public/apple-touch-icon.png` are drawn from `app/icon.svg`; mail apps use them as the sender picture, so redraw both when the icon changes. The sign-in page pairs a cobalt halftone astronaut in a hush pose with a plain reading surface.
 
+Run the web app in development and open `/_design` for the live reference: every token, type role and shared component, drawn by the shipped code. It is a 404 in production. This file holds the rules. When you add a shared component or token, add it to `components/design/design-view.tsx` too.
+
+## Building a page
+
+Compose pages from these parts in `apps/web/components/q`. Do not rebuild them in a feature folder.
+
+| Part | Use |
+|---|---|
+| `Page` | The root of every dashboard page. `fit` keeps the whole page in the window |
+| `PageHeader` | The title, short status beside it (`meta`) and actions on the right |
+| `Pane`, `PaneBar`, `PaneScroll`, `PaneFoot` | Framed data: controls, the part that scrolls, then counts, paging and shortcut hints |
+| `SearchField` | Every search and filter field, with its shortcut key and a clear button |
+| `EmptyState` | Nothing here yet, with the one action that starts it |
+| `Command` | A terminal command with a copy button. Never holds a credential |
+| `CoverageBar`, `Mark`, `Kbd` | Keys set out of all keys, a state square beside its word, a shortcut key |
+
+**One screen first.** `Page fit` works in windows of at least 64rem by 40rem (the `fit:` variant). There the header, filters and pane bars stay in view and only `PaneScroll` moves. In smaller windows and at high zoom the page scrolls as usual, so nothing is cut off. A page that lists cards (`/[org]`) does not use `fit`.
+
+- Put a second group beside the first, not under it, once there is room: tokens and setup, linked and not linked.
+- Show one way at a time behind a `ToggleGroup` when there are two ways to do the same thing.
+- A box that scrolls on its own needs `relative`. Otherwise the hidden `sr-only` labels inside it make the page scroll. `PaneScroll` has it.
+- Sticky rows inside a pane stay below `z-[15]`, where the frame lines are drawn.
+
+**Layout scale.** Sizes come from `@theme` in `app/globals.css`. Use them as `h-control`, `h-row`, `min-h-bar` and `px-pane`.
+
+| Name | Size | Use |
+|---|---|---|
+| `control` | 36px | Buttons in a page header, fields, segmented controls |
+| `row` | 40px | One line of a table |
+| `bar` | 44px | The bar above or below data |
+| `pane` | 16px | Inline padding of panes, their bars and their cells |
+
+Controls grow to 44px on touch screens. Leave 8px inside a group and at least 16px between groups.
+
 ## Layout and alignment
 
 The main navigation shares a centered, 1296px content column with the workspace. It moves to a full second row on phones. Keep Projects, Tokens, Vercel and Audit log visible; Vercel shows only when the API has it turned on. Put account actions and the theme switch at the right. Align page titles to the left and actions to the right, wrapping the actions on narrow screens. Keep forms and tables left aligned. Center the sign-in heading and empty states.
@@ -34,7 +68,7 @@ The root palette in `apps/web/app/globals.css` also styles portal content. The m
 ## Typography
 
 - General Sans from Fontshare carries body copy, navigation, table headings, counts and controls. The system sans stack covers offline use.
-- Use self-hosted Departure Mono at 11px for shortcut labels, 22px for the wordmark and secondary headings, and 33px for the sign-in wordmark. Use General Sans for dashboard page titles. Balance multiline display text on narrow screens.
+- Use self-hosted Departure Mono at 11px for shortcut labels, 22px for the wordmark and secondary headings, and 33px for the sign-in wordmark. Use General Sans for dashboard page titles, always with `type-page` (28px, 24px on phones). Balance multiline display text on narrow screens.
 - Use IBM Plex Mono for secret names, values, commands and JSON.
 
 ## Motion and texture
@@ -66,13 +100,16 @@ The root palette in `apps/web/app/globals.css` also styles portal content. The m
 - `ProofFields` in `components/shell/account.tsx` is the only place that asks a signed-in user to confirm who they are. Reuse it for new sensitive actions. It offers a passkey under the field when the user has one. `ProofDialog` wraps it for a single step: opening many secrets, turning token alerts off. `ProofForm` is its body, for a dialog that needs more than one step.
 - Delete account is the last item in the account menu and the only red one. Its dialog says what goes and that it can't be undone, asks for proof, and then confirms and says how long backups keep a copy.
 - The bot check on `/login/sign-up` takes no space unless Cloudflare wants a click. If it can't load, the form says so and offers a retry.
-- `/[org]` shows a project grid with key counts and clickable environment coverage bars. With multiple projects, show search and a missing-values filter. Keep a searchable project directory beside the comparison and secrets views on desktop and behind Switch project on small screens. Each environment shows the number of keys set over the number of distinct project keys. Solid ink marks present keys, muted dither marks missing keys and a blank bar indicates an empty project.
-- `/[org]/[project]` places a single expandable missing-value count and sort control above the comparison grid. Expand the count for per-environment fill and copy actions. On phones, keep three environment columns visible by hiding the age and stacking column labels above counts. Keep arrow-key navigation and sticky columns.
-- `/[org]/[project]/[env]` keeps import and add actions in the same order as Overview. Place the key filter beside the tabs when space allows.
-- `/[org]/tokens` keeps creation inline. New tokens start masked in a one-time copy panel. The CLI guide opens to sign-in after creation and never puts a credential in a command. The bell on each token shows whether email alerts are on; it appears only when the API can send email.
-- `/[org]/vercel` has three states: an empty state with one action, connected, and cut off by Vercel. Connected shows the team, the linked projects with a line for each target, and Vercel projects without a link. Each of those offers Link, to any unlinked hush project, and Add to hush, which makes one of the same name. A shared name offers only its twin. A new link is made in a dialog with two steps: choose, then see which keys are added or replaced. A key Vercel already had from elsewhere is named under its target, with what to do. The page reads itself again while something is being sent. `DeployNote` appears under production, here and in `VercelLine`, only while the live site is older than the values, and offers Redeploy to owners and admins. `/vercel/callback` finishes a connection and explains a failure in place.
-- `VercelLine` under the environment tabs says where the secrets on this page go and whether they arrived. It is plain text on the workspace, not a panel.
-- `/[org]/audit` groups events by day. Keep category, project and text filters above the log, with local or UTC timestamps and NDJSON export.
+- `/[org]?setup` is the guided setup. It lives on `/[org]` because any `/[org]/<name>` could be a project. Four steps: create a project, add secrets, connect a computer, run the app. An account with no projects lands here. The steps are read from real data in `lib/setup.ts`, so closing the tab loses nothing. Steps sit in a cobalt rail on desktop and in a row on phones; the current one has `aria-current="step"` and a filled number, a done one has a check. Every step after the first can be opened or skipped. Each step has one primary action.
+- The computer step makes a read only, 90 day token for one environment, then reads the page again every 2.5 seconds for up to ten minutes until that token is used. It never puts the token in a command.
+- Finish and Skip set the `setup-done` cookie on `/[org]` for a year. Until then, a half-finished setup shows as one line above the project list. Tokens always links back to it.
+- `/[org]` shows a project grid with key counts and clickable environment coverage bars. A card is one line of name and status over one row of environments. With multiple projects, show search and a missing-values filter. Keep a searchable project directory beside the comparison and secrets views on desktop and behind Switch project on small screens. Each environment shows the number of keys set over the number of distinct project keys. Solid ink marks present keys, muted dither marks missing keys and a blank bar indicates an empty project.
+- `/[org]/[project]` places a single expandable missing-value count and sort control above the comparison grid. Expand the count for per-environment fill and copy actions. On phones, keep three environment columns visible by hiding the age and stacking column labels above counts. Keep arrow-key navigation, sticky columns and the sticky header row.
+- `/[org]/[project]/[env]` keeps import and add actions in the same order as Overview. Place the key filter beside the tabs when space allows. The key count and shortcut hints stay in the pane foot. On phones a row is the key, then the veil and its version on one line; a revealed value takes the full line.
+- `/[org]/tokens` puts the token list beside Set up a computer, which shows one way at a time: With an agent or By hand. It keeps creation inline. New tokens start masked in a one-time copy panel. The guide switches to By hand and opens at sign-in after creation and never puts a credential in a command. The bell on each token shows whether email alerts are on; it appears only when the API can send email.
+- `/[org]/vercel` has three states: an empty state with one action, connected, and cut off by Vercel. Connected shows the team in one row, then two columns with counts: linked projects with a line for each target, and Vercel projects without a link. More than eight unlinked projects get a search field. Each of those offers Link, to any unlinked hush project, and Add to hush, which makes one of the same name. A shared name offers only its twin. A new link is made in a dialog with two steps: choose, then see which keys are added or replaced. A key Vercel already had from elsewhere is named under its target, with what to do. The page reads itself again while something is being sent. `DeployNote` appears under production, here and in `VercelLine`, only while the live site is older than the values, and offers Redeploy to owners and admins. `/vercel/callback` finishes a connection and explains a failure in place.
+- `VercelLine` beside the project title says where the secrets on this page go and whether they arrived. It is plain text on the workspace, not a panel.
+- `/[org]/audit` groups events by day under sticky column and day headers. Load older events stays in the pane foot. Keep category, project and text filters above the log, with local or UTC timestamps and NDJSON export.
 
 ## Secret safety and accessibility
 

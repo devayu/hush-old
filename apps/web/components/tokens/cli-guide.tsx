@@ -1,48 +1,18 @@
 "use client";
 
 import { DEFAULT_API_URL, SITE_URL, type TokenMeta } from "@hush/shared";
-import { CheckIcon, ChevronDownIcon, CopyIcon, TerminalIcon } from "lucide-react";
+import { ChevronDownIcon } from "lucide-react";
 import { Accordion } from "radix-ui";
 import * as React from "react";
-import { toast } from "sonner";
+import { Command } from "@/components/q/command";
 import { CopyPrompt } from "@/components/q/copy-prompt";
-import { PixelField } from "@/components/q/pixel-field";
 import { WorkspaceLink } from "@/components/q/workspace-link";
-import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { promptFor } from "@/lib/agent-prompt";
 
-function Command({ children: command }: { children: string }) {
-  const [copied, setCopied] = React.useState(false);
-  React.useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(timer);
-  }, [copied]);
-
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(command);
-      setCopied(true);
-    } catch {
-      toast("Select the command and copy it manually.");
-    }
-  }
-
-  return (
-    <div className="flex min-w-0 items-center gap-2 bg-surface py-1 pr-1 pl-3 text-foreground">
-      <code className="min-w-0 flex-1 select-all py-2 type-mono whitespace-pre-wrap [overflow-wrap:anywhere]">
-        {command}
-      </code>
-      <Button size="icon" variant="ghost" aria-label={copied ? "Copied" : `Copy ${command}`} onClick={copy}>
-        {copied ? <CheckIcon className="q-check" /> : <CopyIcon />}
-      </Button>
-    </div>
-  );
-}
-
-const runners = { npm: "npm run dev", Bun: "bun run dev", pnpm: "pnpm dev", Node: "node server.js" };
-type Runner = keyof typeof runners;
+/** How each tool starts an app. */
+export const runners = { npm: "npm run dev", Bun: "bun run dev", pnpm: "pnpm dev", Node: "node server.js" };
+export type Runner = keyof typeof runners;
 
 function RunApp() {
   const [runner, setRunner] = React.useState<Runner>("npm");
@@ -89,14 +59,14 @@ function Step({
   return (
     <Accordion.Item value={id} className="group min-w-0 border-b border-line">
       <Accordion.Header>
-        <Accordion.Trigger className="flex min-h-14 w-full items-center gap-3 text-left text-foreground-2 transition-colors hover:text-foreground data-[state=open]:text-foreground">
+        <Accordion.Trigger className="flex min-h-11 w-full items-center gap-3 text-left text-foreground-2 transition-colors hover:text-foreground data-[state=open]:text-foreground">
           <span
             aria-hidden="true"
             className="grid size-6 shrink-0 place-items-center type-pixel-11 text-foreground-3 transition-colors group-data-[state=open]:bg-primary group-data-[state=open]:text-white"
           >
             {number}
           </span>
-          <span className="flex-1 text-[15px] font-medium group-data-[state=open]:font-semibold">{title}</span>
+          <span className="flex-1 type-body-strong">{title}</span>
           <ChevronDownIcon
             aria-hidden="true"
             className="size-4 text-foreground-3 motion-safe:transition-transform group-data-[state=open]:rotate-180"
@@ -104,7 +74,7 @@ function Step({
         </Accordion.Trigger>
       </Accordion.Header>
       <Accordion.Content className="cli-step overflow-hidden">
-        <div className="flex flex-col gap-3 pb-5 type-body leading-[1.55] text-foreground-2 sm:pl-9 [&_p_code]:type-mono [&_p_code]:text-foreground [&_p_code]:[overflow-wrap:anywhere]">
+        <div className="flex flex-col gap-2.5 pb-4 type-body text-foreground-2 sm:pl-9 [&_p_code]:type-mono [&_p_code]:text-foreground [&_p_code]:[overflow-wrap:anywhere]">
           {children}
         </div>
       </Accordion.Content>
@@ -112,57 +82,102 @@ function Step({
   );
 }
 
+export type GuideWay = "agent" | "terminal";
+
 type GuideProps = {
   org: string;
   apiUrl: string;
   target: Pick<TokenMeta, "projectSlug" | "envSlug"> | null;
   step: string;
   onStep: (step: string) => void;
+  way: GuideWay;
+  onWay: (way: GuideWay) => void;
   showingToken: boolean;
 };
 
-export function CliGuide({ org, apiUrl, target, step, onStep, showingToken }: GuideProps) {
-  const init = target?.projectSlug ? `hush init -p ${target.projectSlug} -e ${target.envSlug ?? "dev"}` : "hush init";
-  // The CLI already talks to hosted hush. Any other copy has to be named.
-  const api = apiUrl === DEFAULT_API_URL ? "" : ` --api ${apiUrl}`;
+/** The CLI already talks to hosted hush. Any other copy has to be named. */
+export const apiFlag = (apiUrl: string) => (apiUrl === DEFAULT_API_URL ? "" : ` --api ${apiUrl}`);
+
+export function AgentPrompt({
+  apiUrl,
+  project,
+  env,
+}: {
+  apiUrl: string;
+  project?: string | null;
+  env?: string | null;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+      <CopyPrompt size="form" text={promptFor({ apiUrl, project, env })} />
+      {/* A new tab, because leaving this page would lose a token that is only shown once. */}
+      <a
+        href="/agents"
+        target="_blank"
+        rel="noreferrer"
+        className="flex min-h-9 items-center type-body-strong text-accent-text underline underline-offset-4 max-sm:min-h-11"
+      >
+        Read the prompt
+        <span className="sr-only"> (opens in a new tab)</span>
+      </a>
+    </div>
+  );
+}
+
+export function CliGuide({ org, apiUrl, target, step, onStep, way, onWay, showingToken }: GuideProps) {
   return (
     <aside
       id="how-to-use"
       tabIndex={-1}
-      aria-label="Set up hush"
-      className="min-w-0 scroll-mt-6 outline-none xl:border-l xl:border-line xl:pl-9"
+      aria-labelledby="guide-title"
+      className="flex min-w-0 scroll-mt-6 flex-col gap-4 outline-none xl:min-h-0 xl:border-line xl:border-l xl:pl-8"
     >
-      <section aria-labelledby="agent-title" className="mb-10 flex flex-col items-start gap-3">
-        <h2 id="agent-title" className="text-xl font-semibold tracking-tight">
-          Let your agent set it up
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-3 xl:min-h-9">
+        <h2 id="guide-title" className="type-title">
+          Set up a computer
         </h2>
-        <p className="type-body leading-[1.55] text-foreground-2">
-          Paste this prompt into Claude Code, Codex or Cursor. It installs hush, connects your project and starts your
-          app. You sign in yourself, so your token stays out of the chat.
-        </p>
-        <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-2">
-          <CopyPrompt size="form" text={promptFor({ apiUrl, project: target?.projectSlug, env: target?.envSlug })} />
-          {/* A new tab, because leaving this page would lose a token that is only shown once. */}
-          <a
-            href="/agents"
-            target="_blank"
-            rel="noreferrer"
-            className="flex min-h-11 items-center type-body-strong text-accent-text underline underline-offset-4"
-          >
-            Read the prompt
-            <span className="sr-only"> (opens in a new tab)</span>
-          </a>
-        </div>
-      </section>
-      <div className="mb-5 flex items-center gap-3">
-        <span className="relative grid size-10 shrink-0 place-items-center overflow-hidden bg-primary text-white">
-          <PixelField compact />
-          <TerminalIcon aria-hidden="true" className="size-5" />
-        </span>
-        <h2 id="guide-title" className="text-xl font-semibold tracking-tight">
-          How to use the CLI
-        </h2>
+        <ToggleGroup
+          type="single"
+          aria-label="How to set it up"
+          value={way}
+          onValueChange={(v) => v && onWay(v as GuideWay)}
+        >
+          <ToggleGroupItem value="agent">With an agent</ToggleGroupItem>
+          <ToggleGroupItem value="terminal">By hand</ToggleGroupItem>
+        </ToggleGroup>
       </div>
+      {way === "agent" ? (
+        <div className="flex flex-col items-start gap-3">
+          <p className="max-w-prose type-body text-pretty text-foreground-2">
+            Paste this prompt into Claude Code, Codex or Cursor. It installs hush, connects your project and starts your
+            app. You sign in yourself, so your token stays out of the chat.
+          </p>
+          <AgentPrompt apiUrl={apiUrl} project={target?.projectSlug} env={target?.envSlug} />
+          {showingToken ? null : (
+            <p className="type-body text-foreground-2">
+              First time?{" "}
+              <WorkspaceLink
+                className="relative font-medium text-accent-text underline underline-offset-4"
+                href={`/${org}?setup`}
+              >
+                Use the guided setup
+              </WorkspaceLink>
+              .
+            </p>
+          )}
+        </div>
+      ) : (
+        <CliSteps org={org} apiUrl={apiUrl} target={target} step={step} onStep={onStep} showingToken={showingToken} />
+      )}
+    </aside>
+  );
+}
+
+function CliSteps({ org, apiUrl, target, step, onStep, showingToken }: Omit<GuideProps, "way" | "onWay">) {
+  const init = target?.projectSlug ? `hush init -p ${target.projectSlug} -e ${target.envSlug ?? "dev"}` : "hush init";
+  const api = apiFlag(apiUrl);
+  return (
+    <div className="relative xl:-mr-3 xl:min-h-0 xl:overflow-y-auto xl:pr-3">
       <Accordion.Root type="single" collapsible value={step} onValueChange={onStep} className="border-t border-line">
         <Step id="install" number="01" title="Set up the CLI">
           <p>
@@ -208,8 +223,8 @@ export function CliGuide({ org, apiUrl, target, step, onStep, showingToken }: Gu
             an expiry and choose <strong>Read only</strong> to run your app.
           </p>
           <p>
-            Use read and write access only to make changes from the CLI. Keep the new token panel open until you sign
-            in.
+            For a one-off job, choose <strong>1 hour</strong>. Use read and write access only to make changes from the
+            CLI. Keep the new token panel open until you sign in.
           </p>
         </Step>
         <Step id="login" number="04" title="Sign in from your terminal">
@@ -254,6 +269,6 @@ export function CliGuide({ org, apiUrl, target, step, onStep, showingToken }: Gu
           <Command>{`hush logout --keep-token${api}`}</Command>
         </Step>
       </Accordion.Root>
-    </aside>
+    </div>
   );
 }

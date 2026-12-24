@@ -5,7 +5,7 @@ import { WorkspaceLink } from "@/components/q/workspace-link";
 import { DeployNote } from "./deploy-note";
 import { TARGET_NAMES, TargetStatus, useRefreshWhile } from "./target-state";
 
-const linkClass = "relative type-body-strong text-accent-text hover:underline max-sm:py-2";
+const linkClass = "relative type-body-strong text-accent-text hover:underline max-sm:py-1";
 
 /** One line on a project's pages: where its secrets go in Vercel, and whether they are there. */
 export function VercelLine({
@@ -25,7 +25,7 @@ export function VercelLine({
   const targets = link?.targets.filter((t) => !env || t.env === env) ?? [];
   useRefreshWhile(targets.some((t) => t.status === "pending"));
   return (
-    <div className="mb-5 flex flex-wrap items-center gap-x-5 gap-y-1 type-body">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 type-body">
       {targets.map((t) => (
         <span key={t.target} className="inline-flex flex-wrap items-center gap-x-2">
           <span className="text-foreground-3">

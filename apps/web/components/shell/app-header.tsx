@@ -47,7 +47,7 @@ export function AppHeader({ me, vercel }: { me: MeResponse | null; vercel: boole
                 key={href}
                 href={href}
                 aria-current={active === href ? "page" : undefined}
-                className="q-tab relative flex h-11 flex-1 items-center justify-center px-2 type-body-strong whitespace-nowrap max-[365px]:px-1 max-[365px]:text-xs md:h-[68px] md:flex-none md:px-5"
+                className="q-tab relative flex h-11 flex-1 items-center justify-center px-2 type-body-strong whitespace-nowrap max-[365px]:px-1 max-[365px]:text-xs md:h-15 md:flex-none md:px-5"
               >
                 {label}
               </WorkspaceLink>

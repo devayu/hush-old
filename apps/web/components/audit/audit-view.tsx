@@ -1,19 +1,20 @@
 "use client";
 
 import type { AuditEvent, AuditListResponse } from "@hush/shared";
-import { ClockIcon, DownloadIcon, SearchIcon, XIcon } from "lucide-react";
+import { ClockIcon, DownloadIcon } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
 import { listAuditEventsAction } from "@/app/(app)/[org]/actions";
 import { BlockLoader } from "@/components/q/block-loader";
 import { EmptyState } from "@/components/q/empty-state";
+import { Page } from "@/components/q/page";
 import { PageHeader } from "@/components/q/page-header";
+import { Pane, PaneFoot, PaneScroll } from "@/components/q/pane";
 import { PendingLabel, useDelayedFlag } from "@/components/q/pending-label";
+import { SearchField } from "@/components/q/search-field";
 import { useShortcut } from "@/components/q/use-shortcut";
-import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
 import { useActionFailure } from "@/components/q/write-guard";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
@@ -229,7 +230,7 @@ export function AuditView({
   const hasQuickFilter = quickFilter.trim().length > 0;
 
   return (
-    <div>
+    <Page fit>
       <PageHeader
         title="Audit log"
         actions={
@@ -265,13 +266,13 @@ export function AuditView({
               title="Download loaded events as NDJSON"
             >
               <DownloadIcon className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
-              <span>Export JSON</span>
+              <span className="max-sm:sr-only">Export JSON</span>
             </Button>
           </>
         }
       />
 
-      <div className="mb-4 flex flex-col gap-3">
+      <div className="mb-4 flex shrink-0 flex-col gap-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="max-w-full overflow-x-auto max-sm:w-full">
             <ToggleGroup
@@ -320,47 +321,14 @@ export function AuditView({
               </Select>
             </div>
 
-            <div className="relative min-w-0 flex-1 sm:max-w-xs">
-              <SearchIcon
-                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-foreground-3"
-                strokeWidth={1.5}
-                aria-hidden="true"
-              />
-              <Input
-                ref={quickFilterRef}
-                value={quickFilter}
-                onChange={(e) => setQuickFilter(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape" && quickFilter) {
-                    e.stopPropagation();
-                    setQuickFilter("");
-                  }
-                }}
-                placeholder="Filter loaded events"
-                aria-label="Filter loaded events"
-                className="pr-9 pl-8"
-              />
-              {hasQuickFilter ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setQuickFilter("");
-                    quickFilterRef.current?.focus();
-                  }}
-                  aria-label="Clear quick filter"
-                  className="absolute top-1/2 right-1.5 inline-flex size-7 -translate-y-1/2 items-center justify-center text-foreground-3 transition-[background-color,color] duration-120 hover:bg-hover hover:text-foreground max-sm:size-9"
-                >
-                  <XIcon className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
-                </button>
-              ) : (
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute top-1/2 right-2 hidden -translate-y-1/2 border border-line bg-surface px-1.5 py-0.5 type-caption text-foreground-3 md:inline-block"
-                >
-                  /
-                </span>
-              )}
-            </div>
+            <SearchField
+              ref={quickFilterRef}
+              label="Filter loaded events"
+              shortcut="/"
+              value={quickFilter}
+              onChange={setQuickFilter}
+              className="flex-1 sm:max-w-xs"
+            />
           </div>
         </div>
 
@@ -418,14 +386,14 @@ export function AuditView({
           />
         )
       ) : (
-        <ViewfinderFrame>
-          <div
-            className={cn("reading-plate overflow-clip transition-opacity duration-150", loadingQuery && "opacity-60")}
+        <Pane>
+          <PaneScroll
+            className={cn("max-lg:overflow-clip transition-opacity duration-150", loadingQuery && "opacity-60")}
             aria-busy={loadingQuery || undefined}
           >
             <div
               aria-hidden="true"
-              className="hidden grid-cols-[20px_70px_108px_minmax(150px,1fr)_minmax(150px,1.2fr)_116px_18px] items-center gap-3 border-line border-b bg-chrome px-3 py-2 type-th text-foreground-3 md:grid"
+              className="sticky top-0 z-[11] hidden h-9 grid-cols-[20px_70px_108px_minmax(150px,1fr)_minmax(150px,1.2fr)_116px_18px] items-center gap-3 border-line border-b bg-chrome px-3 type-th text-foreground-3 md:grid"
             >
               <span />
               <span>Time</span>
@@ -438,7 +406,7 @@ export function AuditView({
 
             {dayGroups.map((dayGroup) => (
               <section key={dayGroup.key} aria-label={dayGroup.label}>
-                <div className="sticky top-0 z-10 flex h-10 items-center justify-between gap-3 border-line border-b bg-surface px-3">
+                <div className="sticky top-0 z-10 flex h-8 items-center justify-between gap-3 border-line border-b bg-surface px-3 md:top-9">
                   <h2 className="type-body-strong text-foreground">{dayGroup.label}</h2>
                   <span className="shrink-0 type-caption text-foreground-3">
                     {dayGroup.events.length} {dayGroup.events.length === 1 ? "event" : "events"}
@@ -464,22 +432,16 @@ export function AuditView({
                 </div>
               </section>
             ))}
-          </div>
+          </PaneScroll>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-line border-t bg-chrome px-4 py-2.5">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 type-caption text-foreground-3">
-              <span>
-                {hasQuickFilter
-                  ? `${visibleEvents.length} of ${events.length} loaded`
-                  : `${events.length} ${events.length === 1 ? "event" : "events"} loaded`}
-                {nextCursor === null ? " · End of log" : ""}
-              </span>
-              <span className="hidden md:inline" aria-hidden="true">
-                ·
-              </span>
-              <span className="hidden md:inline">J/K NAV · ENTER INSPECT · / FILTER</span>
-            </div>
-
+          <PaneFoot>
+            <span className="tabular-nums">
+              {hasQuickFilter
+                ? `${visibleEvents.length} of ${events.length} loaded`
+                : `${events.length} ${events.length === 1 ? "event" : "events"} loaded`}
+              {nextCursor === null ? " · End of log" : ""}
+            </span>
+            <span className="hidden md:mr-auto md:inline">J/K navigate · Enter inspect · / filter</span>
             {nextCursor !== null ? (
               <Button
                 variant="secondary"
@@ -490,9 +452,9 @@ export function AuditView({
                 <PendingLabel pending={loadingMore} idle="Load older events" busy="Loading…" />
               </Button>
             ) : null}
-          </div>
-        </ViewfinderFrame>
+          </PaneFoot>
+        </Pane>
       )}
-    </div>
+    </Page>
   );
 }

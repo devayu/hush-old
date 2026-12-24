@@ -21,10 +21,13 @@ export type ProjectOption = { slug: string; name: string; envs: { slug: string; 
 
 const ALL = "__all";
 const EXPIRY = [
-  { value: "never", label: "Never" },
+  { value: "1h", label: "1 hour" },
+  { value: "8h", label: "8 hours" },
+  { value: "1", label: "1 day" },
   { value: "7", label: "7 days" },
   { value: "30", label: "30 days" },
   { value: "90", label: "90 days" },
+  { value: "never", label: "Never" },
   { value: "custom", label: "Custom" },
 ] as const;
 type Expiry = (typeof EXPIRY)[number]["value"];
@@ -85,9 +88,14 @@ export function CreateTokenPanel({
     const errs: Errors = {};
     if (!name.trim()) errs.name = "Name is required.";
     let expiresInDays: number | null = null;
+    let expiresInHours: number | null = null;
     if (expiry === "custom") {
       expiresInDays = parseDays(days);
       if (expiresInDays === null) errs.expires = "Enter a whole number of days, 1 or more.";
+    } else if (expiry.endsWith("h")) {
+      expiresInHours = Number.parseInt(expiry, 10);
+      // An API that does not know hours yet falls back to a day instead of to no expiry.
+      expiresInDays = 1;
     } else if (expiry !== "never") expiresInDays = Number(expiry);
     const missing = proof.missing();
     setErrors(errs);
@@ -105,6 +113,7 @@ export function CreateTokenPanel({
         project: project === ALL ? null : project,
         env: project === ALL || env === ALL ? null : env,
         expiresInDays,
+        expiresInHours,
         alerts,
         ...proof.body(),
       });
@@ -127,7 +136,7 @@ export function CreateTokenPanel({
         scope: detailFor(err, "scope"),
         project: detailFor(err, "project"),
         env: detailFor(err, "env"),
-        expires: detailFor(err, "expiresInDays"),
+        expires: detailFor(err, "expiresInHours") ?? detailFor(err, "expiresInDays"),
       };
       if (!Object.values(next).some(Boolean)) next.form = err.details.map((d) => d.message).join(" ");
     } else if (err.status === 429) {
@@ -332,7 +341,7 @@ export function CreateTokenPanel({
 
         <div className="flex max-w-sm flex-col gap-2">
           <ProofFields proof={proof} disabled={pending} />
-          <p className="type-caption text-foreground-3">Tokens keep working after you sign out.</p>
+          <p className="type-caption text-foreground-3">Tokens keep working after you sign out, until they expire.</p>
         </div>
 
         {errors.form ? (

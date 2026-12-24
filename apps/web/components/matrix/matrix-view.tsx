@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 import { EnvTabs } from "@/components/env/env-tabs";
 import { EmptyState } from "@/components/q/empty-state";
+import { Page } from "@/components/q/page";
 import { PageHeader } from "@/components/q/page-header";
+import { Pane, PaneBar } from "@/components/q/pane";
 import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
 import { GuardedButton } from "@/components/q/write-guard";
 import { AddSecretForm } from "@/components/secrets/add-secret-row";
@@ -101,15 +103,14 @@ export function MatrixView({
     editKey && addEnv ? matrix.keys.find((row) => row.key === editKey)?.cells[addEnv]?.version : undefined;
 
   return (
-    <div>
-      <PageHeader title={project.name} projectSlug={project.slug} actions={actions(true)} />
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
+    <Page fit>
+      <PageHeader title={project.name} projectSlug={project.slug} meta={vercel} actions={actions(true)} />
+      <div className="mb-4 shrink-0">
         <EnvTabs org={org.slug} project={project.slug} envs={envs} active={null} />
       </div>
-      {vercel}
 
       {panel === "add" && addEnv && (
-        <ViewfinderFrame as="section" className="mb-6 p-4">
+        <ViewfinderFrame as="section" className="mb-4 shrink-0 p-pane">
           <h2 className="mb-3 type-title">Add a secret to {addEnv}</h2>
           <AddSecretForm
             target={target(addEnv)}
@@ -154,8 +155,8 @@ export function MatrixView({
           />
         )
       ) : (
-        <ViewfinderFrame as="section" aria-label="Matrix">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-3 sm:px-5">
+        <Pane as="section" aria-label="Matrix">
+          <PaneBar>
             <MissingNudges items={nudges} onFill={setFillEnv} onCopyFrom={setCopyEnv} totalKeys={matrix.keys.length} />
             <ToggleGroup
               type="single"
@@ -167,11 +168,11 @@ export function MatrixView({
               <ToggleGroupItem value="missing">Missing first</ToggleGroupItem>
               <ToggleGroupItem value="az">A-Z</ToggleGroupItem>
             </ToggleGroup>
-          </div>
+          </PaneBar>
           {envs.length >= 4 ? (
             <fieldset
               aria-label="Focus environment column"
-              className="flex min-w-0 flex-wrap items-center gap-1.5 border-0 px-4 pb-3"
+              className="flex min-w-0 shrink-0 flex-wrap items-center gap-1.5 border-0 px-pane pb-3"
             >
               <span className="mr-1 type-caption text-foreground-3">Columns</span>
               <button
@@ -225,7 +226,7 @@ export function MatrixView({
             onOpenSet={(t) => router.push(`${base}/${t.env}?key=${encodeURIComponent(t.key)}`)}
             onOpenMissing={setAdding}
           />
-        </ViewfinderFrame>
+        </Pane>
       )}
 
       {fillEnv ? (
@@ -251,6 +252,6 @@ export function MatrixView({
         returnFocus={adding?.el}
         onClose={() => setAdding(null)}
       />
-    </div>
+    </Page>
   );
 }

@@ -1,6 +1,7 @@
 import type { ProjectsListResponse } from "@hush/shared";
 import type { ReactNode } from "react";
 import { ProjectDirectory } from "@/components/projects/project-directory";
+import { Page } from "@/components/q/page";
 import { apiFetch } from "@/lib/api";
 import { loadOrgPage } from "@/lib/session";
 
@@ -16,11 +17,14 @@ export default async function ProjectLayout({
     apiFetch<ProjectsListResponse>(`/v1/orgs/${slug}/projects`).catch(() => null),
   );
   const projects = list?.projects.map(({ name, slug }) => ({ name, slug })) ?? [];
-  if (projects.length < 2) return <div>{children}</div>;
+  if (projects.length < 2) return <Page fit>{children}</Page>;
   return (
-    <div className="grid min-w-0 gap-5 lg:grid-cols-[216px_minmax(0,1fr)] lg:gap-9 xl:grid-cols-[244px_minmax(0,1fr)] xl:gap-12">
+    <Page
+      fit
+      className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[208px_minmax(0,1fr)] lg:gap-8 fit:grid fit:grid-rows-[minmax(0,1fr)] xl:grid-cols-[236px_minmax(0,1fr)] xl:gap-10"
+    >
       <ProjectDirectory org={org.slug} projects={projects} />
-      <div className="min-w-0">{children}</div>
-    </div>
+      <Page fit>{children}</Page>
+    </Page>
   );
 }
