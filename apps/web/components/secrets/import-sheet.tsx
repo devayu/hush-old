@@ -3,13 +3,14 @@
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
-import { batchSecretsAction, type EnvTarget } from "@/app/(app)/[org]/[project]/actions";
+import type { EnvTarget } from "@/app/(app)/[org]/[project]/actions";
 import { PendingLabel } from "@/components/q/pending-label";
 import { GuardedButton, useActionFailure } from "@/components/q/write-guard";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { saveSecrets } from "@/lib/save-secrets";
 import { type ImportRow, importCounts, importPreview, plural } from "@/lib/secrets";
 import { ValueField } from "./value-field";
 
@@ -57,9 +58,9 @@ export function useEnvImport(target: EnvTarget, existing: ReadonlyMap<string, nu
     if (pending || sending === 0 || preview.blocker || deferred !== text) return;
     setPending(true);
     setError(null);
-    let result: Awaited<ReturnType<typeof batchSecretsAction>>;
+    let result: Awaited<ReturnType<typeof saveSecrets>>;
     try {
-      result = await batchSecretsAction(target, preview.upsert);
+      result = await saveSecrets(target, preview.upsert);
     } catch {
       setPending(false);
       fail("network");

@@ -123,8 +123,8 @@ Recovery: the private recovery key is a file kept off every server. When KMS is 
 Canary: plaintext `hush-kek-canary`, AAD `hush/v1|canary|<id>`, locked directly by each master key and checked at boot; a missing row is created. A master key that does not match the database, or one that stored rows need and is not configured, logs `kek_canary_mismatch` and locks hush until a restart: `/healthz` 503 with `kek:false`, every other route 503 `kek_unavailable`. KMS being down does not lock anything. `/healthz` checks the primary canary, at most once a minute with KMS.
 
 Decrypt paths (the only places `openSecret` runs):
-- `GET E/secrets/:key` (reveal), audited `secret.reveal`.
-- `GET E/export` on a 200, audited `secrets.export` with `{count}`. A matching `If-None-Match` returns 304 before any read or decrypt, audited `secrets.export` with `{unchanged: true}`.
+- `GET E/secrets/:key` (reveal), audited `secret.reveal`. A session gets the value sealed for its browser tab, see section 5.
+- `GET E/export` on a 200 (tokens only; a session gets 403), audited `secrets.export` with `{count}`. A matching `If-None-Match` returns 304 before any read or decrypt, audited `secrets.export` with `{unchanged: true}`.
 - `POST E/secrets/:key/restore`: decrypt the version under its original context, re-seal with a fresh DEK as a new version.
 - `POST E/secrets/copy`: decrypt source rows, re-seal under the target context.
 
@@ -141,7 +141,7 @@ Better Auth (`auth/better-auth.ts`), mounted in the API process:
 - `session.create.before` rejects disabled users after password verification (403 `user_disabled`). A wrong password still gets the generic 401.
 - Authenticator (optional per account, `twoFactor` plugin): after the password or GitHub, `/two-factor/verify-totp` or `/verify-backup-code` creates the session. The only other path that can create one for an account with an authenticator is a passkey. "Trust this device" lasts 30 days and ends when the password changes or the authenticator is turned off. Turning it on signs out every other session.
 - Passkeys (`auth/passkeys.ts`): the relying party is the `HUSH_UI_ORIGIN` host, so they stop working if that host changes. Every use needs the fingerprint, face or PIN, so a passkey counts as both factors. Signing in uses Better Auth's plugin; adding, listing and removing go through `/v1/me/passkeys`, because the plugin's own routes ask for no proof of identity. A challenge works once and for 5 minutes.
-- Confirming identity (`auth/confirm.ts`): changing the password, setting up the authenticator, connecting or disconnecting GitHub and creating a token ask again. A passkey always works. Without one the method is the authenticator or a backup code if one is set up, else the password, else an emailed code. Turning the authenticator off and replacing backup codes need the password and a code or passkey. Opening secrets asks only past a limit, see below.
+- Confirming identity (`auth/confirm.ts`): changing the password, setting up the authenticator, connecting or disconnecting GitHub and creating a token ask again. A passkey always works. Without one the method is the authenticator or a backup code if one is set up, else the password, else an emailed code. Turning the authenticator off and replacing backup codes need the password and a code or passkey. Opening secrets asks once per session, then again after 30 minutes, see below.
 - GitHub links only from a signed-in session. A GitHub sign-in whose email matches an existing account is refused, not merged.
 - Email (`services/mailer.ts`, Resend): codes last 10 minutes and are never logged. Sending runs in the background and never fails a request. Account changes send a notice. Codes: an address gets at most 5 an hour and 10 a day for sign-up and password reset, and a user at most 3 per 10 minutes and 20 a day for confirming changes.
 - Alerts (`services/alerts.ts`) email the account owner and never block a request:
@@ -150,7 +150,10 @@ Better Auth (`auth/better-auth.ts`), mounted in the API process:
   - A token used from a new network (IPv4 /16, IPv6 /32). Someone on the same provider can go unnoticed. The first use is not reported.
   - A token that reads 10 different secrets one at a time, or exports 5 different environments, within an hour.
   - At most 5 emails a day per kind and per token (or user). The audit log gets every `token.new_network` and one `token.bulk_read` an hour. The last two stop when `alerts` is off for the token. Only a signed-in user can turn it off, after confirming identity.
-- Opening secrets (`services/reads.ts`): after 10 different secrets in 24 hours a session gets 403 `confirm_required`. `POST /v1/me/confirm-reveals` lets that session continue for 30 minutes and restarts the count. Tokens are not limited. The count is in memory.
+- Opening secrets (`services/reads.ts`): a session gets 403 `confirm_required` until `POST /v1/me/confirm-reveals`, which lets that session open secrets for 30 minutes (`LIMITS.revealMinutes`). The check runs before anything is decrypted, so a stolen cookie alone opens nothing. Tokens are not asked. The state is in memory.
+- Sealed reveals (`packages/shared/src/seal.ts`): the tab makes a one-time P-256 key it cannot export and sends the public half in `x-hush-seal-key`. The API answers `sealed`, never `value`: ECDH, HKDF-SHA256, AES-256-GCM, bound to org, project, environment and key, padded to 256 bytes. The web server and anything that reads its traffic or logs see only the box. It does not stop someone who can change the page's code. A session without the header gets 400.
+- Sealed saves (`services/seal-keys.ts`, `apps/web/lib/save-secrets.ts`): before each save the tab asks `GET /v1/seal-key` and sends `{sealed}`, the usual JSON body locked to that key. A session that sends a plain value gets 400; tokens and the CLI send plain bodies over HTTPS as before. The API's key is in memory only, changes every hour and opens boxes for at most one more hour, so recorded traffic stays closed even to someone who later gets into the API. A restart in the middle of a save gives 400 "Nothing was saved. Try again." A new API token shown in the dashboard and passwords at sign-in are not sealed.
+- Password guesses are also counted per account, whether or not the address exists, and across all IPs. A browser that has signed in to the account before is not counted, so a stranger cannot lock the owner out.
 - Password reset by email signs out every session, revokes the user's API tokens and removes their passkeys. `admin set-password` does the same. It does not turn the authenticator off.
 - Deleting an account (`services/erase.ts`): `POST /v1/me/delete` or `admin purge-user` removes the user, their org, projects, secrets, tokens and audit rows in one transaction. One `user.delete` row stays, with the user id and no name or email. `secure_delete` overwrites the freed pages and the WAL is truncated. Backups keep a copy for up to 14 days. A deleted project is only hidden at first; a job at boot and once a day erases projects deleted more than 30 days ago.
 - A lost authenticator with no backup codes: `admin reset-2fa --email`.
@@ -176,6 +179,7 @@ Rate limits:
 | limiter | key | limit |
 |---|---|---|
 | Better Auth `/sign-in/email` | client IP | 5 / 60 s |
+| `/sign-in/email`, unknown browser | email | 10 / 15 min and 50 / day |
 | Better Auth `/sign-up/email` | client IP | 3 / hour |
 | `/sign-in/social` | client IP | 10 / 60 s |
 | emails to one address | email | 5 / hour |
@@ -183,13 +187,17 @@ Rate limits:
 | emailed confirmation code | userId | 3 / 10 min |
 | Better Auth, other `/api/auth/*` | client IP | 100 / 60 s |
 | failed token auth (`TokenBucketLimiter`) | client IP | 30 / 60 s; also one `token.auth_failed` audit row per IP per minute |
-| opening secrets | userId | 10 different ones / 24 h, then confirm identity (403, not 429) |
 | authenticated `/v1/*` | userId or tokenId | 600 / 60 s |
 | authenticated `/v1/*`, a user's sessions and tokens together | userId | 1200 / 60 s and 30,000 / 24 h |
 
 Stored per org (`services/quota.ts`, `LIMITS`): 100 projects, 20 environments per project, 1000 secrets per environment, 100 tokens, 10 MiB of values including old versions. Bodies to `/api/auth/*` stop at 64 KiB.
 
 All are in-memory and reset on restart. Over limit: 429 `rate_limited` with `retryAfterSeconds` and both retry headers.
+
+Browser rules:
+- Web (`apps/web/lib/csp.ts`, set in `proxy.ts` on every page): scripts run only with the nonce made for that request, plus what they load (`strict-dynamic`). Requests go to hush only, nothing may frame hush, and the only outside origins are Turnstile (frame) and `cdn.fontshare.com` (font files). Because of the nonce every page renders per request. `next.config.ts` adds HSTS with subdomains, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Cross-Origin-Opener-Policy` and `Permissions-Policy`.
+- API (`middleware/secureHeaders.ts`): HSTS, a CSP that allows nothing, `nosniff`, no framing, no referrer, and `no-store` unless a route sets its own.
+- `HUSH_API_URL` must be `https` unless it is this computer; otherwise every call from the web app fails.
 
 Policy (`auth/policy.ts`): effective permission = role grants intersected with token scope grants (role read live from `org_members`).
 

@@ -18,7 +18,7 @@ import {
 import type { Logger } from "../src/log";
 import { createVercelClient } from "../src/vercel/client";
 import { type FakeVercel, fakeVercel, VERCEL } from "./fake-vercel";
-import { fakeMailer, type Json, makeTestApp, proxyHeaders, seedUser, TEST_PASSWORD } from "./helpers";
+import { fakeMailer, type Json, makeTestApp, proxyHeaders, seedUser, sessionBody, TEST_PASSWORD } from "./helpers";
 
 const running: FakeVercel[] = [];
 afterEach(() => {
@@ -42,7 +42,7 @@ async function setup() {
     const res = await t.app.request(path, {
       method,
       headers: proxyHeaders({ cookie }),
-      body: body && JSON.stringify(body),
+      body: body && (await sessionBody(t, cookie, method, path, body)),
     });
     const text = await res.text();
     return { status: res.status, body: (text ? JSON.parse(text) : null) as Json };

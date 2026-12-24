@@ -11,7 +11,7 @@ import { disableUser } from "../src/admin";
 import { createApiToken } from "../src/auth/api-token";
 import * as envelope from "../src/crypto/envelope";
 import { apiTokens, auditLog, orgMembers, projects } from "../src/db/schema";
-import { makeTestApp, proxyHeaders, seedUser } from "./helpers";
+import { browser, makeTestApp, proxyHeaders, seedUser } from "./helpers";
 
 describe("projects list stats, matrix, union missing rule, sorting & actor snapshots (M2)", () => {
   const t = makeTestApp({ config: { signupMode: "open" } });
@@ -348,11 +348,10 @@ describe("projects list stats, matrix, union missing rule, sorting & actor snaps
     expect(rTok2.status).toBe(200);
 
     // Secret 2 written via Alice's web session
-    const rSess = await fetch(`${baseUrl}/v1/orgs/${alice.orgSlug}/projects/snap-proj/envs/dev/secrets/FROM_SESSION`, {
-      method: "PUT",
-      headers: proxyHeaders({ cookie: alice.cookie }),
-      body: JSON.stringify({ value: "s1" }),
-    });
+    const rSess = await browser(t, alice.cookie).put(
+      `/v1/orgs/${alice.orgSlug}/projects/snap-proj/envs/dev/secrets/FROM_SESSION`,
+      { value: "s1" },
+    );
     expect(rSess.status).toBe(201);
 
     // Revoke the token and disable Alice completely

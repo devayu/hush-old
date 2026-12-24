@@ -1,3 +1,4 @@
+import { createSealOpener, SEAL_BATCH, SEAL_HEADER, sealContext, sealValue } from "@hush/shared";
 import { eq } from "drizzle-orm";
 import { type AppDeps, createApp } from "../src/app";
 import { createApiToken } from "../src/auth/api-token";
@@ -130,6 +131,17 @@ export async function seedUser(t: TestApp, email: string) {
 
 export type Json = Record<string, unknown>;
 
+/** What the dashboard sends: a new secret value goes into a box for the API, anything else as it is. */
+export async function sessionBody(t: TestApp, cookie: string, method: string, path: string, body: Json) {
+  const write = /^\/v1\/orgs\/([^/]+)\/projects\/([^/]+)\/envs\/([^/]+)\/secrets\/([^/]+)$/.exec(path);
+  if (!write || !(method === "PUT" || path.endsWith("/batch"))) return JSON.stringify(body);
+  const [, org = "", project = "", env = "", last = ""] = write;
+  const res = await t.app.request("/v1/seal-key", { headers: proxyHeaders({ cookie }) });
+  const { publicKey } = (await res.json()) as { publicKey: string };
+  const at = sealContext({ org, project, env, key: method === "PUT" ? last : SEAL_BATCH });
+  return JSON.stringify({ sealed: await sealValue(JSON.stringify(body), publicKey, at, "save") });
+}
+
 /** Browser stand-in: keeps cookies between calls, drops the ones the server expires. */
 export function browser(t: TestApp, cookie = "") {
   const jar = new Map(
@@ -138,11 +150,12 @@ export function browser(t: TestApp, cookie = "") {
       .filter(Boolean)
       .map((c) => [c.slice(0, c.indexOf("=")), c.slice(c.indexOf("=") + 1)] as const),
   );
-  async function call(method: string, path: string, body?: Json) {
+  async function call(method: string, path: string, body?: Json, extra: Record<string, string> = {}) {
+    const cookie = [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
     const res = await t.app.request(path, {
       method,
-      headers: proxyHeaders({ cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; ") }),
-      body: body ? JSON.stringify(body) : undefined,
+      headers: proxyHeaders({ cookie, ...extra }),
+      body: body ? await sessionBody(t, cookie, method, path, body) : undefined,
     });
     for (const c of res.headers.getSetCookie()) {
       const [pair = "", ...attrs] = c.split("; ");
@@ -157,6 +170,17 @@ export function browser(t: TestApp, cookie = "") {
     jar,
     get: (path: string) => call("GET", path),
     post: (path: string, body: Json = {}) => call("POST", path, body),
+    put: (path: string, body: Json) => call("PUT", path, body),
+    /** Opens a secret the way the dashboard does. */
+    async reveal(path: string) {
+      const box = await createSealOpener();
+      const res = await call("GET", path, undefined, { [SEAL_HEADER]: box.publicKey });
+      const [, org = "", project = "", env = "", key = ""] =
+        /^\/v1\/orgs\/([^/]+)\/projects\/([^/]+)\/envs\/([^/]+)\/secrets\/([^/]+)$/.exec(path) ?? [];
+      const sealed = res.body?.sealed;
+      const value = typeof sealed === "string" ? await box.open(sealed, sealContext({ org, project, env, key })) : null;
+      return { ...res, value };
+    },
     signIn: (email: string, password = TEST_PASSWORD) => call("POST", "/api/auth/sign-in/email", { email, password }),
     signedIn: async () => (await call("GET", "/v1/me")).status === 200,
   };

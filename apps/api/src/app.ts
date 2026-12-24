@@ -1,4 +1,4 @@
-import { LIMITS } from "@hush/shared";
+import { LIMITS, type SealKeyResponse } from "@hush/shared";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { AUTH_ROUTES, type Auth } from "./auth/better-auth";
@@ -17,6 +17,7 @@ import { proxyGate } from "./middleware/proxyGate";
 import { principalRateLimit, TokenBucketLimiter } from "./middleware/rateLimit";
 import { requestId } from "./middleware/requestId";
 import { resolveEnv, resolveOrg, resolveProject } from "./middleware/resolve";
+import { secureHeaders } from "./middleware/secureHeaders";
 import { auditRoutes } from "./routes/audit";
 import { authConfigRoutes } from "./routes/auth-config";
 import { envRoutes } from "./routes/envs";
@@ -29,6 +30,7 @@ import { secretRoutes } from "./routes/secrets";
 import { tokenRoutes } from "./routes/tokens";
 import { projectVercelRoutes, vercelCompleteRoutes, vercelRoutes, vercelWebhookRoutes } from "./routes/vercel";
 import { createReads } from "./services/reads";
+import { createSealKeys } from "./services/seal-keys";
 import type { OpenSecretFn } from "./services/secrets";
 import { createVercel, type Vercel } from "./vercel";
 
@@ -113,6 +115,7 @@ export function createApp({
 
   const app = new Hono<AppEnv>();
   app.use(requestId);
+  app.use(secureHeaders);
   app.use(clientIp(config.proxySecret, config.edgeIpHeader));
   app.use(async (c, next) => {
     const t0 = performance.now();
@@ -154,16 +157,20 @@ export function createApp({
   });
 
   const reads = createReads(auth.alerts);
+  const sealKeys = createSealKeys();
   const v1 = new Hono<AppEnv>();
-  v1.use(
+  const v1Body = (maxSize: number) =>
     bodyLimit({
-      maxSize: LIMITS.bodyMaxBytes,
+      maxSize,
       onError: (c) => errorResponse(c, 400, "validation_failed", "Request body is larger than 1 MiB."),
-    }),
-  );
+    });
+  const [plainBody, sealedBody] = [v1Body(LIMITS.bodyMaxBytes), v1Body(LIMITS.sealedBodyMaxBytes)];
+  // Only browsers send sealed bodies, and they never send this header.
+  v1.use((c, next) => (c.req.header("authorization") ? plainBody : sealedBody)(c, next));
   v1.use(authenticate(db, (c) => verifyWebSession(c, auth, db), { failedTokenLimiter, alerts: auth.alerts }));
   v1.use(principalRateLimit(principalLimiter, accountLimiters));
   v1.route("/", meRoutes(db, auth, reads));
+  v1.get("/seal-key", async (c) => c.json({ publicKey: await sealKeys.publicKey() } satisfies SealKeyResponse));
   v1.use("/orgs/:org/*", resolveOrg(db));
   v1.use("/orgs/:org/projects/:project/*", resolveProject(db));
   v1.use("/orgs/:org/projects/:project/envs/:env/*", resolveEnv(db));
@@ -179,7 +186,7 @@ export function createApp({
   v1.route("/orgs/:org/projects", projectRoutes(db));
   v1.route("/orgs/:org/projects/:project/matrix", matrixRoutes(db));
   v1.route("/orgs/:org/projects/:project/envs", envRoutes(db));
-  v1.route("/orgs/:org/projects/:project/envs/:env", secretRoutes(db, vault, reads, openSecret));
+  v1.route("/orgs/:org/projects/:project/envs/:env", secretRoutes(db, vault, reads, sealKeys, openSecret));
   v1.route("/orgs/:org/projects/:project/envs/:env", exportRoutes(db, vault, reads, openSecret));
   v1.route("/orgs/:org/tokens", tokenRoutes(db, auth));
   v1.route("/orgs/:org/audit", auditRoutes(db));

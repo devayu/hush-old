@@ -3,7 +3,7 @@ import { createApiToken } from "../src/auth/api-token";
 import { createLogger } from "../src/log";
 import { createProject } from "../src/services/projects";
 import { upsertSecrets } from "../src/services/secrets";
-import { makeTestApp, PROXY_SECRET, proxyHeaders, seedUser } from "./helpers";
+import { browser, makeTestApp, PROXY_SECRET, proxyHeaders, seedUser, TEST_PASSWORD } from "./helpers";
 
 describe("logging & redaction (F6)", () => {
   test("captured logs during set, export/reveal, login and token create contain no plaintext secret, token, password or cookie", async () => {
@@ -34,14 +34,12 @@ describe("logging & redaction (F6)", () => {
       { type: "user", id: s.userId, name: "me@x.dev" },
     );
 
-    // Create a second API token and use both cookie & token to export and call /v1/me
+    // Create a second API token and open with the cookie, export with the token and call /v1/me
     const extraToken = createApiToken(t.db, { orgId: s.orgId, userId: s.userId, name: "ci", scope: "read" });
 
-    const expSession = await t.app.request(`/v1/orgs/${s.orgSlug}/projects/demo/envs/dev/export`, {
-      headers: proxyHeaders({ cookie: s.cookie }),
-    });
-    expect(expSession.status).toBe(200);
-    expect(await expSession.json()).toEqual({ API_KEY: secretValue });
+    const b = browser(t, s.cookie);
+    expect((await b.post("/v1/me/confirm-reveals", { password: TEST_PASSWORD })).status).toBe(204);
+    expect((await b.reveal(`/v1/orgs/${s.orgSlug}/projects/demo/envs/dev/secrets/API_KEY`)).value).toBe(secretValue);
 
     const expToken = await t.app.request(`/v1/orgs/${s.orgSlug}/projects/demo/envs/dev/export`, {
       headers: { authorization: `Bearer ${extraToken.token}` },

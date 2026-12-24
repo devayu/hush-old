@@ -4,6 +4,7 @@ import { authorize } from "../auth/policy";
 import type { AppEnv } from "../context";
 import type { Vault } from "../crypto/vault";
 import type { Db } from "../db/client";
+import { HttpError } from "../errors";
 import { audit } from "../services/audit";
 import type { Reads } from "../services/reads";
 import { exportEnvironment, type OpenSecretFn } from "../services/secrets";
@@ -33,6 +34,10 @@ export function exportRoutes(db: Db, vault: Vault, reads: Reads, openSecretFn?: 
       { orgId: org.id, projectId: project.id, environmentId: env.id },
       org.role,
     );
+    // The dashboard opens one secret at a time. Everything at once is for machines, so no browser session gets it.
+    if (c.get("principal").kind === "session") {
+      throw new HttpError(403, "forbidden", "Use an API token to export secrets.");
+    }
 
     const etag = `W/"${env.id}:${env.revision}"`;
     c.header("ETag", etag);
@@ -48,7 +53,7 @@ export function exportRoutes(db: Db, vault: Vault, reads: Reads, openSecretFn?: 
 
     const body: ExportResponse = await vault.read(ref, (kr) => exportEnvironment(db, kr, ref, openSecretFn));
     const keys = Object.keys(body);
-    reads.export(c, env.id, keys);
+    reads.export(c, env.id);
     record({ count: keys.length });
     return c.json(body);
   });

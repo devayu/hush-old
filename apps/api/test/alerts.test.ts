@@ -202,47 +202,45 @@ describe("tokens", () => {
   });
 });
 
-describe("opening many secrets in the dashboard", () => {
-  test("asks for proof after the limit, then lets this session go on for a while", async () => {
-    const { t, s } = await setup(LIMITS.revealsBeforeConfirm + 5);
+describe("opening secrets in the dashboard", () => {
+  test("nothing opens before this session has confirmed, and the pass ends", async () => {
+    const { t, s, audited } = await setup(3);
     const [b, thief] = [browser(t, s.cookie), browser(t)];
     await thief.signIn("me@x.dev");
-    const path = (i: number, env = "dev") => `/v1/orgs/${s.orgSlug}/projects/app/envs/${env}/secrets/KEY_${i}`;
+    const path = (i: number) => `/v1/orgs/${s.orgSlug}/projects/app/envs/dev/secrets/KEY_${i}`;
     try {
-      for (let i = 0; i < LIMITS.revealsBeforeConfirm; i++) expect((await b.get(path(i))).status).toBe(200);
-      const blocked = await b.get(path(10));
+      const blocked = await b.reveal(path(0));
       expect(blocked).toMatchObject({ status: 403, body: { error: { code: "confirm_required" } } });
-      expect(JSON.stringify(blocked.body)).not.toContain("v10");
-      expect((await b.get(path(0))).status).toBe(200);
-      // Same key elsewhere is a different secret, an export is all of them, and other sessions share the count.
-      expect((await b.get(path(0, "prod"))).status).toBe(403);
-      expect((await b.get(`/v1/orgs/${s.orgSlug}/projects/app/envs/dev/export`)).status).toBe(403);
-      expect((await thief.get(path(11))).status).toBe(403);
+      expect(audited("secret.reveal")).toHaveLength(0);
 
       expect((await b.post("/v1/me/confirm-reveals", {})).status).toBe(400);
       expect((await b.post("/v1/me/confirm-reveals", { password: "wrong-password-123" })).status).toBe(403);
-      expect((await b.get(path(10))).status).toBe(403);
+      expect((await b.reveal(path(0))).status).toBe(403);
       expect((await b.post("/v1/me/confirm-reveals", { password: TEST_PASSWORD })).status).toBe(204);
-      for (let i = 0; i < 15; i++) expect((await b.get(path(i))).status).toBe(200);
+      for (let i = 0; i < 3; i++) expect((await b.reveal(path(i))).value).toBe(`v${i}`);
+      expect(audited("secret.reveal")).toHaveLength(3);
+      // Another session of the same user has to confirm on its own, also for a secret that was just opened.
+      expect((await thief.reveal(path(0))).status).toBe(403);
 
-      // The pass ends, and counting starts again.
-      setSystemTime(new Date(Date.now() + HOUR));
-      for (let i = 0; i < LIMITS.revealsBeforeConfirm; i++) await b.get(path(i));
-      expect((await b.get(path(14))).status).toBe(403);
-      setSystemTime(new Date(Date.now() + 24 * HOUR));
-      expect((await b.get(path(14))).status).toBe(200);
+      setSystemTime(new Date(Date.now() + LIMITS.revealMinutes * 60_000));
+      expect((await b.reveal(path(0))).status).toBe(403);
     } finally {
       setSystemTime();
     }
   });
 
-  test("a refused secret is not logged as opened", async () => {
-    const { t, s, audited } = await setup(LIMITS.revealsBeforeConfirm + 1);
+  test("a confirmed session still gets no plain value and no export", async () => {
+    const { t, s, audited } = await setup(1);
     const b = browser(t, s.cookie);
-    for (let i = 0; i <= LIMITS.revealsBeforeConfirm; i++) {
-      await b.get(`/v1/orgs/${s.orgSlug}/projects/app/envs/dev/secrets/KEY_${i}`);
-    }
-    expect(audited("secret.reveal")).toHaveLength(LIMITS.revealsBeforeConfirm);
+    await b.post("/v1/me/confirm-reveals", { password: TEST_PASSWORD });
+    const env = `/v1/orgs/${s.orgSlug}/projects/app/envs/dev`;
+    expect((await b.get(`${env}/secrets/KEY_0`)).status).toBe(400);
+    expect((await b.get(`${env}/export`)).status).toBe(403);
+    const sealed = await b.reveal(`${env}/secrets/KEY_0`);
+    expect(sealed.value).toBe("v0");
+    expect(JSON.stringify(sealed.body)).not.toContain('"value"');
+    expect(audited("secret.reveal")).toHaveLength(1);
+    expect(audited("secrets.export")).toHaveLength(0);
   });
 });
 

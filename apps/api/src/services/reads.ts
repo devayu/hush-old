@@ -6,9 +6,7 @@ import { HttpError } from "../errors";
 import type { Alerts } from "./alerts";
 
 const HOUR_MS = 3_600_000;
-const SESSION_WINDOW_MS = 24 * HOUR_MS;
-/** How long one confirmation lets a session open secrets without counting them. */
-const CONFIRMED_MS = HOUR_MS / 2;
+const CONFIRMED_MS = LIMITS.revealMinutes * 60_000;
 /** A token normally exports one environment over and over. Reading this widely in an hour is unusual. */
 const TOKEN_LIMITS = { secrets: 10, environments: 5 } as const;
 
@@ -32,42 +30,22 @@ class RecentItems {
     return items.size + new Set(add.filter((i) => !items.has(i))).size;
   }
 
-  has(key: string, add: string[]): boolean {
-    const items = this.live(key);
-    return add.every((i) => items.has(i));
-  }
-
   add(key: string, add: string[]): void {
     const items = this.live(key);
     for (const i of add) if (!items.has(i)) items.set(i, this.now());
     this.byKey.set(key, items);
   }
-
-  clear(key: string): void {
-    this.byKey.delete(key);
-  }
 }
 
 /**
- * Watches how many values are read. A signed-in user confirms it is them after a number of different secrets,
- * so a stolen session cannot empty the vault. A token is never stopped, because that could break a deploy:
- * its owner gets an alert.
+ * Guards who sees a value. A signed-in user confirms it is them before the first one, and again after a while, so
+ * a stolen session cookie shows nothing. A token is never stopped, because that could break a deploy: when it
+ * reads unusually widely, its owner gets an alert.
  */
 export function createReads(alerts: Alerts, now: () => number = Date.now) {
-  const opened = new RecentItems(SESSION_WINDOW_MS, now);
   const confirmed = new Map<string, number>();
   const tokenReads = new RecentItems(HOUR_MS, now);
   const alerted = new Map<string, number>();
-
-  function session(p: Extract<Principal, { kind: "session" }>, items: string[]) {
-    if ((confirmed.get(p.sessionId) ?? 0) > now()) return;
-    // Showing a secret again reveals nothing new.
-    if (opened.has(p.userId, items)) return;
-    if (opened.countWith(p.userId, items) > LIMITS.revealsBeforeConfirm) {
-      throw new HttpError(403, "confirm_required", "Confirm it's you to open more secrets.");
-    }
-    opened.add(p.userId, items);
-  }
 
   function token(c: Context<AppEnv>, tokenId: string, of: keyof typeof TOKEN_LIMITS, item: string) {
     const key = `${of}:${tokenId}`;
@@ -79,26 +57,25 @@ export function createReads(alerts: Alerts, now: () => number = Date.now) {
   }
 
   return {
-    /** Call with values in hand and before returning them. Throws when a session has to confirm first. */
+    /** Call before unlocking anything. Throws when a session has to confirm first. */
+    requireConfirmed(c: Context<AppEnv>) {
+      const p = c.get("principal");
+      if (p.kind === "session" && (confirmed.get(p.sessionId) ?? 0) <= now()) {
+        throw new HttpError(403, "confirm_required", "Confirm it's you to open secrets.");
+      }
+    },
     reveal(c: Context<AppEnv>, environmentId: string, key: string) {
       const p = c.get("principal");
-      const item = `${environmentId}/${key}`;
-      if (p.kind === "session") session(p, [item]);
-      else token(c, p.tokenId, "secrets", item);
+      if (p.kind === "token") token(c, p.tokenId, "secrets", `${environmentId}/${key}`);
     },
-    export(c: Context<AppEnv>, environmentId: string, keys: string[]) {
+    export(c: Context<AppEnv>, environmentId: string) {
       const p = c.get("principal");
-      if (p.kind === "token") return token(c, p.tokenId, "environments", environmentId);
-      session(
-        p,
-        keys.map((k) => `${environmentId}/${k}`),
-      );
+      if (p.kind === "token") token(c, p.tokenId, "environments", environmentId);
     },
     /** After `confirm.check` passed for this session. */
     confirmed(p: Extract<Principal, { kind: "session" }>) {
       for (const [id, until] of confirmed) if (until <= now()) confirmed.delete(id);
       confirmed.set(p.sessionId, now() + CONFIRMED_MS);
-      opened.clear(p.userId);
     },
   };
 }

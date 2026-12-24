@@ -1,12 +1,21 @@
 import {
   batchSecretsSchema,
   copySecretsSchema,
+  LIMITS,
   putSecretSchema,
   restoreSecretSchema,
+  SEAL_BATCH,
+  SEAL_HEADER,
+  type SealedRevealResponse,
+  type SecretRevealResponse,
+  sealContext,
+  sealedBodySchema,
+  sealValue,
   secretKeySchema,
 } from "@hush/shared";
 import { and, eq, isNull } from "drizzle-orm";
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
+import type { z } from "zod";
 import { authorize } from "../auth/policy";
 import type { AppEnv } from "../context";
 import type { Keyring } from "../crypto/keyring";
@@ -16,6 +25,7 @@ import { environments, projects } from "../db/schema";
 import { HttpError, notFound } from "../errors";
 import { audit } from "../services/audit";
 import type { Reads } from "../services/reads";
+import type { SealKeys } from "../services/seal-keys";
 import {
   batchSecrets,
   copySecrets,
@@ -28,10 +38,33 @@ import {
   revealSecret,
 } from "../services/secrets";
 import { listEnvironmentSecrets } from "../services/stats";
-import { parseJson, parseValue } from "./validate";
+import { parseBody, parseJson, parseValue } from "./validate";
+
+const badSealKey = () => new HttpError(400, "validation_failed", "This page is out of date. Reload it and try again.");
 
 /** Mounted at `/v1/orgs/:org/projects/:project/envs/:env`. */
-export function secretRoutes(db: Db, vault: Vault, reads: Reads, openSecretFn?: OpenSecretFn) {
+export function secretRoutes(db: Db, vault: Vault, reads: Reads, sealKeys: SealKeys, openSecretFn?: OpenSecretFn) {
+  /** New values. A browser must send them locked, so the web server in between cannot read them. */
+  async function parseWrite<T>(c: Context<AppEnv>, key: string, schema: z.ZodType<T>): Promise<T> {
+    if (c.get("principal").kind !== "session") return parseJson(c, schema);
+    const { sealed } = await parseJson(c, sealedBodySchema).catch(() => {
+      throw badSealKey();
+    });
+    const context = sealContext({
+      org: c.get("org").slug,
+      project: c.get("project").slug,
+      env: c.get("environment").slug,
+      key,
+    });
+    const text = await sealKeys.open(sealed, context).catch(() => {
+      // Mostly a page that got its key just before a restart.
+      throw new HttpError(400, "validation_failed", "The connection was interrupted. Nothing was saved. Try again.");
+    });
+    if (Buffer.byteLength(text) > LIMITS.bodyMaxBytes)
+      throw new HttpError(400, "validation_failed", "Request body is larger than 1 MiB.");
+    return parseBody(text, schema);
+  }
+
   const app = new Hono<AppEnv>();
 
   app.get("/secrets", (c) => {
@@ -49,7 +82,7 @@ export function secretRoutes(db: Db, vault: Vault, reads: Reads, openSecretFn?: 
     const env = c.get("environment");
     const principal = c.get("principal");
     authorize(principal, "secret.write", { orgId: org.id, projectId: project.id, environmentId: env.id }, org.role);
-    const input = await parseJson(c, batchSecretsSchema);
+    const input = await parseWrite(c, SEAL_BATCH, batchSecretsSchema);
     const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
     const actor = resolveActor(db, principal);
     const result = await vault.write(ref, (kr) =>
@@ -139,14 +172,28 @@ export function secretRoutes(db: Db, vault: Vault, reads: Reads, openSecretFn?: 
       { orgId: org.id, projectId: project.id, environmentId: env.id },
       org.role,
     );
+    // A browser gets its value locked to a key only that tab has. Refuse before anything is unlocked.
+    const session = c.get("principal").kind === "session";
+    const sealKey = c.req.header(SEAL_HEADER);
+    if (session && !sealKey) throw badSealKey();
+    reads.requireConfirmed(c);
     const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
-    const body = await vault.read(ref, (kr) => revealSecret(db, kr, ref, c.req.param("key"), openSecretFn));
-    reads.reveal(c, env.id, body.key);
+    const { value, ...rest } = await vault.read(ref, (kr) =>
+      revealSecret(db, kr, ref, c.req.param("key"), openSecretFn),
+    );
+    const context = sealContext({ org: org.slug, project: project.slug, env: env.slug, key: rest.key });
+    const sealed = sealKey
+      ? await sealValue(value, sealKey, context).catch(() => {
+          throw badSealKey();
+        })
+      : null;
+    const body: SecretRevealResponse | SealedRevealResponse = sealed ? { ...rest, sealed } : { ...rest, value };
+    reads.reveal(c, env.id, rest.key);
     audit(db, c, "secret.reveal", {
       ...ref,
       projectSlug: project.slug,
       environmentSlug: env.slug,
-      secretKey: body.key,
+      secretKey: rest.key,
     });
     c.header("Cache-Control", "private, no-store");
     return c.json(body);
@@ -159,7 +206,7 @@ export function secretRoutes(db: Db, vault: Vault, reads: Reads, openSecretFn?: 
     const principal = c.get("principal");
     authorize(principal, "secret.write", { orgId: org.id, projectId: project.id, environmentId: env.id }, org.role);
     const key = parseValue(c.req.param("key"), secretKeySchema, "key");
-    const input = await parseJson(c, putSecretSchema);
+    const input = await parseWrite(c, key, putSecretSchema);
     const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
     const actor = resolveActor(db, principal);
     const ifMatch = c.req.header("if-match");

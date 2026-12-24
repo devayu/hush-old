@@ -70,7 +70,7 @@ The root palette in `apps/web/app/globals.css` also styles portal content. The m
 
 ## Typography
 
-- General Sans from Fontshare carries body copy, navigation, table headings, counts and controls. The system sans stack covers offline use.
+- General Sans carries body copy, navigation, table headings, counts and controls. Our own `@font-face` rules load the files from Fontshare; never link its stylesheet, since a third-party stylesheet can read what a page shows. The system sans stack covers offline use.
 - Use self-hosted Departure Mono at 11px for shortcut labels, 22px for the wordmark and secondary headings, and 33px for the sign-in wordmark. Use General Sans for dashboard page titles, always with `type-page` (28px, 24px on phones). Balance multiline display text on narrow screens.
 - Use IBM Plex Mono for secret names, values, commands and JSON.
 

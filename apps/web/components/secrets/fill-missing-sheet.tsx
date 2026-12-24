@@ -3,12 +3,13 @@
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
-import { batchSecretsAction, type EnvTarget } from "@/app/(app)/[org]/[project]/actions";
+import type { EnvTarget } from "@/app/(app)/[org]/[project]/actions";
 import { FieldError } from "@/components/q/field-error";
 import { PendingLabel } from "@/components/q/pending-label";
 import { GuardedButton, useActionFailure } from "@/components/q/write-guard";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
+import { saveSecrets } from "@/lib/save-secrets";
 import { fillResultMessage, isAlreadyExists, plural, takenKeys, validateValue } from "@/lib/secrets";
 import { ValueField } from "./value-field";
 
@@ -61,9 +62,9 @@ export function FillMissingSheet({
     setFormError(null);
     const upsert: Record<string, string> = {};
     for (const k of filled) upsert[k] = values[k] ?? "";
-    let result: Awaited<ReturnType<typeof batchSecretsAction>>;
+    let result: Awaited<ReturnType<typeof saveSecrets>>;
     try {
-      result = await batchSecretsAction(target, upsert, { createOnly: true });
+      result = await saveSecrets(target, upsert, { createOnly: true });
     } catch {
       setPending(false);
       fail("network");

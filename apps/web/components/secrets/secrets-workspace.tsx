@@ -473,7 +473,7 @@ export function SecretsWorkspace({
         {confirming ? (
           <ProofDialog
             title="Confirm it's you"
-            description={`You opened ${LIMITS.revealsBeforeConfirm} different secrets in the last 24 hours. Confirm to open more for the next 30 minutes.`}
+            description={`You can then open secrets for ${LIMITS.revealMinutes} minutes in this browser.`}
             action="Confirm"
             busy="Checking…"
             submit={confirmRevealsAction}

@@ -42,8 +42,10 @@ export const LIMITS = {
   storedBytesPerOrg: 10_485_760,
   batchMaxKeys: 500,
   bodyMaxBytes: 1_048_576,
-  /** Different secrets a signed-in user may open in 24 hours before confirming it is them. */
-  revealsBeforeConfirm: 10,
+  /** The same megabyte inside a sealed box, which travels as base64. */
+  sealedBodyMaxBytes: 1_410_000,
+  /** How long the dashboard may open secrets after the user confirmed it is them. */
+  revealMinutes: 30,
 } as const;
 
 export function isValidSecretKey(key: string): boolean {

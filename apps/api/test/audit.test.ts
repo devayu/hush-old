@@ -12,7 +12,7 @@ import { disableUser, setUserPassword } from "../src/admin";
 import { hashToken } from "../src/auth/api-token";
 import { auditLog, orgMembers } from "../src/db/schema";
 import { boundText, writeAuditRow } from "../src/services/audit";
-import { makeTestApp, proxyHeaders, randomIp, seedUser, TEST_PASSWORD } from "./helpers";
+import { browser, makeTestApp, proxyHeaders, randomIp, seedUser, TEST_PASSWORD } from "./helpers";
 
 const EXPECTED_KEYS_SORTED = [...AUDIT_EVENT_KEYS].sort();
 
@@ -511,11 +511,8 @@ describe("audit read API & event coverage (M4)", () => {
       ).status,
     ).toBe(201);
     for (let i = 1; i <= 8; i++) {
-      const r = await t.app.request(`/v1/orgs/${owner.orgSlug}/projects/demo/envs/dev/secrets/KEY_${i}`, {
-        method: "PUT",
-        headers: proxyHeaders({ cookie: owner.cookie }),
-        body: JSON.stringify({ value: `val-${i}` }),
-      });
+      const path = `/v1/orgs/${owner.orgSlug}/projects/demo/envs/dev/secrets/KEY_${i}`;
+      const r = await browser(t, owner.cookie).put(path, { value: `val-${i}` });
       expect(r.status).toBe(201);
     }
 

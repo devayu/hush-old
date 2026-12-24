@@ -37,6 +37,9 @@ export const putSecretSchema = z.object({
   value: secretValueSchema,
 });
 
+/** What a browser sends instead of either write body: the same JSON, locked to the API's key. */
+export const sealedBodySchema = z.object({ sealed: z.string().min(1) });
+
 export const restoreSecretSchema = z.object({
   version: z.number().int().positive("Version must be a positive integer."),
 });

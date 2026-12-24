@@ -116,6 +116,13 @@ const STATUS_NAMES = {
   429: "TOO_MANY_REQUESTS",
 } as const;
 
+const tooMany = (retryAfterSeconds: number) =>
+  new APIError(
+    "TOO_MANY_REQUESTS",
+    { code: "rate_limited", message: "Too many requests." },
+    { "x-retry-after": String(retryAfterSeconds) },
+  );
+
 function toApiError(e: unknown): unknown {
   if (!(e instanceof HttpError)) return e;
   const status = STATUS_NAMES[e.status as keyof typeof STATUS_NAMES] ?? "INTERNAL_SERVER_ERROR";
@@ -131,6 +138,9 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
   const alerts = createAlerts(db, mailer);
   // The daily one keeps a single person from using up what the email plan sends for everyone.
   const mailLimiters = [new TokenBucketLimiter(5, 3600), new TokenBucketLimiter(10, 86_400)];
+
+  // Counted per account, because one IP limit does not stop guesses that come from thousands of addresses.
+  const guessLimiters = [new TokenBucketLimiter(10, 900), new TokenBucketLimiter(50, 86_400)];
 
   const passkeys = createPasskeys(db, config.uiOrigin);
   const key = async () => (await auth.$context).secretConfig;
@@ -199,6 +209,20 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
       .run();
     await ctx.setSignedCookie(cookie.name, id, ctx.context.secret, cookie.attributes);
     return known.some((row) => row.expiresAt > now);
+  }
+
+  /** A browser this account has signed in from before. Strangers guessing cannot lock its owner out there. */
+  async function onKnownDevice(ctx: GenericEndpointContext, email: string): Promise<boolean> {
+    const cookie = ctx.context.createAuthCookie("device");
+    const id = await ctx.getSignedCookie(cookie.name, ctx.context.secret);
+    const user = id ? findUser({ email }) : undefined;
+    if (!user) return false;
+    const row = db
+      .select({ expiresAt: verification.expiresAt })
+      .from(verification)
+      .where(eq(verification.identifier, `${KNOWN_DEVICE_PREFIX}${id}-${user.id}`))
+      .get();
+    return row !== undefined && row.expiresAt.getTime() > Date.now();
   }
 
   /** After the last step of a sign-in, so the session is real. */
@@ -560,13 +584,17 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
           const email = bodyEmail(ctx.body);
           // Per address and before any lookup, so it neither floods an inbox nor reveals who has an account.
           const slot = email ? mailLimiters.map((l) => l.consume(email)).find((s) => !s.allowed) : undefined;
-          if (slot) {
-            throw new APIError(
-              "TOO_MANY_REQUESTS",
-              { code: "rate_limited", message: "Too many requests." },
-              { "x-retry-after": String(slot.retryAfterSeconds) },
-            );
+          if (slot) throw tooMany(slot.retryAfterSeconds);
+        }
+
+        if (ctx.path === "/sign-in/email") {
+          const email = bodyEmail(ctx.body);
+          // Same answer whether or not the address has an account.
+          if (email && !(await onKnownDevice(ctx, email))) {
+            const slot = guessLimiters.map((l) => l.consume(email)).find((s) => !s.allowed);
+            if (slot) throw tooMany(slot.retryAfterSeconds);
           }
+          return;
         }
 
         if (ctx.path === "/sign-up/email") {

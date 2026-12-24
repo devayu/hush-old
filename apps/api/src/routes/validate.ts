@@ -19,9 +19,14 @@ function zodIssuesToDetails(issues: z.core.$ZodIssue[]): ErrorDetail[] {
 
 /** Parse and validate a JSON request body. Never includes raw input values in error details. */
 export async function parseJson<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
+  return parseBody(await c.req.text(), schema);
+}
+
+/** The same for JSON text that is already here. */
+export function parseBody<T>(text: string, schema: z.ZodType<T>): T {
   let raw: unknown;
   try {
-    raw = await c.req.json();
+    raw = JSON.parse(text);
   } catch {
     throw new HttpError(400, "validation_failed", "Invalid JSON body.");
   }

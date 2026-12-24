@@ -295,6 +295,12 @@ export type SecretRevealResponse = {
   updatedBy: ActorSnapshot;
 };
 
+/** `GET /v1/seal-key`: what a browser locks the values it saves to. */
+export type SealKeyResponse = { publicKey: string };
+
+/** What a signed-in browser gets instead: `value` locked to the key it sent. See `seal.ts`. */
+export type SealedRevealResponse = Omit<SecretRevealResponse, "value"> & { sealed: string };
+
 export type SecretWriteResponse = {
   key: string;
   version: number;

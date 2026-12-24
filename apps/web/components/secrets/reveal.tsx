@@ -1,5 +1,6 @@
 "use client";
 
+import { createSealOpener, sealContext } from "@hush/shared";
 import * as React from "react";
 import { type EnvTarget, revealSecretAction } from "@/app/(app)/[org]/[project]/actions";
 import { useHealth } from "@/components/q/health-provider";
@@ -73,15 +74,17 @@ export function useReveal(key: string) {
 
   /** Fetch through the audited server action. */
   const fetchValue = React.useCallback(async (): Promise<string> => {
-    let r = await revealSecretAction(target, key);
+    // Made for this one value. The locked answer only opens in this tab.
+    const box = await createSealOpener();
+    let r = await revealSecretAction(target, key, box.publicKey);
     if (!r.ok && r.error.code === "confirm_required") {
       confirming.current = true;
       const confirmed = await confirm();
       confirming.current = false;
       if (!confirmed) throw new RevealCancelled();
-      r = await revealSecretAction(target, key);
+      r = await revealSecretAction(target, key, box.publicKey);
     }
-    if (r.ok) return r.data.value;
+    if (r.ok) return box.open(r.data.sealed, sealContext({ ...target, key }));
     if (r.error.status === 401) {
       window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
     } else if (isUnreachable(r.error) || r.error.code === "kek_unavailable") void recheck();

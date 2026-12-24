@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
-import { type EnvTarget, listSecretsAction, putSecretAction } from "@/app/(app)/[org]/[project]/actions";
+import { type EnvTarget, listSecretsAction } from "@/app/(app)/[org]/[project]/actions";
 import { FieldError } from "@/components/q/field-error";
 import { PendingLabel } from "@/components/q/pending-label";
 import { GuardedButton, useActionFailure } from "@/components/q/write-guard";
@@ -17,6 +17,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { saveSecret } from "@/lib/save-secrets";
 import { validateValue } from "@/lib/secrets";
 import { ValueField } from "./value-field";
 
@@ -57,9 +58,9 @@ export function EditSecretDialog({
       return;
     }
     setPending(true);
-    let result: Awaited<ReturnType<typeof putSecretAction>>;
+    let result: Awaited<ReturnType<typeof saveSecret>>;
     try {
-      result = await putSecretAction(target, secretKey, value, expected);
+      result = await saveSecret(target, secretKey, value, expected);
     } catch {
       setPending(false);
       fail("network");

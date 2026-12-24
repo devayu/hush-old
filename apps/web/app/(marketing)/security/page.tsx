@@ -64,8 +64,8 @@ export default async function SecurityPage() {
               "A token can be limited to one project, one environment and reading only, with an expiry date. We store a hash of it, so you see it once and can revoke it at any time.",
             ],
             [
-              "A limit on opening secrets",
-              "After 10 different secrets in 24 hours, the dashboard asks for your password or a code before it shows more. A stolen session can't quietly read everything.",
+              "Opening a secret",
+              "The dashboard asks who you are before it shows a value, and again after 30 minutes. A stolen session can't open anything on its own. The value is then encrypted for that one browser tab. Values you save are encrypted in the tab too, so the servers and logs on the way never see them.",
             ],
             [
               "Emails when something looks off",

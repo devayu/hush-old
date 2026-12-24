@@ -3,13 +3,14 @@
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
-import { type EnvTarget, putSecretAction } from "@/app/(app)/[org]/[project]/actions";
+import type { EnvTarget } from "@/app/(app)/[org]/[project]/actions";
 import { FieldError } from "@/components/q/field-error";
 import { PendingLabel } from "@/components/q/pending-label";
 import { GuardedButton, useActionFailure } from "@/components/q/write-guard";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { saveSecret } from "@/lib/save-secrets";
 import { CREATE_ONLY_VERSION, isAlreadyExists, validateValue } from "@/lib/secrets";
 import { ValueField } from "./value-field";
 
@@ -57,9 +58,9 @@ export function AddValueDialog({
       return;
     }
     setPending(true);
-    let result: Awaited<ReturnType<typeof putSecretAction>>;
+    let result: Awaited<ReturnType<typeof saveSecret>>;
     try {
-      result = await putSecretAction(target, secretKey, value, CREATE_ONLY_VERSION);
+      result = await saveSecret(target, secretKey, value, CREATE_ONLY_VERSION);
     } catch {
       setPending(false);
       fail("network");

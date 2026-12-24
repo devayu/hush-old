@@ -59,7 +59,8 @@ test("deleting an account leaves nothing behind but one row in the log, and nobo
   expect(log).toMatchObject([{ orgId: "-", target: me.userId, actorName: "user", ip: null }]);
 
   expect(traces(t, [them.userId])).toEqual(before);
-  expect((await theirs.get(`/v1/orgs/${them.orgSlug}/projects/app/envs/dev/secrets/KEY`)).body.value).toBe("two");
+  await theirs.post("/v1/me/confirm-reveals", { password: TEST_PASSWORD });
+  expect((await theirs.reveal(`/v1/orgs/${them.orgSlug}/projects/app/envs/dev/secrets/KEY`)).value).toBe("two");
 });
 
 test("an API token cannot delete the account it belongs to", async () => {
