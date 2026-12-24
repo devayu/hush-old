@@ -68,6 +68,10 @@ export default async function SecurityPage() {
               "The dashboard asks who you are before it shows a value, and again after 30 minutes. A stolen session can't open anything on its own. The value is then encrypted for that one browser tab. Values you save are encrypted in the tab too, so the servers and logs on the way never see them.",
             ],
             [
+              "How values travel",
+              "On top of HTTPS, each value you open or save in the dashboard is locked with AES-256-GCM. The key for it is agreed between your tab and the hush server (ECDH P-256, HKDF-SHA256) and never sent. Your tab makes a new key pair each time, and the server's key for saving changes every hour. An opened value is tied to its project, environment and name, and padded to hide its exact length.",
+            ],
+            [
               "Emails when something looks off",
               "You hear about a sign-in from a new browser, a new token, a token used from a new network, and a token that reads many secrets within an hour.",
             ],
@@ -127,6 +131,10 @@ export default async function SecurityPage() {
                   "A server that is taken over",
                   "The server holds the master key while it runs. Someone in full control of it could unlock what is stored.",
                 ],
+            [
+              "What only HTTPS protects",
+              "Your password when you sign in, a new token when it is shown, and everything the hush command sends or receives.",
+            ],
             [
               "A dashboard that is tampered with",
               "Encrypting in your browser tab keeps values out of servers and logs on the way. It does not help against someone who can change the code of the dashboard itself. They could read what you open or type.",
