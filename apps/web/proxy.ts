@@ -1,9 +1,7 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { type NextRequest, NextResponse } from "next/server";
 import { contentSecurityPolicy } from "./lib/csp";
-
-/** Open without a session. Everything else under a page address needs one. */
-const PUBLIC = /^\/(?:login(?:\/.*)?|terms|privacy|security|install|agents|agents\.md)$/;
+import { isPublicPage } from "./lib/public-pages";
 
 /**
  * Next 16 proxy (formerly middleware). Gives every page its script policy, and checks that a session cookie
@@ -24,7 +22,7 @@ export function proxy(request: NextRequest) {
 function route(request: NextRequest, headers: Headers): NextResponse {
   const next = () => NextResponse.next({ request: { headers } });
   const url = request.nextUrl.clone();
-  if (PUBLIC.test(url.pathname)) return next();
+  if (isPublicPage(url.pathname)) return next();
   const signedIn = getSessionCookie(request, { cookiePrefix: "hush" });
   // `/` is the landing page for visitors and the first org for everyone else.
   if (url.pathname === "/") {
@@ -41,6 +39,6 @@ function route(request: NextRequest, headers: Headers): NextResponse {
 
 export const config = {
   matcher: [
-    "/((?!api/auth|api/health|_next/static|_next/image|icon.svg|favicon.ico|apple-touch-icon.png|fonts/|email/|cli/|opengraph-image).*)",
+    "/((?!api/auth|api/health|_vercel/|_next/static|_next/image|icon.svg|favicon.ico|apple-touch-icon.png|fonts/|email/|cli/|opengraph-image).*)",
   ],
 };

@@ -1,4 +1,6 @@
 import type { ReactNode } from "react";
+import { Visits } from "@/components/visits";
+import { countsVisits } from "./site";
 import { SiteFooter } from "./site-footer";
 
 export default function MarketingLayout({ children }: { children: ReactNode }) {
@@ -12,6 +14,7 @@ export default function MarketingLayout({ children }: { children: ReactNode }) {
       </a>
       {children}
       <SiteFooter />
+      {countsVisits ? <Visits /> : null}
     </>
   );
 }

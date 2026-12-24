@@ -2,6 +2,8 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 import { PixelField } from "@/components/q/pixel-field";
 import { ThemeTogglePill } from "@/components/q/theme-toggle-pill";
+import { Visits } from "@/components/visits";
+import { countsVisits } from "../(marketing)/site";
 import astronaut from "./hush-astronaut.webp";
 import { Visor } from "./visor";
 
@@ -36,6 +38,7 @@ export default function LoginLayout({ children }: { children: ReactNode }) {
         </div>
         <div className="login-fields w-full max-w-[360px]">{children}</div>
       </section>
+      {countsVisits ? <Visits /> : null}
     </main>
   );
 }

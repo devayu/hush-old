@@ -266,6 +266,8 @@ The API sends no CORS headers. Only `E/secrets/:key` and `E/export` responses co
 
 Public pages, static: `/`, `/security`, `/privacy`, `/terms`. `proxy.ts` sends `/` to `/open` for a browser with a session cookie, which redirects to the first org. `RESERVED_ORG_SLUGS` keeps orgs off these paths.
 
+Visits: on the live Vercel deployment (`VERCEL_ENV=production`) the public and sign-in layouts load Vercel Web Analytics (`components/visits.tsx`). `visitUrl` in `lib/public-pages.ts` drops every dashboard address and every query except `utm_*`. The dashboard never loads it, and other copies of hush count nothing.
+
 Dashboard routes at HEAD: `/login`, `/login/code`, `/login/sign-up`, `/login/reset`, `/`, `/[org]`, `/[org]/[project]`, `/[org]/[project]/[env]`, `/[org]/tokens`, `/[org]/vercel`, `/[org]/audit`, `/vercel/callback`. `RESERVED_PROJECT_SLUGS` keeps projects off the pages of an org.
 
 ### 6.1 Vercel (`apps/api/src/vercel/`)

@@ -50,6 +50,7 @@ describe("proxy", () => {
       "/apple-touch-icon.png",
       "/opengraph-image.png",
       "/_next/static/x",
+      "/_vercel/insights/script.js",
     ]) {
       expect(matched(path)).toBe(false);
     }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getAuthConfig } from "@/lib/auth-config";
 import { Article, Contact, Facts, Part } from "../article";
-import { features, operator } from "../site";
+import { countsVisits, features, operator } from "../site";
 
 export const metadata: Metadata = {
   title: "Privacy · hush",
@@ -13,7 +13,7 @@ export default async function PrivacyPage() {
   return (
     <Article
       title="Privacy"
-      intro={`hush is run by ${operator}. We store what it takes to keep your secrets and show you who used them. There are no ads and no visitor tracking, and we don't sell data.`}
+      intro={`hush is run by ${operator}. We store what it takes to keep your secrets and show you who used them. There are no ads, we don't follow you around the web, and we don't sell data.`}
     >
       <Part title="What we store">
         <Facts
@@ -30,6 +30,14 @@ export default async function PrivacyPage() {
               "Activity",
               "Sign-ins, opened secrets, exports and changes, with the time, IP address and the browser or tool used. For tokens we also keep the networks they were used from. This is how the audit log and the alert emails work.",
             ],
+            ...(countsVisits
+              ? [
+                  [
+                    "Visits to our public pages",
+                    "Which public or sign-in page was opened, the site you came from, and your rough location, browser and device type. It uses no cookies and isn't linked to your account. Nothing you open after signing in is counted.",
+                  ] as const,
+                ]
+              : []),
             ...(vercel
               ? [
                   [
@@ -50,6 +58,8 @@ export default async function PrivacyPage() {
             [
               "Vercel",
               `Serves this website and the dashboard. Requests pass through it. Secret values you open or save there are encrypted between your browser and the hush server.${
+                countsVisits ? " It also counts the visits to our public pages." : ""
+              }${
                 vercel
                   ? " If you connect your own Vercel team, hush also sends the secrets of linked projects there."
                   : ""
