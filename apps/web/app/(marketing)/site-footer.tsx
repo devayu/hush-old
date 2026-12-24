@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ThemeTogglePill } from "@/components/q/theme-toggle-pill";
-import { operator } from "./site";
+import { operator, operatorUrl } from "./site";
 import { Space } from "./space";
 import { Start } from "./start";
 
@@ -37,7 +37,12 @@ export function SiteFooter() {
         </nav>
       </div>
       <div className="relative mx-auto mt-auto flex w-full max-w-[1680px] items-center justify-between px-5 pb-5 sm:px-8 lg:px-12">
-        <p className="type-body text-white/90">© 2026 {operator}</p>
+        <p className="type-body text-white/90">
+          © 2026{" "}
+          <a href={operatorUrl} className="inline-flex min-h-11 items-center underline underline-offset-4">
+            {operator}
+          </a>
+        </p>
         <ThemeTogglePill />
       </div>
     </footer>

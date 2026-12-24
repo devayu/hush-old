@@ -2,6 +2,7 @@ import { getAuthConfig } from "@/lib/auth-config";
 
 /** Who runs this copy of hush. Shown on the legal pages and in the footer. */
 export const operator = "Offspace Studio";
+export const operatorUrl = "https://www.offspace.studio";
 
 /** A public address for privacy and security questions. */
 export const contact = "hello@offspace.studio";
