@@ -1,5 +1,6 @@
 "use client";
 
+import { RESERVED_PROJECT_SLUGS } from "@hush/shared";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
@@ -13,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { detailFor } from "@/lib/action-result";
 import { joinList, slugify } from "@/lib/format";
-import { SLUG_MESSAGE, validateProject } from "@/lib/validation";
+import { RESERVED_SLUG_MESSAGE, SLUG_MESSAGE, validateProject } from "@/lib/validation";
 
 type Errors = { name?: string; slug?: string; form?: string };
 
@@ -75,7 +76,11 @@ export function CreateProjectPanel({ org, onClose }: { org: string; onClose: () 
     else if (err.status === 400) {
       next = {
         name: detailFor(err, "name"),
-        slug: detailFor(err, "slug") ? SLUG_MESSAGE : undefined,
+        slug: detailFor(err, "slug")
+          ? RESERVED_PROJECT_SLUGS.includes(slug)
+            ? RESERVED_SLUG_MESSAGE
+            : SLUG_MESSAGE
+          : undefined,
       };
       if (!next.name && !next.slug) next.form = err.message;
     } else next = { form: err.message || "Couldn't create the project. Try again." };

@@ -18,6 +18,7 @@ import {
   softDeleteProject,
 } from "../services/projects";
 import { listProjectsWithStats } from "../services/stats";
+import { linkStates } from "../vercel/links";
 import { parseJson } from "./validate";
 
 /** Mounted at `/v1/orgs/:org/projects`. */
@@ -53,6 +54,7 @@ export function projectRoutes(db: Db) {
     const body: ProjectDetailResponse = {
       project: created.project,
       environments: created.environmentList,
+      vercel: null,
     };
     return c.json(body, 201);
   });
@@ -60,10 +62,13 @@ export function projectRoutes(db: Db) {
   app.get("/:project", (c) => {
     const org = c.get("org");
     const project = c.get("project");
-    authorize(c.get("principal"), "project.read", { orgId: org.id, projectId: project.id }, org.role);
+    const principal = c.get("principal");
+    authorize(principal, "project.read", { orgId: org.id, projectId: project.id }, org.role);
     const body: ProjectDetailResponse = {
       project: serializeProject(project),
       environments: listProjectEnvironments(db, project.id),
+      // Names keys of every environment, which a token limited to one must not see.
+      vercel: principal.kind === "session" ? (linkStates(db, org.id, project.id)[0] ?? null) : null,
     };
     return c.json(body);
   });

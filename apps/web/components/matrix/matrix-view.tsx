@@ -24,7 +24,18 @@ import { type CellTarget, DiffMatrix } from "./diff-matrix";
 type Named = { slug: string; name: string };
 
 /** `/[org]/[project]`: the comparison matrix (DESIGN §7). */
-export function MatrixView({ org, project, matrix }: { org: Named; project: Named; matrix: MatrixResponse }) {
+export function MatrixView({
+  org,
+  project,
+  matrix,
+  vercel,
+}: {
+  org: Named;
+  project: Named;
+  matrix: MatrixResponse;
+  /** One line about where the secrets go. */
+  vercel?: React.ReactNode;
+}) {
   const router = useRouter();
   const [sort, setSort] = React.useState<MatrixSort>("missing");
   const [focusedEnv, setFocusedEnv] = React.useState<string | null>(null);
@@ -95,6 +106,7 @@ export function MatrixView({ org, project, matrix }: { org: Named; project: Name
       <div className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
         <EnvTabs org={org.slug} project={project.slug} envs={envs} active={null} />
       </div>
+      {vercel}
 
       {panel === "add" && addEnv && (
         <ViewfinderFrame as="section" className="mb-6 p-4">

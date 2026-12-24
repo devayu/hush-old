@@ -30,6 +30,8 @@ export type Config = {
   github?: { clientId: string; clientSecret: string };
   /** Cloudflare Turnstile. Sign-up with email then needs a passed bot check. */
   turnstile?: { siteKey: string; secret: string };
+  /** Vercel integration. Turns on "Connect Vercel". The two addresses are only for a stand-in Vercel. */
+  vercel?: { slug: string; clientId: string; clientSecret: string; apiUrl?: string; siteUrl?: string };
 };
 
 export class ConfigError extends Error {
@@ -89,6 +91,20 @@ function loadTurnstile(env: Env): Config["turnstile"] {
   return { siteKey, secret };
 }
 
+function loadVercel(env: Env, production: boolean): Config["vercel"] {
+  const slug = env.VERCEL_INTEGRATION_SLUG?.trim();
+  const clientId = env.VERCEL_CLIENT_ID?.trim();
+  const clientSecret = optionalSecret(env, "VERCEL_CLIENT_SECRET", "vercel_client_secret");
+  if (!slug && !clientId && !clientSecret) return undefined;
+  if (!slug || !clientId || !clientSecret) {
+    throw new ConfigError("Vercel needs VERCEL_INTEGRATION_SLUG, VERCEL_CLIENT_ID and VERCEL_CLIENT_SECRET");
+  }
+  const { HUSH_DEV_VERCEL_API: apiUrl, HUSH_DEV_VERCEL_SITE: siteUrl } = env;
+  // Secrets go to this address, so production always uses Vercel's own.
+  if (production && (apiUrl || siteUrl)) throw new ConfigError("production cannot use a stand-in Vercel");
+  return { slug, clientId, clientSecret, apiUrl, siteUrl };
+}
+
 /** The master key: in Google Cloud KMS, in this process, or both while moving from one to the other. */
 function loadKeys(env: Env, production: boolean): Pick<Config, "masterKeys" | "kms" | "recoveryKey"> {
   const resource = env.HUSH_KMS_KEY?.trim();
@@ -117,6 +133,7 @@ export function loadConfig(env: Env = process.env): Config {
   const email = loadEmail(env);
   const github = loadGithub(env);
   const turnstile = loadTurnstile(env);
+  const vercel = loadVercel(env, production);
   // An account that only has GitHub confirms sensitive changes with an emailed code.
   if (github && !email) throw new ConfigError("GitHub sign-in needs email: set RESEND_API_KEY and HUSH_EMAIL_FROM");
   if (production) {
@@ -156,5 +173,6 @@ export function loadConfig(env: Env = process.env): Config {
     email,
     github,
     turnstile,
+    vercel,
   };
 }

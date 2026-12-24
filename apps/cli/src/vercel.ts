@@ -1,20 +1,9 @@
+import type { VercelEnvItem, VercelTarget } from "@hush/shared";
 import { CliError, EXIT } from "./errors";
 
 declare const HUSH_RELEASE: boolean | undefined;
 
-export const VERCEL_TARGETS = ["production", "preview", "development"] as const;
-export type VercelTarget = (typeof VERCEL_TARGETS)[number];
-
 export type VercelLink = { token: string; projectId: string; teamId?: string };
-
-export type VercelEnvItem = {
-  key: string;
-  type: string;
-  target?: string[] | string | null;
-  gitBranch?: string | null;
-  customEnvironmentIds?: string[] | null;
-  configurationId?: string | null;
-};
 
 /** Items per create request. Vercel documents no maximum, so stay modest. */
 const CHUNK = 50;
@@ -90,47 +79,6 @@ export async function listProjectEnv(link: VercelLink, target: VercelTarget): Pr
     );
   }
   return res.envs as VercelEnvItem[];
-}
-
-export type PushPlan = {
-  create: string[];
-  update: string[];
-  blocked: { key: string; reason: string }[];
-  extra: string[];
-};
-
-/**
- * Compares hush keys with one Vercel target. A variable shared with another target is blocked:
- * an upsert could change its value there too (for example production credentials in previews).
- */
-export function planPush(keys: string[], existing: VercelEnvItem[], target: VercelTarget): PushPlan {
-  const live = new Map<string, VercelEnvItem[]>();
-  for (const item of existing) {
-    const targets = Array.isArray(item.target) ? item.target : item.target ? [item.target] : [];
-    // Branch overrides are separate variables; the target-wide value does not touch them.
-    if (!targets.includes(target) || item.gitBranch) continue;
-    live.set(item.key, [...(live.get(item.key) ?? []), { ...item, target: targets }]);
-  }
-  const plan: PushPlan = { create: [], update: [], blocked: [], extra: [] };
-  for (const key of [...keys].sort()) {
-    const items = live.get(key);
-    if (!items) {
-      plan.create.push(key);
-      continue;
-    }
-    const others = new Set(items.flatMap((i) => i.target as string[]).filter((t) => t !== target));
-    if (items.some((i) => i.customEnvironmentIds?.length)) others.add("a custom environment");
-    if (items.some((i) => i.configurationId || i.type === "system")) {
-      plan.blocked.push({ key, reason: "managed by a Vercel integration" });
-    } else if (others.size > 0) {
-      plan.blocked.push({ key, reason: `shared with ${[...others].join(", ")}; split it in Vercel first` });
-    } else {
-      plan.update.push(key);
-    }
-  }
-  const wanted = new Set(keys);
-  plan.extra = [...live.keys()].filter((k) => !wanted.has(k)).sort();
-  return plan;
 }
 
 /** Upserts `values` as write-only (`sensitive`) variables. Returns the keys Vercel rejected. */

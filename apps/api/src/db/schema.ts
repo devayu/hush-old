@@ -1,5 +1,16 @@
+import type { VercelSkippedKey } from "@hush/shared";
 import { sql } from "drizzle-orm";
-import { blob, check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import {
+  blob,
+  check,
+  foreignKey,
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 const ts = (name: string) => integer(name, { mode: "timestamp_ms" });
 const bin = (name: string) => blob(name, { mode: "buffer" });
@@ -337,3 +348,86 @@ export const kekCanary = sqliteTable("kek_canary", {
   ciphertext: bin("ciphertext").notNull(),
   createdAt: ts("created_at").notNull(),
 });
+
+// ---------- Vercel ----------
+
+/** One Vercel team per org. No Vercel token is stored: hush asks for a one-hour token when it needs one. */
+export const vercelConnections = sqliteTable("vercel_connections", {
+  id: text("id").primaryKey(),
+  orgId: text("org_id")
+    .notNull()
+    .unique()
+    .references(() => orgs.id, { onDelete: "cascade" }),
+  installationId: text("installation_id").notNull().unique(),
+  /** Null for a personal account, which `vercelUserId` then identifies. */
+  teamId: text("team_id"),
+  vercelUserId: text("vercel_user_id"),
+  teamName: text("team_name").notNull(),
+  /** Who connected it, and who hears about problems. */
+  userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+  /** Create a hush project for each new Vercel project. */
+  addNew: integer("add_new", { mode: "boolean" }).notNull().default(true),
+  createdAt: ts("created_at").notNull(),
+  /** Vercel no longer lets hush in. */
+  brokenAt: ts("broken_at"),
+});
+
+export const vercelLinks = sqliteTable(
+  "vercel_links",
+  {
+    projectId: text("project_id")
+      .primaryKey()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    connectionId: text("connection_id")
+      .notNull()
+      .references(() => vercelConnections.id, { onDelete: "cascade" }),
+    vercelProjectId: text("vercel_project_id").notNull(),
+    vercelProjectName: text("vercel_project_name").notNull(),
+    createdAt: ts("created_at").notNull(),
+  },
+  (t) => [uniqueIndex("vercel_links_project_idx").on(t.connectionId, t.vercelProjectId)],
+);
+
+/** A target is up to date when `synced_revision` equals the revision of its environment. */
+export const vercelTargets = sqliteTable(
+  "vercel_targets",
+  {
+    projectId: text("project_id")
+      .notNull()
+      .references(() => vercelLinks.projectId, { onDelete: "cascade" }),
+    target: text("target", { enum: ["production", "preview", "development"] }).notNull(),
+    environmentId: text("environment_id")
+      .notNull()
+      .references(() => environments.id, { onDelete: "cascade" }),
+    syncedRevision: integer("synced_revision").notNull().default(-1),
+    syncedAt: ts("synced_at"),
+    error: text("error"),
+    skipped: text("skipped", { mode: "json" }).$type<VercelSkippedKey[]>().notNull().default([]),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: ts("next_attempt_at"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.target] }),
+    index("vercel_targets_env_idx").on(t.environmentId),
+    check("vercel_targets_target_check", sql`${t.target} in ('production','preview','development')`),
+  ],
+);
+
+/** What hush has put in Vercel. Only these are ever removed there. */
+export const vercelVars = sqliteTable(
+  "vercel_vars",
+  {
+    projectId: text("project_id").notNull(),
+    target: text("target").notNull(),
+    key: text("key").notNull(),
+    /** Version of the secret that was sent. 0 means send it again. */
+    version: integer("version").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.target, t.key] }),
+    foreignKey({
+      columns: [t.projectId, t.target],
+      foreignColumns: [vercelTargets.projectId, vercelTargets.target],
+    }).onDelete("cascade"),
+  ],
+);

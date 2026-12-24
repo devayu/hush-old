@@ -1,7 +1,7 @@
 import { type EnvironmentRecord, isValidSlug, type ProjectRecord } from "@hush/shared";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { environments, projects, secrets } from "../db/schema";
+import { environments, projects, secrets, vercelLinks } from "../db/schema";
 import { HttpError } from "../errors";
 import { newId } from "../ids";
 import type { DbOrTx } from "./audit";
@@ -160,6 +160,8 @@ export function softDeleteProject(db: Db, projectId: string, onTx?: (tx: DbOrTx)
       .returning({ id: projects.id })
       .get();
     if (!updated) throw new HttpError(404, "not_found", "Not found.");
+    // Nothing more goes to Vercel, and the Vercel project is free to be linked again.
+    tx.delete(vercelLinks).where(eq(vercelLinks.projectId, projectId)).run();
     onTx?.(tx);
   });
 }

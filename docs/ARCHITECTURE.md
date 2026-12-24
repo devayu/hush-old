@@ -69,6 +69,10 @@ Schema: `apps/api/src/db/schema.ts`. IDs are UUIDv7 text. Timestamps are epoch m
 | `token_networks` | PK (`token_id`, `network`) | token cascade | Networks a token was used from, for alerts. |
 | `audit_log` | (`org_id`, `id` desc), (`org_id`, `action_group`, `id` desc) | none (snapshots) | `org_id` is `"-"` when unknown (failed token auth, unknown login email). Triggers abort `UPDATE`, and `DELETE` while the row's org still exists; someone who can alter the database file can still drop them. |
 | `environment_keys` | `id` pk, `environment_id` unique | `environment_id` cascade | One key per environment, locked by the master key and by the recovery key. Deleting the environment deletes it. |
+| `vercel_connections` | `org_id` unique, `installation_id` unique, `team_id`, `add_new`, `broken_at` | `org_id` cascade; `user_id` set null | One Vercel team per org. No Vercel token is stored. |
+| `vercel_links` | `project_id` pk, unique (`connection_id`, `vercel_project_id`) | project, connection, cascade | Deleted when the hush project is. |
+| `vercel_targets` | PK (`project_id`, `target`), `synced_revision`, `error`, `next_attempt_at` | link, environment, cascade | Up to date when `synced_revision` equals the environment's `revision`. |
+| `vercel_vars` | PK (`project_id`, `target`, `key`), `version` | target, cascade | What hush put in Vercel. Only these are removed there. |
 | `kek_canary` | `kek_id` pk | | One encrypted canary per master key. |
 
 Ciphertext vs plaintext:
@@ -209,7 +213,7 @@ Common to every `/v1/*` route: 401 `unauthenticated`, 404 `not_found` (org, proj
 |---|---|---|---|---|
 | health | `GET /healthz` | none | - | 503 with `db:false` or `kek:false` |
 | auth | `GET, POST /api/auth/*` | proxy secret | - | 404 without secret, 403 `user_disabled` / `signup_closed`, 429 |
-| | `GET /auth-config` | none | - | `{signup, github, email, botCheck}`: what the sign-in page may offer; `botCheck` is the Turnstile site key or null |
+| | `GET /auth-config` | none | - | `{signup, github, email, botCheck, vercel}`: what the sign-in page and dashboard may offer; `botCheck` is the Turnstile site key or null |
 | me | `GET /v1/me` | S, T | - | `security` is null for tokens |
 | | `POST /v1/me/confirm-code` | S | - | emails a code to a user with no password and no authenticator; 204 |
 | | `POST /v1/me/confirm-reveals` | S | - | `{password?, code?}`; opens secrets past the limit for 30 minutes, 204 |
@@ -242,12 +246,30 @@ Common to every `/v1/*` route: 401 `unauthenticated`, 404 `not_found` (org, proj
 | | `PATCH /v1/orgs/:org/tokens/:id` | S | token.manage | `{alerts, password?, code?}`; proof only to turn alerts off; 403 for someone else's token |
 | | `DELETE /v1/orgs/:org/tokens/:id` | S, Twu, or the token itself | token.manage | 404 unknown id |
 | audit | `GET /v1/orgs/:org/audit` | S, Twu | audit.read | `?group&project&cursor&limit` |
+| vercel | `GET /v1/orgs/:org/vercel` | S | project.read | connection, links and the state of each target |
+| | `POST /v1/orgs/:org/vercel/connect` | S | vercel.manage | proof; `{url}` on vercel.com |
+| | `POST /v1/vercel/complete` | S | vercel.manage | `{code, state}` from the callback; 409 expired, or the team or org is taken |
+| | `PATCH`, `DELETE /v1/orgs/:org/vercel` | S | vercel.manage | `{addNew}`; disconnect |
+| | `GET .../vercel/projects`, `POST .../vercel/import`, `POST .../vercel/sync` | S | vercel.manage | list, add, send everything again; 409 with a plain message when Vercel refuses |
+| | `PUT`, `DELETE .../projects/:project/vercel` | S | vercel.manage | link or change, `dryRun` only plans; unlink |
+| | `POST /vercel/webhook` | signature | - | 401 wrong signature, else 204 |
 
 The API sends no CORS headers. Only `E/secrets/:key` and `E/export` responses contain values; both send `Cache-Control: private, no-store`.
 
 Public pages, static: `/`, `/security`, `/privacy`, `/terms`. `proxy.ts` sends `/` to `/open` for a browser with a session cookie, which redirects to the first org. `RESERVED_ORG_SLUGS` keeps orgs off these paths.
 
-Dashboard routes at HEAD: `/login`, `/login/code`, `/login/sign-up`, `/login/reset`, `/`, `/[org]`, `/[org]/[project]`, `/[org]/[project]/[env]`, `/[org]/tokens`, `/[org]/audit`.
+Dashboard routes at HEAD: `/login`, `/login/code`, `/login/sign-up`, `/login/reset`, `/`, `/[org]`, `/[org]/[project]`, `/[org]/[project]/[env]`, `/[org]/tokens`, `/[org]/vercel`, `/[org]/audit`, `/vercel/callback`. `RESERVED_PROJECT_SLUGS` keeps projects off the pages of an org.
+
+### 6.1 Vercel (`apps/api/src/vercel/`)
+
+Off unless `VERCEL_INTEGRATION_SLUG`, `VERCEL_CLIENT_ID` and `VERCEL_CLIENT_SECRET` are set.
+
+- Connecting: `/connect` needs proof and stores the hash of a random `state` for 30 minutes, tied to the user and org. Vercel sends the browser to `/vercel/callback`, and `/complete` trades the code for an installation. `state` works once and only for the same user, so nobody can attach their team to someone else's org.
+- Tokens: `client.ts` asks Vercel for a one-hour token per installation and keeps it in memory.
+- Sync (`sync.ts`): a write to an environment raises its `revision`, which makes its targets due. A pass runs 400 ms after a write and once a minute, for 4 projects at a time and never twice for one. It lists the variables, sends only keys that are new or whose version changed, as `sensitive`, and removes keys hush sent that are gone from hush. A failure is retried after 1, 5, 15, 60 and then 360 minutes; the fourth in a row sends an email.
+- Left alone: variables shared between targets, limited to a branch or custom environment, or managed by another integration.
+- Webhooks: `project.created` adds a linked project when `add_new` is on, `project.removed` unlinks, `project.renamed` updates the name, `integration-configuration.removed` marks the connection broken. A matching name is never enough to send secrets that are already in hush.
+- Only a signed-in owner or admin decides where secrets go (`vercel.manage`). No token can. Each push writes a `vercel.sync` audit row with key names.
 
 ## 7. CLI
 
@@ -331,16 +353,21 @@ API config (`apps/api/src/config.ts`). Secrets are read from `$CREDENTIALS_DIREC
 | `RESEND_API_KEY` | - | Lost: codes and notices stop; password sign-in still works. Leaked: someone can send email from the sending domain; use a sending-only key. |
 | `TURNSTILE_SECRET_KEY` | `turnstile_secret_key` | Lost: email sign-up stops; nothing else does. Leaked: replace it in Cloudflare. |
 | `GITHUB_CLIENT_SECRET` | - | Lost or leaked: replace it in the GitHub OAuth app. |
+| `VERCEL_CLIENT_SECRET` | `vercel_client_secret` | Lost: sync stops until it is replaced. Leaked: with an installation ID from the database, variables in connected Vercel projects can be changed or removed, but sensitive ones not read; webhooks can be forged. Rotate it in the Vercel integration. |
 | `HUSH_PROXY_SECRET` | `proxy_secret` | Lost: set a new one on API and Vercel. Leaked: `/api/auth/*` reachable directly and client IP spoofable; rotate both sides. |
 | `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | planned | Backup credentials; not used by any code yet. |
 
-Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/hush.db`), `HUSH_UI_ORIGIN` (`http://localhost:3000`), `HUSH_SIGNUP` (`first-user`), `HUSH_LOG_LEVEL` (`info`), `HUSH_EMAIL_FROM`, `GITHUB_CLIENT_ID`, `TURNSTILE_SITE_KEY`, `HUSH_KMS_KEY` (`projects/…/cryptoKeys/…`), `HUSH_RECOVERY_KEY` (public half; required with KMS in production). Email needs `RESEND_API_KEY` and `HUSH_EMAIL_FROM`; GitHub needs email and both `GITHUB_*` values. Web env: `HUSH_API_URL`, `HUSH_PROXY_SECRET` (server-only, `lib/env.ts`).
+Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/hush.db`), `HUSH_UI_ORIGIN` (`http://localhost:3000`), `HUSH_SIGNUP` (`first-user`), `HUSH_LOG_LEVEL` (`info`), `HUSH_EMAIL_FROM`, `GITHUB_CLIENT_ID`, `TURNSTILE_SITE_KEY`, `VERCEL_INTEGRATION_SLUG`, `VERCEL_CLIENT_ID`, `HUSH_KMS_KEY` (`projects/…/cryptoKeys/…`), `HUSH_RECOVERY_KEY` (public half; required with KMS in production). Email needs `RESEND_API_KEY` and `HUSH_EMAIL_FROM`; GitHub needs email and both `GITHUB_*` values. Web env: `HUSH_API_URL`, `HUSH_PROXY_SECRET` (server-only, `lib/env.ts`).
 
 Backups (`backup.ts`): hourly to `daily/<day mod 14>.backup` in a private bucket. Each one has its own key, locked by the master key and by the recovery key. Before it is saved, the copy is checked and every value of 20 random environments is opened; `restore` opens all of them. A restore is proven only when `/healthz` shows `kek:true` and a known key decrypts.
 
 Admin script (`bun run admin`): built `gen-key`, `gen-recovery-key`, `recover`, `create-user`, `disable-user`, `set-password`, `reset-2fa`, `purge-user`, `create-project`, `set-secret`, `create-token`. Each change writes an audit row with actor `admin`. `set-password` revokes the user's sessions, passkeys and API tokens (`--keep-tokens` keeps the tokens). **Not built: `purge-project`.**
 
 Dev caveat: Bun auto-loads `.env`, `.env.local` from the cwd. `bun run cli run ...` from the repo root therefore passes the root `.env.local` (master keys, proxy secret, auth secret) into the child's environment. Use `bun --no-env-file apps/cli/src/index.ts` when the child is anything you do not trust with those values.
+
+### 8.1 The Vercel integration
+
+Registered in the Vercel dashboard under Integrations, Developer. Redirect URL `<HUSH_UI_ORIGIN>/vercel/callback`, webhook URL `<API>/vercel/webhook`. Scopes: Projects read, Project Environment Variables read and write, Teams read. Turn on short-lived access tokens. Events: project created, removed and renamed, and integration configuration removed.
 
 ## 9. Failure modes
 

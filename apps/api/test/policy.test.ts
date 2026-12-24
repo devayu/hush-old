@@ -16,7 +16,7 @@ const ROLES: readonly Role[] = ["owner", "admin", "member", "viewer"];
 const EXPECTED_ROLE_GRANTS: Record<Role, ReadonlySet<Action>> = {
   owner: new Set(ALL_ACTIONS),
   admin: new Set(ALL_ACTIONS),
-  member: new Set(ALL_ACTIONS.filter((a) => a !== "audit.read")),
+  member: new Set(ALL_ACTIONS.filter((a) => a !== "audit.read" && a !== "vercel.manage")),
   viewer: new Set<Action>(["org.read", "project.read", "secret.list", "token.read"]),
 };
 
@@ -77,7 +77,8 @@ describe("policy C5 action table", () => {
     const res = { orgId: ORG_A, projectId: PROJ_1, environmentId: ENV_DEV };
     for (const role of ROLES) {
       for (const action of ALL_ACTIONS) {
-        const expected = EXPECTED_ROLE_GRANTS[role].has(action) ? 200 : 403;
+        // Where secrets go is for a signed-in person to decide.
+        const expected = EXPECTED_ROLE_GRANTS[role].has(action) && action !== "vercel.manage" ? 200 : 403;
         expect(runStatus(() => authorize(tok, action, res, role))).toBe(expected);
       }
     }

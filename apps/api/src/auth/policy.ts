@@ -15,7 +15,8 @@ export type Action =
   | "secret.write"
   | "token.read"
   | "token.manage"
-  | "audit.read";
+  | "audit.read"
+  | "vercel.manage";
 
 export const ALL_ACTIONS: readonly Action[] = [
   "org.read",
@@ -31,12 +32,13 @@ export const ALL_ACTIONS: readonly Action[] = [
   "token.read",
   "token.manage",
   "audit.read",
+  "vercel.manage",
 ];
 
 const ROLE_GRANTS: Record<Role, ReadonlySet<Action>> = {
   owner: new Set(ALL_ACTIONS),
   admin: new Set(ALL_ACTIONS),
-  member: new Set(ALL_ACTIONS.filter((a) => a !== "audit.read")),
+  member: new Set(ALL_ACTIONS.filter((a) => a !== "audit.read" && a !== "vercel.manage")),
   viewer: new Set<Action>(["org.read", "project.read", "secret.list", "token.read"]),
 };
 

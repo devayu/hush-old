@@ -23,7 +23,7 @@ export function firstForwardedFor(value: string | null): string {
  */
 export async function apiFetch<T>(
   path: string,
-  init: Omit<ApiFetchInit, "headers"> & { ifMatch?: string } = {},
+  init: Omit<ApiFetchInit, "headers"> & { ifMatch?: string; timeoutMs?: number } = {},
 ): Promise<T> {
   const [jar, h] = await Promise.all([cookies(), headers()]);
   const { apiUrl, proxySecret } = serverEnv();
@@ -36,7 +36,7 @@ export async function apiFetch<T>(
   if (ua) forward["user-agent"] = ua;
   // Optimistic concurrency for secret writes (PUT E/secrets/:key answers 412 on mismatch).
   if (init.ifMatch !== undefined) forward["if-match"] = `"${init.ifMatch}"`;
-  const core = createApiFetch({ apiUrl, proxySecret, fetch, timeoutMs: 5000 });
-  const { ifMatch: _ifMatch, ...rest } = init;
+  const core = createApiFetch({ apiUrl, proxySecret, fetch, timeoutMs: init.timeoutMs ?? 5000 });
+  const { ifMatch: _ifMatch, timeoutMs: _timeoutMs, ...rest } = init;
   return core<T>(path, { ...rest, headers: forward });
 }

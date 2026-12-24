@@ -25,7 +25,11 @@ export const RESERVED_ORG_SLUGS = [
   "privacy",
   "security",
   "terms",
+  "vercel",
 ];
+
+/** Pages next to the projects of an org. A project with one of these slugs could not be opened. */
+export const RESERVED_PROJECT_SLUGS = ["audit", "tokens", "vercel"];
 
 export const LIMITS = {
   valueMaxBytes: 65_536,

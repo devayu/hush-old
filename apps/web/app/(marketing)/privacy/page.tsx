@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getAuthConfig } from "@/lib/auth-config";
 import { Article, Contact, Facts, Part } from "../article";
 import { features, operator } from "../site";
 
@@ -8,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 export default async function PrivacyPage() {
-  const has = await features();
+  const [has, { vercel }] = await Promise.all([features(), getAuthConfig()]);
   return (
     <Article
       title="Privacy"
@@ -29,6 +30,14 @@ export default async function PrivacyPage() {
               "Activity",
               "Sign-ins, opened secrets, exports and changes, with the time, IP address and the browser or tool used. For tokens we also keep the networks they were used from. This is how the audit log and the alert emails work.",
             ],
+            ...(vercel
+              ? [
+                  [
+                    "Your Vercel connection",
+                    "Only if you connect one: the name and ID of your Vercel team, the names of linked projects, and which keys were sent when.",
+                  ] as const,
+                ]
+              : []),
           ]}
         />
       </Part>
@@ -38,7 +47,14 @@ export default async function PrivacyPage() {
           items={[
             ["Railway", "Runs the hush server and holds the database and the encrypted backups."],
             ...(has("kms") ? [["Google Cloud", "Holds the master key. It never receives your values."] as const] : []),
-            ["Vercel", "Serves this website and the dashboard. Requests, including a value you open, pass through it."],
+            [
+              "Vercel",
+              `Serves this website and the dashboard. Requests, including a value you open, pass through it.${
+                vercel
+                  ? " If you connect your own Vercel team, hush also sends the secrets of linked projects there."
+                  : ""
+              }`,
+            ],
             ["Resend", "Delivers our emails. It sees your address and the message, never a secret value."],
             [
               "Cloudflare",

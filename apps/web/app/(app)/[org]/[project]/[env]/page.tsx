@@ -4,7 +4,9 @@ import { EnvTabs } from "@/components/env/env-tabs";
 import { EnvNotFound, ProjectNotFound } from "@/components/env/not-found-state";
 import { PageHeader } from "@/components/q/page-header";
 import { SecretsWorkspace, type WorkspaceIntent } from "@/components/secrets/secrets-workspace";
+import { VercelLine } from "@/components/vercel/vercel-line";
 import { apiFetch } from "@/lib/api";
+import { getAuthConfig } from "@/lib/auth-config";
 import { getProject, load, projectApiPath } from "@/lib/project";
 import { loadOrgPage } from "@/lib/session";
 
@@ -28,7 +30,11 @@ export default async function EnvPage({
   params: Promise<Params>;
   searchParams: Promise<Search>;
 }) {
-  const [{ org: orgSlug, project: projectSlug, env: envSlug }, search] = await Promise.all([params, searchParams]);
+  const [{ org: orgSlug, project: projectSlug, env: envSlug }, search, config] = await Promise.all([
+    params,
+    searchParams,
+    getAuthConfig(),
+  ]);
   const [org, [detail, list]] = await loadOrgPage(orgSlug, (slug) =>
     Promise.all([
       getProject(slug, projectSlug),
@@ -75,6 +81,11 @@ export default async function EnvPage({
       env={{ slug: env.slug, name: env.name }}
       list={list}
       intent={intent}
+      vercel={
+        config.vercel ? (
+          <VercelLine org={org.slug} project={detail.project.slug} env={env.slug} link={detail.vercel} />
+        ) : null
+      }
     />
   );
 }

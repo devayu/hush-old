@@ -1,3 +1,5 @@
+import type { VercelLinkState } from "./vercel";
+
 /** Every error code the API can send, plus the client-only `api_unreachable`. */
 export const ERROR_CODES = [
   "validation_failed",
@@ -57,8 +59,13 @@ export const AUDIT_ACTIONS = {
   "secrets.batch": "writes",
   "secrets.copy": "writes",
   "kek.rotate": "writes",
+  "vercel.connect": "writes",
+  "vercel.disconnect": "writes",
+  "vercel.link": "writes",
+  "vercel.unlink": "writes",
   "secret.reveal": "reveals",
   "secrets.export": "reveals",
+  "vercel.sync": "reveals",
   "auth.login": "auth",
   "auth.login_failed": "auth",
   "auth.login_disabled": "auth",
@@ -172,6 +179,8 @@ export type AuthConfigResponse = {
   email: boolean;
   /** Cloudflare Turnstile site key when sign-up checks for bots. */
   botCheck: string | null;
+  /** Whether projects can be connected to Vercel. */
+  vercel: boolean;
 };
 
 /** `GET E/export` body: flat KEY -> value map, keys sorted. */
@@ -227,6 +236,8 @@ export type EnvironmentRecord = {
 export type ProjectDetailResponse = {
   project: ProjectRecord;
   environments: EnvironmentRecord[];
+  /** Where this project's secrets go in Vercel. */
+  vercel: VercelLinkState | null;
 };
 
 export type ProjectPatchResponse = {

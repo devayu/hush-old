@@ -10,6 +10,7 @@ import { runMigrations } from "./db/migrate";
 import { createLogger } from "./log";
 import { scheduleErasure } from "./services/erase";
 import { createMailer } from "./services/mailer";
+import { createVercel } from "./vercel";
 
 function boot() {
   let config: ReturnType<typeof loadConfig>;
@@ -29,10 +30,12 @@ function boot() {
   runMigrations(db);
   const auth = createAuth(db, config, createMailer(config, log));
   const vault = createVault(db, masterKeys(config), log);
-  const app = createApp({ db, auth, config, vault, log });
+  const vercel = createVercel({ db, vault, config, log, alerts: auth.alerts });
+  const app = createApp({ db, auth, config, vault, log, vercel });
   scheduleErasure(db, log);
   void vault.upkeep();
   setInterval(vault.upkeep, 3_600_000).unref();
+  vercel?.sync.schedule();
   if (process.env.HUSH_BACKUP_BUCKET) scheduleBackups(db, vault.keys, log);
   const server = Bun.serve({ port: config.port, hostname: process.env.HUSH_HOST ?? "127.0.0.1", fetch: app.fetch });
   log.info("listening", {

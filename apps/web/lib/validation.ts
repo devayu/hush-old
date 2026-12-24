@@ -16,6 +16,8 @@ export function validatePasswordChange(v: { current: string; next: string; confi
 
 export const SLUG_MESSAGE = "Use a-z, 0-9 and hyphens, starting with a letter or digit. Max 63 characters.";
 
+export const RESERVED_SLUG_MESSAGE = "hush uses this name for one of its own pages. Choose another.";
+
 export type ProjectErrors = { name?: string; slug?: string };
 
 /** Mirrors createProjectSchema (displayNameSchema + SLUG_RE) with the dashboard's copy. */

@@ -100,6 +100,21 @@ const ALERT_COPY = {
     body: (d: Seen & { token: TokenLabel; count: number; of: "secrets" | "environments" }) =>
       `The API token ${tokenName(d.token)} read ${d.count} different ${d.of} within an hour, most recently from ${from(d.ip)} on ${when(d.at)}. ${TOKEN_ADVICE}`,
   },
+  vercel_connected: {
+    title: "Vercel connected",
+    body: (d: Seen & { team: string }) =>
+      `Your hush account was connected to the Vercel team "${plain(d.team)}" from ${from(d.ip)} on ${when(d.at)}. hush now sends the secrets of linked projects there. If this wasn't you, disconnect it on the Vercel page in hush and reset your password.`,
+  },
+  vercel_lost: {
+    title: "Vercel disconnected hush",
+    body: (d: { team: string }) =>
+      `hush can no longer reach the Vercel team "${plain(d.team)}", so changes to your secrets stay in hush only. To send them again, open the Vercel page in hush and connect it again.`,
+  },
+  vercel_sync_failed: {
+    title: "Secrets aren't reaching Vercel",
+    body: (d: { project: string }) =>
+      `hush tried several times to send the secrets of the project "${plain(d.project)}" to Vercel and could not. Your site keeps the values it already has. hush keeps trying. The Vercel page in hush shows what went wrong.`,
+  },
 } as const;
 
 export type AlertKind = keyof typeof ALERT_COPY;

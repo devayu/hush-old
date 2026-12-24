@@ -4,7 +4,7 @@ Hush uses a cobalt navigation bar, square reading surfaces and a tilted white la
 
 ## Layout and alignment
 
-The main navigation shares a centered, 1296px content column with the workspace. It moves to a full second row on phones. Keep Projects, Tokens and Audit log visible. Put account actions and the theme switch at the right. Align page titles to the left and actions to the right, wrapping the actions on narrow screens. Keep forms and tables left aligned. Center the sign-in heading and empty states.
+The main navigation shares a centered, 1296px content column with the workspace. It moves to a full second row on phones. Keep Projects, Tokens, Vercel and Audit log visible; Vercel shows only when the API has it turned on. Put account actions and the theme switch at the right. Align page titles to the left and actions to the right, wrapping the actions on narrow screens. Keep forms and tables left aligned. Center the sign-in heading and empty states.
 
 - Keep corners at 0px. Use `ViewfinderFrame` for outer surfaces. Extend 1px drafting rules 7px past each corner.
 - Primary, secondary and destructive buttons extend rules 4px at rest, 7px on hover and 2px on press. Leave `gap-4` between adjacent drafting buttons.
@@ -70,6 +70,8 @@ The root palette in `apps/web/app/globals.css` also styles portal content. The m
 - `/[org]/[project]` places a single expandable missing-value count and sort control above the comparison grid. Expand the count for per-environment fill and copy actions. On phones, keep three environment columns visible by hiding the age and stacking column labels above counts. Keep arrow-key navigation and sticky columns.
 - `/[org]/[project]/[env]` keeps import and add actions in the same order as Overview. Place the key filter beside the tabs when space allows.
 - `/[org]/tokens` keeps creation inline. New tokens start masked in a one-time copy panel. The CLI guide opens to sign-in after creation and never puts a credential in a command. The bell on each token shows whether email alerts are on; it appears only when the API can send email.
+- `/[org]/vercel` has three states: an empty state with one action, connected, and cut off by Vercel. Connected shows the team, the linked projects with a line for each target, and Vercel projects without a link. A new link is made in a dialog with two steps: choose, then see which keys are new, replaced or left alone. The page reads itself again while something is being sent. `/vercel/callback` finishes a connection and explains a failure in place.
+- `VercelLine` under the environment tabs says where the secrets on this page go and whether they arrived. It is plain text on the workspace, not a panel.
 - `/[org]/audit` groups events by day. Keep category, project and text filters above the log, with local or UTC timestamps and NDJSON export.
 
 ## Secret safety and accessibility

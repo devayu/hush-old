@@ -168,7 +168,12 @@ hush run -e prod -- next start                    # self-hosted production
 
 - Read secrets on the server at request time (route handlers, server components, server actions).
 - Anything referenced as `NEXT_PUBLIC_*` is copied into the client bundle at `next build` and is public. Never store a secret under a `NEXT_PUBLIC_` name. A page that is statically rendered during `next build` can also bake a server-side value into its HTML. Keep pages that read secrets dynamic.
-- For a Vercel deployment, copy the values into the Vercel project with `hush push vercel`:
+- For a Vercel deployment, open **Vercel** in the dashboard and connect your team once. After that every change to a linked environment goes to Vercel by itself, and each new Vercel project gets a linked hush project. No token is needed.
+  - `prod` feeds production and `staging` feeds preview. Development gets nothing unless you choose an environment for it.
+  - Vercel applies new values to the next deployment. The first deployment of a new project runs before its secrets exist, so redeploy once after you add them.
+  - A Vercel project whose name matches a hush project that already holds secrets is not linked by itself. Link it on the Vercel page, which first shows what would change.
+  - Deleting a key in hush removes it from Vercel, if hush put it there. Unlinking or disconnecting leaves the variables in Vercel.
+- To push by hand or from CI instead, use `hush push vercel`:
 
 ```sh
 vercel link                                    # once, writes .vercel/project.json
@@ -184,7 +189,7 @@ vercel redeploy <deployment-url>               # Vercel applies env changes to n
 "push": { "vercel": ["DATABASE_URL", "BETTER_AUTH_SECRET"] }
 ```
 
-If a listed key is missing from hush, nothing is pushed and it exits 1. This is a copy, not a live link: run it again after changing a secret in hush. It never deletes, so remove a retired key in Vercel yourself. A key that Vercel shares between several targets, or that an integration manages, is skipped with exit 1. hush records the push as a normal export.
+If a listed key is missing from hush, nothing is pushed and it exits 1. This command makes a copy: run it again after changing a secret in hush. It never deletes, so remove a retired key in Vercel yourself. A key that Vercel shares between several targets, or that an integration manages, is skipped with exit 1. hush records the push as a normal export.
 
 Node or Bun servers:
 

@@ -322,11 +322,17 @@ test("API tokens get no security details and cannot ask for a code", async () =>
 
 test("/auth-config says what the sign-in page may offer", async () => {
   const read = async (t: App) => (await t.app.request("/auth-config")).json();
-  expect(await read(publicApp().t)).toEqual({ signup: true, github: true, email: true, botCheck: null });
-  expect(await read(publicApp("closed").t)).toEqual({ signup: false, github: true, email: true, botCheck: null });
+  expect(await read(publicApp().t)).toEqual({ signup: true, github: true, email: true, botCheck: null, vercel: false });
+  expect(await read(publicApp("closed").t)).toEqual({
+    signup: false,
+    github: true,
+    email: true,
+    botCheck: null,
+    vercel: false,
+  });
   const t = makeTestApp();
-  expect(await read(t)).toEqual({ signup: true, github: false, email: false, botCheck: null });
+  expect(await read(t)).toEqual({ signup: true, github: false, email: false, botCheck: null, vercel: false });
   await seedUser(t, "me@x.dev");
-  expect(await read(t)).toEqual({ signup: false, github: false, email: false, botCheck: null });
+  expect(await read(t)).toEqual({ signup: false, github: false, email: false, botCheck: null, vercel: false });
   expect(t.db.select().from(users).where(eq(users.email, "me@x.dev")).get()?.emailVerified).toBe(true);
 });

@@ -27,8 +27,10 @@ import { meRoutes } from "./routes/me";
 import { projectRoutes } from "./routes/projects";
 import { secretRoutes } from "./routes/secrets";
 import { tokenRoutes } from "./routes/tokens";
+import { projectVercelRoutes, vercelCompleteRoutes, vercelRoutes, vercelWebhookRoutes } from "./routes/vercel";
 import { createReads } from "./services/reads";
 import type { OpenSecretFn } from "./services/secrets";
+import { createVercel, type Vercel } from "./vercel";
 
 export type AppDeps = {
   db: Db;
@@ -36,6 +38,7 @@ export type AppDeps = {
   config: Config;
   vault?: Vault;
   log?: Logger;
+  vercel?: Vercel;
   openSecret?: OpenSecretFn;
   rateLimits?: {
     failedToken?: TokenBucketLimiter;
@@ -95,6 +98,7 @@ export function createApp({
   config,
   log = silentLogger,
   vault = createVault(db, masterKeys(config), log),
+  vercel = createVercel({ db, vault, config, log, alerts: auth.alerts }),
   openSecret,
   rateLimits,
 }: AppDeps): Hono<AppEnv> {
@@ -137,6 +141,7 @@ export function createApp({
   });
 
   app.route("/", authConfigRoutes(db, config));
+  if (vercel) app.route("/", vercelWebhookRoutes(db, vercel, log));
 
   const authBody = bodyLimit({
     maxSize: 65_536,
@@ -162,6 +167,15 @@ export function createApp({
   v1.use("/orgs/:org/*", resolveOrg(db));
   v1.use("/orgs/:org/projects/:project/*", resolveProject(db));
   v1.use("/orgs/:org/projects/:project/envs/:env/*", resolveEnv(db));
+  if (vercel) {
+    v1.use("/orgs/:org/projects/:project/envs/*", async (c, next) => {
+      await next();
+      if (c.req.method !== "GET" && c.res.ok) vercel.sync.wake(c.get("project").id);
+    });
+    v1.route("/", vercelCompleteRoutes(db, auth, vercel, `${config.uiOrigin}/vercel/callback`));
+    v1.route("/orgs/:org/vercel", vercelRoutes(db, auth, vercel));
+    v1.route("/orgs/:org/projects/:project/vercel", projectVercelRoutes(db, vercel));
+  }
   v1.route("/orgs/:org/projects", projectRoutes(db));
   v1.route("/orgs/:org/projects/:project/matrix", matrixRoutes(db));
   v1.route("/orgs/:org/projects/:project/envs", envRoutes(db));

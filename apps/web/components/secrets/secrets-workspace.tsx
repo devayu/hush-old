@@ -66,6 +66,7 @@ export function SecretsWorkspace({
   env,
   list,
   intent,
+  vercel,
 }: {
   org: Named;
   project: Named;
@@ -73,6 +74,8 @@ export function SecretsWorkspace({
   env: Named;
   list: SecretsListResponse;
   intent: WorkspaceIntent;
+  /** One line about where the secrets go. */
+  vercel?: React.ReactNode;
 }) {
   const router = useRouter();
   const desktop = useDesktop();
@@ -316,6 +319,7 @@ export function SecretsWorkspace({
           <EnvTabs org={org.slug} project={project.slug} envs={envs} active={env.slug} />
           {toolbar}
         </div>
+        {vercel}
 
         {list.missing.length > 0 ? (
           <div className="mb-5">

@@ -1,13 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import {
+  createProjectSchema,
   isValidSecretKey,
   isValidSecretValue,
   isValidSlug,
   LIMITS,
+  RESERVED_PROJECT_SLUGS,
   SECRET_KEY_RE,
   SLUG_RE,
   secretKeySchema,
   secretValueSchema,
+  slugFromVercelName,
   slugSchema,
 } from "../src";
 
@@ -81,6 +84,14 @@ describe("names validation (B3)", () => {
     expect(SLUG_RE.test(slug)).toBe(false);
     expect(isValidSlug(slug)).toBe(false);
     expect(slugSchema.safeParse(slug).success).toBe(false);
+  });
+
+  test("a project cannot take the address of one of hush's own pages", () => {
+    for (const slug of RESERVED_PROJECT_SLUGS) {
+      expect(createProjectSchema.safeParse({ slug, name: "x" }).success).toBe(false);
+    }
+    expect(slugFromVercelName("My_Shop.v2")).toBe("my-shop-v2");
+    expect(slugFromVercelName("._-")).toBe("");
   });
 
   test("secret value enforces 64 KiB UTF-8 byte limit", () => {

@@ -129,6 +129,18 @@ export function createAlerts(db: Db, mailer?: Mailer) {
       email("token_new_network", t.userId, t.id, { token: label(t), ip, at: firstSeenAt });
     },
 
+    vercelConnected(c: Context<AppEnv>, userId: string, team: string) {
+      email("vercel_connected", userId, userId, { team, ip: c.get("clientIp"), at: new Date() });
+    },
+
+    vercelLost(userId: string, connectionId: string, team: string) {
+      email("vercel_lost", userId, connectionId, { team });
+    },
+
+    vercelFailed(userId: string, projectId: string, project: string) {
+      email("vercel_sync_failed", userId, projectId, { project });
+    },
+
     tokenBulkRead(c: Context<AppEnv>, tokenId: string, read: { count: number; of: "secrets" | "environments" }) {
       const t = db.select().from(apiTokens).where(eq(apiTokens.id, tokenId)).get();
       if (!t?.alerts) return;

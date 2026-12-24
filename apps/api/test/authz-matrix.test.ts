@@ -13,6 +13,7 @@ import { requestId } from "../src/middleware/requestId";
 import { resolveEnv, resolveOrg, resolveProject } from "../src/middleware/resolve";
 import { createProject } from "../src/services/projects";
 import { upsertSecrets } from "../src/services/secrets";
+import { VERCEL } from "./fake-vercel";
 import { makeTestApp, proxyHeaders, seedUser } from "./helpers";
 
 function fillPath(
@@ -28,8 +29,8 @@ function fillPath(
 }
 
 describe("authz matrix over app.routes (C6)", () => {
-  test("every route except /healthz, /auth-config and /api/auth/* -> 401 with no auth, 404 cross-org", async () => {
-    const t = makeTestApp({ config: { signupMode: "open" } });
+  test("every route except the public ones -> 401 with no auth, 404 cross-org", async () => {
+    const t = makeTestApp({ config: { signupMode: "open", vercel: VERCEL } });
     const alice = await seedUser(t, "alice@a.dev");
     const bob = await seedUser(t, "bob@b.dev");
 
@@ -51,7 +52,13 @@ describe("authz matrix over app.routes (C6)", () => {
     const protectedRoutes: { method: string; path: string }[] = [];
     for (const r of t.app.routes) {
       if (r.method === "ALL" || r.path.endsWith("/*")) continue;
-      if (r.path === "/healthz" || r.path === "/auth-config" || r.path.startsWith("/api/auth/")) continue;
+      if (
+        r.path === "/healthz" ||
+        r.path === "/auth-config" ||
+        r.path === "/vercel/webhook" ||
+        r.path.startsWith("/api/auth/")
+      )
+        continue;
       const key = `${r.method} ${r.path}`;
       if (seen.has(key)) continue;
       seen.add(key);

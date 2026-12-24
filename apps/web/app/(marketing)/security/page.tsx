@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { getAuthConfig } from "@/lib/auth-config";
 import { Article, Contact, Facts, Part } from "../article";
 import { features } from "../site";
 import { KeyChain } from "./key-chain";
@@ -10,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 export default async function SecurityPage() {
-  const has = await features();
+  const [has, { vercel }] = await Promise.all([features(), getAuthConfig()]);
   return (
     <Article
       title="How hush secures things"
@@ -130,6 +131,14 @@ export default async function SecurityPage() {
               "Names are not encrypted",
               "Project names, key names such as STRIPE_KEY, email addresses and the log are readable in the database. Don't put a secret in a name.",
             ],
+            ...(vercel
+              ? [
+                  [
+                    "Copies in Vercel",
+                    "If you connect Vercel, linked projects keep a second copy of their secrets there, saved so that nobody can read it back in Vercel's dashboard. hush stores no Vercel token. It asks for one that lasts an hour each time, so someone in control of our server could change variables in connected projects until we cut its access.",
+                  ] as const,
+                ]
+              : []),
             [
               "Your own app",
               "Once your app has a value, anything running inside that app can read it. Use separate values for development and production.",

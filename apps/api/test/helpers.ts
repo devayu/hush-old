@@ -9,8 +9,9 @@ import { createVault, type Vault } from "../src/crypto/vault";
 import { createDb, type Db } from "../src/db/client";
 import { runMigrations } from "../src/db/migrate";
 import { orgMembers, orgs } from "../src/db/schema";
-import type { Logger } from "../src/log";
+import { type Logger, silentLogger } from "../src/log";
 import type { AlertKind, CodePurpose, Mailer, NoticeKind } from "../src/services/mailer";
+import { createVercel } from "../src/vercel";
 
 export const PROXY_SECRET = "test-proxy-secret";
 export const UI_ORIGIN = "http://localhost:3000";
@@ -51,16 +52,19 @@ export function makeTestApp(
   runMigrations(db);
   const auth = createAuth(db, config, opts.mailer);
   const vault = opts.vault ?? createVault(db, masterKeys(config), opts.log);
+  const log = opts.log ?? silentLogger;
+  const vercel = createVercel({ db, vault, config, log, alerts: auth.alerts });
   const app = createApp({
     db,
     auth,
     config,
     vault,
-    log: opts.log,
+    log,
+    vercel,
     openSecret: opts.openSecret,
     rateLimits: opts.rateLimits,
   });
-  return { app, db, auth, config, vault };
+  return { app, db, auth, config, vault, vercel };
 }
 
 export type TestApp = ReturnType<typeof makeTestApp>;

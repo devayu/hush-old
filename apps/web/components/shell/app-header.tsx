@@ -10,7 +10,7 @@ import { Wordmark } from "@/components/q/wordmark";
 import { WorkspaceLink } from "@/components/q/workspace-link";
 import { UserMenu } from "./user-menu";
 
-export function AppHeader({ me }: { me: MeResponse | null }) {
+export function AppHeader({ me, vercel }: { me: MeResponse | null; vercel: boolean }) {
   const params = useParams<{ org?: string }>();
   const org = me?.orgs.find((o) => o.slug === params.org) ?? me?.orgs[0];
   const base = org ? `/${org.slug}` : "/";
@@ -18,8 +18,9 @@ export function AppHeader({ me }: { me: MeResponse | null }) {
   const nav = [
     { label: "Projects", href: base },
     { label: "Tokens", href: `${base}/tokens` },
+    ...(vercel ? [{ label: "Vercel", href: `${base}/vercel` }] : []),
     { label: "Audit log", href: `${base}/audit` },
-  ] as const;
+  ];
   const active = nav.find((n) => pathname === n.href)?.href ?? base;
   const navRef = useRef<HTMLElement>(null);
   useSlidingIndicator("main-nav", navRef, '[aria-current="page"]', active);
@@ -46,7 +47,7 @@ export function AppHeader({ me }: { me: MeResponse | null }) {
                 key={href}
                 href={href}
                 aria-current={active === href ? "page" : undefined}
-                className="q-tab relative flex h-11 flex-1 items-center justify-center px-2 type-body-strong whitespace-nowrap md:h-[68px] md:flex-none md:px-5"
+                className="q-tab relative flex h-11 flex-1 items-center justify-center px-2 type-body-strong whitespace-nowrap max-[365px]:px-1 max-[365px]:text-xs md:h-[68px] md:flex-none md:px-5"
               >
                 {label}
               </WorkspaceLink>

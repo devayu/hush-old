@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LIMITS, RESERVED_KEY_PREFIX, SECRET_KEY_RE, SLUG_RE } from "./names";
+import { LIMITS, RESERVED_KEY_PREFIX, RESERVED_PROJECT_SLUGS, SECRET_KEY_RE, SLUG_RE } from "./names";
 import { AUDIT_GROUPS } from "./types";
 
 export const slugSchema = z.string().regex(SLUG_RE, "Use lowercase letters, digits and dashes.");
@@ -20,7 +20,7 @@ export const secretValueSchema = z
   .refine((v) => new TextEncoder().encode(v).byteLength <= LIMITS.valueMaxBytes, "Value is larger than 64 KiB.");
 
 export const createProjectSchema = z.object({
-  slug: slugSchema,
+  slug: slugSchema.refine((s) => !RESERVED_PROJECT_SLUGS.includes(s), "hush uses that name for one of its own pages."),
   name: displayNameSchema,
 });
 
@@ -118,6 +118,32 @@ export const createTokenSchema = z
 
 /** Turning alerts off needs proof of identity; turning them on does not. */
 export const updateTokenSchema = z.object({ alerts: z.boolean(), ...confirmSchema.shape });
+
+/** What Vercel sends back after someone installs the integration. */
+export const completeVercelSchema = z.object({
+  code: z.string().min(1).max(512),
+  state: z.string().min(1).max(512),
+});
+
+export const updateVercelSchema = z.object({ addNew: z.boolean() });
+
+const vercelIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/, "Invalid Vercel project.");
+
+export const importVercelSchema = z.object({ projects: z.array(vercelIdSchema).min(1).max(LIMITS.projectsPerOrg) });
+
+/** Which hush environment feeds each Vercel target. Null leaves that target alone. */
+export const linkVercelSchema = z.object({
+  vercelProject: vercelIdSchema,
+  targets: z
+    .object({
+      production: slugSchema.nullable(),
+      preview: slugSchema.nullable(),
+      development: slugSchema.nullable(),
+    })
+    .refine((t) => Object.values(t).some(Boolean), "Choose an environment for at least one target."),
+  /** Only says what would change in Vercel. */
+  dryRun: z.boolean().optional().default(false),
+});
 
 export const auditGroupSchema = z.enum(AUDIT_GROUPS);
 

@@ -41,7 +41,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
           <div className="min-h-dvh bg-background">
             <div className="masthead relative isolate">
               <PixelField />
-              <AppHeader me={me} />
+              <AppHeader me={me} vercel={config.vercel} />
             </div>
             <main
               id="content"

@@ -258,6 +258,7 @@ export function startMockApi(opts: { orgSlug?: string } = {}): MockApiServer {
             position: e.position,
             revision: e.revision,
           })),
+          vercel: null,
         };
         return Response.json(body);
       }

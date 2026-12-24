@@ -1,19 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ExportResponse } from "@hush/shared";
+import { type ExportResponse, planVercelPush, VERCEL_TARGETS, type VercelTarget } from "@hush/shared";
 import { type CommonFlags, isProdEnv, nonEmpty, PROJECT_FILE, type ProjectFile, resolveTarget } from "../config";
 import { CliError, EXIT } from "../errors";
 import { envPath, requestJson } from "../http";
 import { readHidden, readLine } from "../prompt";
-import {
-  getProjectName,
-  listProjectEnv,
-  planPush,
-  pushProjectEnv,
-  VERCEL_TARGETS,
-  type VercelLink,
-  type VercelTarget,
-} from "../vercel";
+import { getProjectName, listProjectEnv, pushProjectEnv, type VercelLink } from "../vercel";
 
 export type PushVercelOpts = CommonFlags & {
   target?: string;
@@ -118,7 +110,7 @@ export async function pushVercel(opts: PushVercelOpts): Promise<number> {
   }
   const wanted = selected ?? inHush;
   const existing = await listProjectEnv(link, target);
-  const plan = planPush(wanted, existing, target);
+  const plan = planVercelPush(wanted, existing, target);
 
   const say = (s: string) => process.stderr.write(`${s}\n`);
   say(`${from} -> Vercel ${name} (${link.teamId ?? "personal account"}), ${target}`);
