@@ -84,8 +84,7 @@ async function execTool(
 }
 
 /** macOS backend using `/usr/bin/security` (key written via stdin to `-i`, never argv). */
-function macosBackend(env: NodeJS.ProcessEnv): KeychainBackend {
-  const bin = "/usr/bin/security";
+export function macosBackend(env: NodeJS.ProcessEnv, bin = "/usr/bin/security"): KeychainBackend {
   return {
     async get(account) {
       const res = await execTool([bin, "find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", account, "-w"], { env });
@@ -95,6 +94,13 @@ function macosBackend(env: NodeJS.ProcessEnv): KeychainBackend {
       throw new KeychainUnavailableError(`macOS security exited ${res.exitCode}`);
     },
     async set(account, value) {
+      // Without a default keychain, as when HOME points at a sandbox, a write makes macOS show a
+      // "Keychain Not Found" dialog whose main button resets the person's keychains. Never get that far.
+      const found = await execTool([bin, "default-keychain"], { env });
+      const path = found.stdout.trim().replace(/^"|"$/g, "");
+      if (found.timedOut || found.exitCode !== 0 || !path || !existsSync(path)) {
+        throw new KeychainUnavailableError("no default macOS keychain");
+      }
       // -T /usr/bin/security trusts the tool that reads it back, so non-interactive
       // runs do not raise ("security wants to access ...") ACL prompts. -U rewrites the
       // password and the ACL together, which is why -T must be repeated on every write.

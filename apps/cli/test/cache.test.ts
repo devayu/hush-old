@@ -21,6 +21,7 @@ import {
   getOrCreateCacheKey,
   type KeychainBackend,
   KeychainUnavailableError,
+  macosBackend,
   NO_KEYCHAIN_BACKOFF_MS,
   NO_KEYCHAIN_NOTICE,
   noKeychainPath,
@@ -288,5 +289,43 @@ describe("D6 encrypted cache unit tests", () => {
     await clearCache(cfg, { backend: racingBackend });
     expect(existsSync(join(cfg, "cache"))).toBe(false);
     expect(setSeen).toBe(false);
+  });
+});
+
+describe("macOS keychain", () => {
+  /** Stands in for /usr/bin/security and writes down what it was asked, so no test can open a real dialog. */
+  function fakeSecurity(defaultKeychain: string | null) {
+    const dir = mkdtempSync(join(tmpdir(), "hush-security-"));
+    const log = join(dir, "log");
+    const bin = join(dir, "security");
+    const answer = defaultKeychain === null ? "exit 1" : `echo '    "${defaultKeychain}"'`;
+    writeFileSync(
+      bin,
+      `#!/bin/sh\necho "$1" >> "${log}"\ncase "$1" in default-keychain) ${answer};; find-generic-password) exit 44;; -i) cat > /dev/null;; esac\n`,
+      { mode: 0o755 },
+    );
+    return { dir, bin, calls: () => readFileSync(log, "utf8").trim().split("\n") };
+  }
+
+  test("without a default keychain nothing is written, so macOS shows no dialog", async () => {
+    for (const keychain of [null, "/nowhere/login.keychain-db"]) {
+      const s = fakeSecurity(keychain);
+      const notices: string[] = [];
+      const key = await getOrCreateCacheKey(s.dir, {
+        backend: macosBackend(process.env, s.bin),
+        stderr: (m) => notices.push(m),
+      });
+      expect(key).toBeNull();
+      expect(notices).toEqual([NO_KEYCHAIN_NOTICE]);
+      expect(s.calls()).toEqual(["find-generic-password", "default-keychain"]);
+      rmSync(s.dir, { recursive: true, force: true });
+    }
+  });
+
+  test("with a default keychain the key is written", async () => {
+    const s = fakeSecurity(import.meta.path);
+    await macosBackend(process.env, s.bin).set("cache-key:test", "x");
+    expect(s.calls()).toEqual(["default-keychain", "-i"]);
+    rmSync(s.dir, { recursive: true, force: true });
   });
 });
