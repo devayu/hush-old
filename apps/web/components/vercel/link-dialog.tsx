@@ -35,9 +35,11 @@ const USUAL: Record<VercelTarget, string[]> = {
   development: [],
 };
 
-function startTargets(project: HushProject, link: VercelLinkState | null): Record<VercelTarget, string> {
+function startTargets(project: HushProject | undefined, link: VercelLinkState | null): Record<VercelTarget, string> {
   const pick = (target: VercelTarget) =>
-    link ? link.targets.find((t) => t.target === target)?.env : project.envs.find((env) => USUAL[target].includes(env));
+    link
+      ? link.targets.find((t) => t.target === target)?.env
+      : project?.envs.find((env) => USUAL[target].includes(env));
   return {
     production: pick("production") ?? NONE,
     preview: pick("preview") ?? NONE,
@@ -66,13 +68,14 @@ function Plan({ plan }: { plan: VercelPlanResponse }) {
 /** Two steps: choose what goes where, then see what it changes in Vercel. Mount it to open it. */
 export function LinkDialog({
   org,
-  project,
+  projects,
   link,
   vercel,
   onClose,
 }: {
   org: string;
-  project: HushProject;
+  /** hush projects to choose from. One means the choice is made. */
+  projects: HushProject[];
   /** The link to change, or null for a new one. */
   link: VercelLinkState | null;
   /** Vercel projects to choose from. One means the choice is made. */
@@ -82,8 +85,10 @@ export function LinkDialog({
   const id = React.useId();
   const fail = useActionFailure();
   const [opener] = React.useState(() => document.activeElement as HTMLElement | null);
+  const [slug, setSlug] = React.useState(projects.length === 1 ? projects[0]?.slug : undefined);
+  const project = projects.find((p) => p.slug === slug);
   const only = vercel.length === 1 ? vercel[0] : undefined;
-  const [vercelId, setVercelId] = React.useState(only?.id ?? vercel.find((v) => v.name === project.slug)?.id ?? "");
+  const [vercelId, setVercelId] = React.useState(only?.id ?? vercel.find((v) => v.name === project?.slug)?.id ?? "");
   const [targets, setTargets] = React.useState(() => startTargets(project, link));
   const [plan, setPlan] = React.useState<VercelPlanResponse | null>(null);
   const [pending, setPending] = React.useState(false);
@@ -100,6 +105,7 @@ export function LinkDialog({
   async function next(e: React.FormEvent) {
     e.preventDefault();
     if (pending) return;
+    if (!project) return setError("Choose a hush project.");
     if (!vercelId) return setError("Choose a Vercel project.");
     if (!Object.values(input.targets).some(Boolean)) return setError("Choose an environment for at least one row.");
     setPending(true);
@@ -136,7 +142,7 @@ export function LinkDialog({
       >
         <DialogHeader>
           <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none [overflow-wrap:anywhere]">
-            {plan ? `What changes in ${name}` : `Send ${project.slug} to Vercel`}
+            {plan ? `What changes in ${name}` : `Send ${projects.length === 1 ? project?.slug : "secrets"} to Vercel`}
           </DialogTitle>
           <DialogDescription className="text-pretty">
             {plan
@@ -168,6 +174,32 @@ export function LinkDialog({
             </>
           ) : (
             <>
+              {projects.length > 1 ? (
+                <div className="grid gap-2">
+                  <Label htmlFor={`${id}-hush`}>hush project</Label>
+                  <Select
+                    value={slug ?? ""}
+                    onValueChange={(v) => {
+                      const chosen = projects.find((p) => p.slug === v);
+                      setSlug(v);
+                      setError(null);
+                      setTargets(startTargets(chosen, link));
+                    }}
+                    disabled={pending}
+                  >
+                    <SelectTrigger id={`${id}-hush`}>
+                      <SelectValue placeholder="Choose a project" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {projects.map((p) => (
+                        <SelectItem key={p.slug} value={p.slug}>
+                          {p.slug}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              ) : null}
               <div className="grid gap-2">
                 <Label htmlFor={`${id}-vercel`}>Vercel project</Label>
                 {only ? (
@@ -189,7 +221,7 @@ export function LinkDialog({
                   </Select>
                 )}
               </div>
-              {VERCEL_TARGETS.map((t) => (
+              {(project ? VERCEL_TARGETS : []).map((t) => (
                 <div key={t} className="grid gap-2">
                   <Label htmlFor={`${id}-${t}`}>{TARGET_NAMES[t]}</Label>
                   <Select
@@ -202,7 +234,7 @@ export function LinkDialog({
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE}>Send nothing</SelectItem>
-                      {project.envs.map((e) => (
+                      {project?.envs.map((e) => (
                         <SelectItem key={e} value={e}>
                           {e}
                         </SelectItem>

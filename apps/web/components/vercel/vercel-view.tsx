@@ -46,7 +46,7 @@ import { type HushProject, LinkDialog } from "./link-dialog";
 import { SkippedKeys, TARGET_NAMES, TargetStatus, useRefreshWhile } from "./target-state";
 
 type Connection = NonNullable<VercelStatusResponse["connection"]>;
-type Linking = { project: HushProject; link: VercelLinkState | null; vercel: VercelProjectItem[] };
+type Linking = { projects: HushProject[]; link: VercelLinkState | null; vercel: VercelProjectItem[] };
 
 const names = (list: string[]) =>
   list.length > 3 ? `${list.slice(0, 3).join(", ")} and ${list.length - 3} more` : list.join(", ");
@@ -218,7 +218,7 @@ function LinkedProjects({
   );
 }
 
-/** Vercel projects without a link. One that shares its name with a hush project gets linked by hand. */
+/** Vercel projects without a link. Each can be linked to a hush project by hand, or get a new one of its own name. */
 function OtherProjects({
   others,
   partial,
@@ -232,7 +232,7 @@ function OtherProjects({
   projects: HushProject[];
   adding: string | null;
   onAdd: (list: VercelProjectItem[], key: string) => void;
-  onLink: (project: HushProject, vercel: VercelProjectItem) => void;
+  onLink: (projects: HushProject[], vercel: VercelProjectItem) => void;
 }) {
   const id = React.useId();
   const twin = (v: VercelProjectItem) => projects.find((p) => p.slug === slugFromVercelName(v.name));
@@ -258,19 +258,32 @@ function OtherProjects({
               <li key={v.id} className="flex min-w-0 items-center justify-between gap-4 px-4 py-2 type-body sm:px-5">
                 <TruncatedText text={v.name} />
                 {same ? (
-                  <GuardedButton variant="ghost" className="px-2" onClick={() => onLink(same, v)}>
+                  <GuardedButton variant="ghost" className="px-2" onClick={() => onLink([same], v)}>
                     Link to {same.slug.length > 24 ? "its twin" : same.slug}
                   </GuardedButton>
                 ) : (
-                  <GuardedButton
-                    variant="ghost"
-                    className="px-2"
-                    aria-label={`Add ${v.name} to hush`}
-                    disabled={adding !== null}
-                    onClick={() => onAdd([v], v.id)}
-                  >
-                    <PendingLabel pending={adding === v.id} idle="Add to hush" busy="Adding…" />
-                  </GuardedButton>
+                  <div className="flex shrink-0 items-center">
+                    {projects.length > 0 ? (
+                      <GuardedButton
+                        variant="ghost"
+                        className="px-2 text-foreground-2"
+                        aria-label={`Link ${v.name} to a hush project`}
+                        disabled={adding !== null}
+                        onClick={() => onLink(projects, v)}
+                      >
+                        Link
+                      </GuardedButton>
+                    ) : null}
+                    <GuardedButton
+                      variant="ghost"
+                      className="px-2"
+                      aria-label={`Add ${v.name} to hush`}
+                      disabled={adding !== null}
+                      onClick={() => onAdd([v], v.id)}
+                    >
+                      <PendingLabel pending={adding === v.id} idle="Add to hush" busy="Adding…" />
+                    </GuardedButton>
+                  </div>
                 )}
               </li>
             );
@@ -334,7 +347,7 @@ export function VercelView({
     const project = unlinked.find((p) => p.slug === wanted.current);
     wanted.current = null;
     router.replace(`/${org}/vercel`, { scroll: false });
-    if (project && others.length > 0) setLinking({ project, link: null, vercel: others });
+    if (project && others.length > 0) setLinking({ projects: [project], link: null, vercel: others });
     else if (project) toast("Every project in Vercel is already linked. Create one there first.");
   }, [vercel]);
 
@@ -429,7 +442,7 @@ export function VercelView({
                 canManage={canManage}
                 onEdit={(link) => {
                   const project = projects.find((p) => p.slug === link.project);
-                  if (project) setLinking({ project, link, vercel: [link.vercelProject] });
+                  if (project) setLinking({ projects: [project], link, vercel: [link.vercelProject] });
                 }}
                 onUnlink={(link) => setAsking({ kind: "unlink", project: link.project })}
               />
@@ -464,7 +477,7 @@ export function VercelView({
                 projects={unlinked}
                 adding={adding}
                 onAdd={(list, key) => void add(list, key)}
-                onLink={(project, v) => setLinking({ project, link: null, vercel: [v] })}
+                onLink={(list, v) => setLinking({ projects: list, link: null, vercel: [v] })}
               />
             )
           ) : null}
