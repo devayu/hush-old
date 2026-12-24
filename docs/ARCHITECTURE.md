@@ -351,6 +351,8 @@ Cache (`cache.ts`, `keychain.ts`), used only by `run`:
 
 Planned topology (PLAN F1-F3): Vercel for `apps/web`; one small VPS running the API under systemd with Caddy terminating TLS in front of `127.0.0.1:8787`; SQLite at `/var/lib/hush/hush.db`; Litestream to Cloudflare R2. **Not built: there is no `deploy/` directory** (no Caddyfile, systemd unit, `litestream.yml`, `deploy.sh` or `install.sh`), no native release binaries (section 7 covers how the CLI is installed). The API applies migrations at boot (`index.ts`); the `db:migrate` script does the same for dev.
 
+Deploys: the old API has to stop before the new one starts, because both use the same disk, so there is a gap of about 5 s. On SIGTERM the API answers the requests that are running and leaves at once (`shutdown.ts`; the host waits up to 10 s). Reads from the web wait up to 8 s for the new version (`apps/web/lib/api-transport.ts`). Writes are never sent twice.
+
 API config (`apps/api/src/config.ts`). Secrets are read from `$CREDENTIALS_DIRECTORY/<cred>`, then the file named by `<NAME>_FILE`, then `<NAME>`; missing = exit 1 at boot.
 
 | name | credential | lost or leaked |

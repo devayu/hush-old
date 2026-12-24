@@ -1,5 +1,6 @@
 import http from "node:http";
 import https from "node:https";
+import { setTimeout } from "node:timers/promises";
 
 /**
  * `fetch` for calls to the hush API. Node 26's own fetch puts every request on one HTTP/2 connection and keeps
@@ -10,6 +11,7 @@ import https from "node:https";
 const IDLE_MS = 10_000;
 /** How long a read waits for an answer. A new connection needs several round trips first, so it gets longer. */
 const SILENT_MS = { reused: 1_200, fresh: 2_500 };
+const PAUSE_MS = 300;
 
 const agents = {
   "http:": new http.Agent({ keepAlive: true, timeout: IDLE_MS, scheduling: "lifo" }),
@@ -30,12 +32,12 @@ function send({ url, method, headers, body, signal }: Call, fresh: boolean, retr
       signal,
       agent: fresh ? false : agents[protocol],
     });
-    let silent: ReturnType<typeof setTimeout> | undefined;
+    let silent: ReturnType<typeof globalThis.setTimeout> | undefined;
     if (retry) {
       const giveUp = () => request.destroy(new Error("no answer"));
       // Known as soon as the request has a connection, which is after this function returns.
       request.on("socket", () => {
-        silent = setTimeout(giveUp, request.reusedSocket ? SILENT_MS.reused : SILENT_MS.fresh);
+        silent = globalThis.setTimeout(giveUp, request.reusedSocket ? SILENT_MS.reused : SILENT_MS.fresh);
       });
     }
     request.on("error", (e) => {
@@ -61,8 +63,14 @@ function send({ url, method, headers, body, signal }: Call, fresh: boolean, retr
   });
 }
 
-/** Reads the whole answer before it resolves. Redirects are never followed. */
-export const apiTransport = (async (input: string | URL, init: RequestInit = {}) => {
+/** The host's own answer while no API is running. Everything the API sends itself has a request id. */
+export function isGatewayAnswer(res: Response): boolean {
+  if (res.headers.has("x-request-id")) return false;
+  return res.status === 502 || res.status === 503 || res.status === 504 || res.headers.has("x-railway-fallback");
+}
+
+/** One question, plus one more if the connection turns out to be dead. */
+export const askOnce = (async (input: string | URL, init: RequestInit = {}) => {
   const method = init.method ?? "GET";
   const body =
     init.body === undefined || init.body === null
@@ -78,5 +86,27 @@ export const apiTransport = (async (input: string | URL, init: RequestInit = {})
   } catch (e) {
     if (call.signal?.aborted) throw e;
     return send(call, true);
+  }
+}) as typeof fetch;
+
+/**
+ * Reads the whole answer before it resolves. Redirects are never followed. The API is gone for about five
+ * seconds when a new version starts, so a read keeps asking until its `signal` says that time is up. A write
+ * fails at once: nobody can tell whether it arrived.
+ */
+export const apiTransport = (async (input: string | URL, init: RequestInit = {}) => {
+  const read = !init.method || init.method === "GET" || init.method === "HEAD";
+  for (;;) {
+    let failure: unknown;
+    try {
+      const res = await askOnce(input, init);
+      if (!isGatewayAnswer(res)) return res;
+      failure = new Error(`no API behind the host (${res.status})`);
+    } catch (e) {
+      failure = e;
+    }
+    if (!read || !init.signal || init.signal.aborted) throw failure;
+    await setTimeout(PAUSE_MS);
+    if (init.signal.aborted) throw init.signal.reason;
   }
 }) as typeof fetch;

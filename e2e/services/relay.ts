@@ -4,12 +4,16 @@ import { type AddressInfo, connect, createServer, type Socket } from "node:net";
 /**
  * - `up`: passes everything on.
  * - `down`: refuses every connection.
+ * - `restarting`: the host answers 502 itself, as it does while a new version of the API starts.
  * - `stalled`: connections that are already open stay open and never answer again. New ones work. This is what
  *   made the dashboard say "API unreachable" while the API was fine.
  * - `silent`: takes every connection and never answers.
  * - `locked`: leads to an API that has the wrong master key.
  */
-export type RelayMode = "up" | "down" | "stalled" | "silent" | "locked";
+export type RelayMode = "up" | "down" | "restarting" | "stalled" | "silent" | "locked";
+
+const HOST_ANSWER =
+  'HTTP/1.1 502 Bad Gateway\r\ncontent-type: application/json\r\nconnection: close\r\n\r\n{"status":"error","code":502}';
 
 /** Stands between a client and the API, to break the connection on purpose. */
 export async function startRelay(apiUrl: string, lockedUrl = apiUrl) {
@@ -21,6 +25,11 @@ export async function startRelay(apiUrl: string, lockedUrl = apiUrl) {
   const server = createServer((client) => {
     seen++;
     if (mode === "down") return void client.destroy();
+    if (mode === "restarting") {
+      client.on("error", () => {});
+      client.once("data", () => client.end(HOST_ANSWER));
+      return;
+    }
     const upstream = connect(Number(new URL(mode === "locked" ? lockedUrl : apiUrl).port), "127.0.0.1");
     open.add(client);
     if (mode === "silent") dead.add(client);

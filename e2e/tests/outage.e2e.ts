@@ -1,3 +1,4 @@
+import { setTimeout } from "node:timers/promises";
 import type { Screen } from "e2e";
 import { expect, test } from "./support/fixtures.ts";
 
@@ -50,12 +51,11 @@ test.describe("when the API is away", () => {
   });
 
   for (const [mode, seconds] of [
-    ["down", 6],
+    ["down", 10],
     ["silent", 12],
   ] as const) {
     test(`an API that is ${mode} is named within ${seconds} seconds, and the page opens by itself afterwards`, async ({
       app,
-      browser,
       me,
       newProject,
       screen,
@@ -72,12 +72,38 @@ test.describe("when the API is away", () => {
       await expect(screen.getByRole("button", "Sign in")).toHaveCount(0);
 
       await hush.setFlaky("up");
-      // Coming back to the tab checks at once instead of within half a minute.
-      await browser.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-      await expect(screen.getByRole("button", "Show value of API_KEY")).toBeVisible();
+      await expect(screen.getByRole("button", "Show value of API_KEY")).toBeVisible({ timeout: 12_000 });
       await expect(readout(screen)).toBeVisible();
     });
   }
+
+  test("a new version of the API that takes five seconds to start is a slower page, not an error", async ({
+    app,
+    me,
+    newProject,
+    screen,
+    services: { hush },
+  }) => {
+    const project = await newProject({ dev: { API_KEY: "1" } });
+    await hush.setFlaky("restarting");
+    const back = setTimeout(5_000).then(() => hush.setFlaky("up"));
+    await app.open(`${hush.flakyWebUrl}/${me.org}/${project.slug}/dev`);
+    await screen.getByRole("button", "Show value of API_KEY").waitFor({ timeout: 15_000 });
+    await back;
+    await expect(readout(screen)).toBeVisible();
+
+    // A save asks for the key to seal with first, so it waits as well and is then sent once.
+    await screen.getByRole("button", "Add secret").tap();
+    await screen.getByLabel("Key").fill("NEW_KEY");
+    await screen.getByLabel("Value").fill("saved");
+    await hush.setFlaky("restarting");
+    const backAgain = setTimeout(4_000).then(() => hush.setFlaky("up"));
+    await screen.getByRole("button", "Add to dev").tap();
+    await screen.getByRole("button", "Show value of NEW_KEY").waitFor({ timeout: 15_000 });
+    await backAgain;
+    await expect(screen.getByText(/API unreachable|Couldn't reach/)).toHaveCount(0);
+    expect(await project.read()).toEqual({ API_KEY: "1", NEW_KEY: "saved" });
+  });
 
   test("losing it halfway keeps the page and what was typed, and stops changes", async ({
     app,
@@ -93,8 +119,10 @@ test.describe("when the API is away", () => {
     await screen.getByLabel("Value").fill("typed");
     await hush.setFlaky("down");
     await screen.getByRole("button", "Add to dev").tap();
-    await expect(screen.getByText("Couldn't reach the hush API. Nothing was changed.")).toBeVisible();
-    await expect(screen.getByText("API unreachable")).toBeVisible();
+    await expect(screen.getByText("Couldn't reach the hush API. Nothing was changed.")).toBeVisible({
+      timeout: 12_000,
+    });
+    await expect(screen.getByText("API unreachable")).toBeVisible({ timeout: 12_000 });
     await expect(screen.getByLabel("Value")).toHaveValue("typed");
     await expect(screen.getByRole("button", "Import .env")).toHaveAttribute("aria-disabled", "true");
     expect(await project.read()).toEqual({ API_KEY: "1" });

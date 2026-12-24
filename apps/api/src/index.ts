@@ -10,6 +10,7 @@ import { runMigrations } from "./db/migrate";
 import { createLogger } from "./log";
 import { scheduleErasure } from "./services/erase";
 import { createMailer } from "./services/mailer";
+import { stopOnSignal } from "./shutdown";
 import { createVercel } from "./vercel";
 
 function boot() {
@@ -38,6 +39,7 @@ function boot() {
   vercel?.sync.schedule();
   if (process.env.HUSH_BACKUP_BUCKET) scheduleBackups(db, vault.keys, log);
   const server = Bun.serve({ port: config.port, hostname: process.env.HUSH_HOST ?? "127.0.0.1", fetch: app.fetch });
+  stopOnSignal(server, db, log);
   log.info("listening", {
     port: server.port,
     version: config.version,

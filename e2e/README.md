@@ -15,7 +15,7 @@ First time only: `cd e2e && bun install && bun run browser`.
 
 | what people say                                                               | file             |
 | ----------------------------------------------------------------------------- | ---------------- |
-| "API unreachable", slow or stuck pages, page does not come back               | `outage`         |
+| "API unreachable", slow or stuck pages, errors during an API deploy           | `outage`         |
 | cannot create an account, no code by mail, bot check                          | `sign-up`        |
 | cannot sign in, signed out by itself, wrong page after sign-in                | `sign-in`        |
 | forgotten or changed password                                                 | `password`       |

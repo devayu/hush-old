@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import net from "node:net";
-import { apiTransport } from "../lib/api-transport";
+import { apiTransport, askOnce } from "../lib/api-transport";
+import { checkApiHealth } from "../lib/health";
 
 const seen: string[] = [];
 const api = Bun.serve({
@@ -70,7 +71,65 @@ describe("calls to the API", () => {
     expect(connections - before).toBe(1);
   });
 
-  test("a refused connection fails at once", async () => {
-    expect(apiTransport("http://127.0.0.1:1/x")).rejects.toThrow();
+  test("a refused connection fails at once without a time limit to wait for", async () => {
+    await expect(apiTransport("http://127.0.0.1:1/x")).rejects.toThrow();
+  });
+});
+
+describe("while a new version of the API starts", () => {
+  let asked: string[] = [];
+  let gapUntil = 0;
+  const host = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch(req) {
+      asked.push(req.method);
+      if (Date.now() < gapUntil) return Response.json({ status: "error", code: 502 }, { status: 502 });
+      const own = { "x-request-id": "1" };
+      if (new URL(req.url).pathname === "/locked") return Response.json({ ok: false }, { status: 503, headers: own });
+      return Response.json({ ok: true, version: "2" }, { headers: own });
+    },
+  });
+  const url = `http://127.0.0.1:${host.port}`;
+  const gap = (ms: number) => {
+    asked = [];
+    gapUntil = Date.now() + ms;
+  };
+  afterAll(() => host.stop(true));
+
+  test("a read waits for it", async () => {
+    gap(700);
+    const res = await apiTransport(`${url}/x`, { signal: AbortSignal.timeout(5000) });
+    expect(res.status).toBe(200);
+    expect(asked.length).toBeGreaterThan(1);
+  });
+
+  test("a read gives up when its time is up", async () => {
+    gap(60_000);
+    const before = Date.now();
+    await expect(apiTransport(`${url}/x`, { signal: AbortSignal.timeout(500) })).rejects.toThrow();
+    expect(Date.now() - before).toBeLessThan(1500);
+  });
+
+  test("a write is not repeated: it may have arrived", async () => {
+    gap(700);
+    await expect(apiTransport(`${url}/x`, { method: "POST", signal: AbortSignal.timeout(5000) })).rejects.toThrow();
+    expect(asked).toEqual(["POST"]);
+  });
+
+  test("an error from the API itself is passed on, not asked again", async () => {
+    gap(0);
+    const res = await apiTransport(`${url}/locked`, { signal: AbortSignal.timeout(5000) });
+    expect(res.status).toBe(503);
+    expect(asked).toEqual(["GET"]);
+  });
+
+  test("health stays ok over the gap and does not count the waiting as slowness", async () => {
+    gap(700);
+    const health = await checkApiHealth(url, askOnce, 5000);
+    expect(health.status).toBe("ok");
+    expect(health.latencyMs).toBeLessThan(300);
+    gap(60_000);
+    expect((await checkApiHealth(url, askOnce, 500)).status).toBe("down");
   });
 });

@@ -39,7 +39,9 @@ export async function apiFetch<T>(
   // Optimistic concurrency for secret writes (PUT E/secrets/:key answers 412 on mismatch).
   if (init.ifMatch !== undefined) forward["if-match"] = `"${init.ifMatch}"`;
   if (init.sealKey !== undefined) forward[SEAL_HEADER] = init.sealKey;
-  const core = createApiFetch({ apiUrl, proxySecret, fetch: apiTransport, timeoutMs: init.timeoutMs ?? 5000 });
+  // Long enough for a read to wait until a new version of the API has started.
+  const timeoutMs = init.timeoutMs ?? 8000;
+  const core = createApiFetch({ apiUrl, proxySecret, fetch: apiTransport, timeoutMs });
   const { ifMatch: _ifMatch, timeoutMs: _timeoutMs, sealKey: _sealKey, ...rest } = init;
   return core<T>(path, { ...rest, headers: forward });
 }
