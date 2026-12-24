@@ -57,7 +57,8 @@ function Plan({ plan }: { plan: VercelPlanResponse }) {
           </p>
           <KeyList label="Added" keys={t.create} />
           <KeyList label="Replaced" keys={t.update} />
-          <SkippedKeys label="Left alone" skipped={t.skipped} />
+          {t.skipped.length > 0 ? <p>Left alone:</p> : null}
+          <SkippedKeys skipped={t.skipped} />
           {t.create.length + t.update.length + t.skipped.length === 0 ? <p>Nothing changes now.</p> : null}
         </li>
       ))}
@@ -71,6 +72,7 @@ export function LinkDialog({
   projects,
   link,
   vercel,
+  opener,
   onClose,
 }: {
   org: string;
@@ -80,11 +82,12 @@ export function LinkDialog({
   link: VercelLinkState | null;
   /** Vercel projects to choose from. One means the choice is made. */
   vercel: VercelProjectItem[];
+  /** Gets the focus back. */
+  opener: HTMLElement | null;
   onClose: (linked: VercelLinkState | null) => void;
 }) {
   const id = React.useId();
   const fail = useActionFailure();
-  const [opener] = React.useState(() => document.activeElement as HTMLElement | null);
   const [slug, setSlug] = React.useState(projects.length === 1 ? projects[0]?.slug : undefined);
   const project = projects.find((p) => p.slug === slug);
   const only = vercel.length === 1 ? vercel[0] : undefined;

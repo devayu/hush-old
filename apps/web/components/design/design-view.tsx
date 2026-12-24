@@ -216,7 +216,7 @@ export function DesignView() {
 
           <Section
             id="pages"
-            rule="A page is a Page, a PageHeader and Panes. With fit, a window of 1024 by 640 or more shows the whole page and only PaneScroll moves. Smaller windows and high zoom scroll the page."
+            rule="A page is a Page, a PageHeader and Panes. With fit, a window of 1024 by 640 or more shows the whole page and only PaneScroll moves. Smaller windows and high zoom scroll the page. Tabs of one page keep the same frame: nothing above the rows moves between them."
           >
             <Pane className="max-w-2xl">
               <PaneBar>

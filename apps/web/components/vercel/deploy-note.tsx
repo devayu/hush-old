@@ -8,6 +8,7 @@ import { checkVercelDeployAction, redeployVercelAction } from "@/app/(app)/[org]
 import { Mark } from "@/components/q/mark";
 import { PendingLabel } from "@/components/q/pending-label";
 import { GuardedButton, useActionFailure } from "@/components/q/write-guard";
+import { cn } from "@/lib/utils";
 
 const POLL_MS = 5000;
 /** Ten minutes. A longer build shows up when the page is opened again. */
@@ -20,8 +21,15 @@ const TEXT: Record<Exclude<VercelDeployState, "live">, string> = {
   none: "Not deployed yet. The first deploy gets these values.",
 };
 
-/** Under the production line, for as long as the live site is older than what hush sent. */
-export function DeployNote({ org, link }: { org: string; link: VercelLinkState }) {
+const SHORT: typeof TEXT = {
+  stale: "Not live yet",
+  building: "Deploying…",
+  failed: "Last deploy failed",
+  none: "Not deployed yet",
+};
+
+/** Shown for as long as the live site is older than what hush sent. `short` keeps it on one line. */
+export function DeployNote({ org, link, short = false }: { org: string; link: VercelLinkState; short?: boolean }) {
   const { project } = link;
   const router = useRouter();
   const fail = useActionFailure();
@@ -77,7 +85,39 @@ export function DeployNote({ org, link }: { org: string; link: VercelLinkState }
     else if (!fail(res.error)) setError(res.error.message);
   }
 
+  // The line has no room for a second one, so what went wrong goes to a toast.
+  React.useEffect(() => {
+    if (short && error) toast(error);
+  }, [short, error]);
+
   if (!since || !state || state === "live") return null;
+  const button =
+    state === "stale" || state === "failed" ? (
+      <GuardedButton
+        variant="ghost"
+        className={cn(
+          "-mx-2 px-2 text-accent-text",
+          short && "relative max-sm:h-8 max-sm:after:absolute max-sm:after:-inset-y-1.5 max-sm:after:inset-x-0",
+        )}
+        aria-label={`Redeploy ${project}`}
+        aria-busy={starting}
+        disabled={starting}
+        onClick={() => void redeploy()}
+      >
+        <PendingLabel pending={starting} idle="Redeploy" busy="Starting…" />
+      </GuardedButton>
+    ) : null;
+  if (short) {
+    return (
+      <div className="flex shrink-0 items-center gap-x-3 whitespace-nowrap">
+        <p role="status" className={cn("inline-flex items-center gap-2", button && "max-sm:sr-only")}>
+          <Mark kind={state === "failed" ? "hollow-warning" : "muted"} />
+          {SHORT[state]}
+        </p>
+        {button}
+      </div>
+    );
+  }
   return (
     <div className="grid gap-1 type-body text-foreground-2">
       <div className="flex flex-wrap items-center gap-x-3">
@@ -85,18 +125,7 @@ export function DeployNote({ org, link }: { org: string; link: VercelLinkState }
           <Mark kind={state === "failed" ? "hollow-warning" : "muted"} />
           {TEXT[state]}
         </p>
-        {state === "stale" || state === "failed" ? (
-          <GuardedButton
-            variant="ghost"
-            className="-mx-2 px-2 text-accent-text"
-            aria-label={`Redeploy ${project}`}
-            aria-busy={starting}
-            disabled={starting}
-            onClick={() => void redeploy()}
-          >
-            <PendingLabel pending={starting} idle="Redeploy" busy="Starting…" />
-          </GuardedButton>
-        ) : null}
+        {button}
       </div>
       <p role="alert" className="text-pretty text-warning-text empty:hidden">
         {error}

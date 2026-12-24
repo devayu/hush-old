@@ -54,14 +54,6 @@ function MissingRow({
   );
 }
 
-export function MissingNudge(props: React.ComponentProps<typeof MissingRow>) {
-  return (
-    <div className="optical-pane">
-      <MissingRow {...props} />
-    </div>
-  );
-}
-
 /** Keep the grid visible until the user asks for bulk actions. */
 export function MissingNudges({
   items,

@@ -9,7 +9,7 @@ import { type EnvTab, EnvTabs } from "@/components/env/env-tabs";
 import { EmptyState } from "@/components/q/empty-state";
 import { Page } from "@/components/q/page";
 import { PageHeader } from "@/components/q/page-header";
-import { Pane, PaneFoot, PaneScroll } from "@/components/q/pane";
+import { Pane, PaneBar, PaneFoot, PaneScroll } from "@/components/q/pane";
 import { SearchField } from "@/components/q/search-field";
 import { useShortcut } from "@/components/q/use-shortcut";
 import { GuardedButton, useWritesBlocked } from "@/components/q/write-guard";
@@ -24,12 +24,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { filterKeys, plural } from "@/lib/secrets";
 import { AddSecretRow } from "./add-secret-row";
+import { AddValueDialog } from "./add-value-dialog";
 import { CopyFromDialog } from "./copy-from-dialog";
 import { DeleteEnvDialog, DeleteSecretDialog } from "./delete-dialogs";
 import { EditSecretDialog } from "./edit-secret-dialog";
 import { FillMissingSheet } from "./fill-missing-sheet";
 import { ImportSheet } from "./import-sheet";
-import { MissingNudge } from "./missing-nudge";
+import { MissingRow } from "./missing-row";
 import { WorkspaceContext } from "./reveal";
 import { type RowApi, SecretRow } from "./secret-row";
 import { VersionsSheet } from "./versions-sheet";
@@ -91,6 +92,7 @@ export function SecretsWorkspace({
   const [copyOpen, setCopyOpen] = React.useState(false);
   const [fillOpen, setFillOpen] = React.useState(false);
   const [deleteEnvOpen, setDeleteEnvOpen] = React.useState(false);
+  const [filling, setFilling] = React.useState<{ key: string; el: HTMLElement } | null>(null);
   const [editing, setEditing] = React.useState<SecretMetaItem | null>(null);
   const [deleting, setDeleting] = React.useState<SecretMetaItem | null>(null);
   const [history, setHistory] = React.useState<SecretMetaItem | null>(null);
@@ -191,7 +193,7 @@ export function SecretsWorkspace({
     requestAnimationFrame(() => addButtonRef.current?.focus());
   }
 
-  useShortcut("/", () => filterRef.current?.focus(), secrets.length > 0);
+  useShortcut("/", () => filterRef.current?.focus());
   useShortcut("n", openAdd, !adding);
   useShortcut("i", () => !blocked && setImportOpen(true));
   useShortcut("j", () => moveRow(1));
@@ -235,21 +237,6 @@ export function SecretsWorkspace({
 
   const headerActions = (
     <>
-      <GuardedButton variant="secondary" onClick={() => setImportOpen(true)} aria-keyshortcuts="i">
-        <UploadIcon strokeWidth={1.5} aria-hidden="true" />
-        <span className="max-sm:sr-only">Import .env</span>
-      </GuardedButton>
-      <GuardedButton
-        ref={addButtonRef}
-        variant="primary"
-        onClick={openAdd}
-        disabled={full}
-        aria-expanded={adding}
-        aria-keyshortcuts="n"
-      >
-        <PlusIcon strokeWidth={1.5} aria-hidden="true" />
-        <span className="max-sm:sr-only">Add secret</span>
-      </GuardedButton>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="secondary" size="icon" aria-label={`More actions for ${env.slug}`}>
@@ -266,71 +253,85 @@ export function SecretsWorkspace({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <GuardedButton variant="secondary" onClick={() => setImportOpen(true)} aria-keyshortcuts="i">
+        <UploadIcon strokeWidth={1.5} aria-hidden="true" />
+        <span className="max-sm:sr-only">Import .env</span>
+      </GuardedButton>
+      <GuardedButton
+        ref={addButtonRef}
+        variant="primary"
+        onClick={openAdd}
+        disabled={full}
+        aria-expanded={adding}
+        aria-keyshortcuts="n"
+      >
+        <PlusIcon strokeWidth={1.5} aria-hidden="true" />
+        <span className="max-sm:sr-only">Add secret</span>
+      </GuardedButton>
     </>
   );
 
-  const toolbar =
-    secrets.length > 0 || full ? (
-      <div className="flex flex-col gap-2 max-sm:w-full">
-        {secrets.length > 0 ? (
-          <SearchField
-            ref={filterRef}
-            label="Filter keys"
-            shortcut="/"
-            value={query}
-            onChange={setQuery}
-            className="w-64"
-          />
-        ) : null}
-        {full ? (
-          <p className="type-caption text-foreground-2">
-            {env.slug} has {LIMITS.secretsPerEnvironment.toLocaleString("en-US")} secrets, the limit.
-          </p>
-        ) : null}
-      </div>
-    ) : null;
-
-  const showTable = secrets.length > 0 || adding;
+  const missing = query.trim()
+    ? list.missing.filter((k) => k.toLowerCase().includes(query.trim().toLowerCase()))
+    : list.missing;
+  const total = secrets.length + list.missing.length;
+  const shown = visible.length + missing.length;
 
   return (
     <WorkspaceContext.Provider value={ctx}>
       <Page fit>
-        <PageHeader title={project.name} projectSlug={project.slug} meta={vercel} actions={headerActions} />
-        <div className="mb-4 flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <PageHeader title={project.name} projectSlug={project.slug} status={vercel} actions={headerActions} />
+        <div className="mb-4 shrink-0">
           <EnvTabs org={org.slug} project={project.slug} envs={envs} active={env.slug} />
-          {toolbar}
         </div>
-        {list.missing.length > 0 ? (
-          <div className="mb-4 shrink-0">
-            <MissingNudge
-              env={env.slug}
-              keys={list.missing}
-              onFill={() => setFillOpen(true)}
-              onCopyFrom={secrets.length === 0 ? () => setCopyOpen(true) : undefined}
-            />
-          </div>
-        ) : null}
 
-        {!showTable ? (
+        {total === 0 && !adding ? (
           <EmptyState
             title={`No secrets in ${env.slug}`}
-            body="Add one, or paste a .env file."
+            body="Add them one at a time, or bring a whole file."
             action={
-              <div className="flex flex-wrap gap-4">
-                <GuardedButton variant="primary" onClick={openAdd}>
-                  Add secret
-                </GuardedButton>
-                <GuardedButton variant="secondary" onClick={() => setImportOpen(true)}>
-                  Import .env
-                </GuardedButton>
-                <GuardedButton variant="ghost" onClick={() => setCopyOpen(true)}>
-                  Copy from another environment
-                </GuardedButton>
-              </div>
+              <GuardedButton variant="secondary" onClick={() => setImportOpen(true)}>
+                Paste a .env file
+              </GuardedButton>
             }
           />
         ) : (
           <Pane>
+            <PaneBar>
+              <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-x-4 type-label text-foreground-2">
+                <p className="tabular-nums" role="status">
+                  {query.trim()
+                    ? `${shown} of ${plural(total, "key", "keys")}`
+                    : plural(secrets.length, "secret", "secrets")}
+                  {full ? ", the limit" : null}
+                </p>
+                {list.missing.length > 0 && !query.trim() ? (
+                  <>
+                    <span className="inline-flex items-center gap-2 tabular-nums">
+                      <span aria-hidden="true" className="dither-50 dither-ink-muted size-3" />
+                      {list.missing.length} missing
+                    </span>
+                    <GuardedButton
+                      variant="ghost"
+                      className="relative -mx-2 px-2 type-label text-accent-text max-sm:h-8 max-sm:after:absolute max-sm:after:-inset-y-1.5 max-sm:after:inset-x-0"
+                      onClick={() => setFillOpen(true)}
+                    >
+                      Fill missing
+                    </GuardedButton>
+                  </>
+                ) : null}
+              </div>
+              {total > 0 ? (
+                <SearchField
+                  ref={filterRef}
+                  label="Filter keys"
+                  shortcut="/"
+                  value={query}
+                  onChange={setQuery}
+                  className="w-56 sm:[&_input]:h-8"
+                />
+              ) : null}
+            </PaneBar>
             {/* Focus moves by row, so leave room for the sticky header. */}
             <PaneScroll className="scroll-pt-row overflow-x-auto">
               <table ref={tableRef} className="w-full border-separate border-spacing-0 type-body md:table-fixed">
@@ -398,9 +399,12 @@ export function SecretsWorkspace({
                       onDelete={onDelete}
                     />
                   ))}
+                  {missing.map((key) => (
+                    <MissingRow key={key} name={key} env={env.slug} desktop={desktop} onAdd={setFilling} />
+                  ))}
                 </tbody>
               </table>
-              {secrets.length > 0 && visible.length === 0 ? (
+              {total > 0 && shown === 0 ? (
                 <div className="flex flex-col items-start gap-4 p-8 max-sm:p-4">
                   <p className="type-body text-foreground-2 [overflow-wrap:anywhere]" role="status">
                     No keys match “{query.trim()}”.
@@ -418,14 +422,7 @@ export function SecretsWorkspace({
               ) : null}
             </PaneScroll>
             {secrets.length > 0 ? (
-              <PaneFoot>
-                <p className="tabular-nums">
-                  {query.trim() && visible.length !== secrets.length
-                    ? `${visible.length} of ${plural(secrets.length, "secret", "secrets")}`
-                    : plural(secrets.length, "secret", "secrets")}
-                </p>
-                <span className="hidden sm:inline">J/K navigate · R reveal · C copy · Esc hide</span>
-              </PaneFoot>
+              <PaneFoot className="max-sm:hidden">J/K navigate · R reveal · C copy · Esc hide</PaneFoot>
             ) : null}
           </Pane>
         )}
@@ -434,6 +431,13 @@ export function SecretsWorkspace({
           {message}
         </p>
 
+        <AddValueDialog
+          target={filling ? target : null}
+          secretKey={filling?.key ?? null}
+          returnFocus={filling?.el}
+          onAdded={setFocusKey}
+          onClose={() => setFilling(null)}
+        />
         <ImportSheet target={target} existing={versions} open={importOpen} onOpenChange={setImportOpen} />
         {copyOpen ? (
           <CopyFromDialog

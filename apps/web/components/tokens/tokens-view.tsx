@@ -30,7 +30,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { formatDate, formatTimestamp, tokenLimit, tokenPrefix, tokenStatus } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { CliGuide, type GuideWay } from "./cli-guide";
+import { apiFlag, CliGuide, type GuideWay } from "./cli-guide";
 import { CreateTokenPanel, type ProjectOption } from "./create-token-panel";
 import { TokenRevealOnce } from "./token-reveal-once";
 
@@ -228,7 +228,7 @@ function RevokedSection({ tokens }: { tokens: TokenMeta[] }) {
   );
 }
 
-/** `/[org]/tokens`: inline creation, one-time copy, token list and CLI setup. */
+/** `/[org]/tokens`: the token list, with creation and one-time copy above it and CLI setup in a sheet. */
 export function TokensView({
   org,
   tokens: initial,
@@ -247,6 +247,7 @@ export function TokensView({
   const [step, setStep] = React.useState("install");
   const [way, setWay] = React.useState<GuideWay>("agent");
   const [guideTarget, setGuideTarget] = React.useState<TokenMeta | null>(null);
+  const [guideOpen, setGuideOpen] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
   const [created, setCreated] = React.useState<TokenCreateResponse | null>(null);
   const [target, setTarget] = React.useState<TokenMeta | null>(null);
@@ -254,6 +255,7 @@ export function TokensView({
   const emailEnabled = useAccount()?.emailEnabled ?? false;
   const [revoking, setRevoking] = React.useState(false);
   const createButtonRef = React.useRef<HTMLButtonElement>(null);
+  const guideButtonRef = React.useRef<HTMLButtonElement>(null);
   const listRef = React.useRef<HTMLElement>(null);
   const revokedRef = React.useRef(false);
 
@@ -348,69 +350,64 @@ export function TokensView({
   }
 
   const panel = created ? (
-    <TokenRevealOnce created={created} onClose={closeReveal} />
+    <TokenRevealOnce created={created} login={`hush login${apiFlag(apiUrl)}`} onClose={closeReveal} />
   ) : creating ? (
     <CreateTokenPanel org={org.slug} projects={projects} onCreated={onCreated} onClose={closeCreate} />
   ) : null;
 
   return (
-    <Page
-      fit
-      className="grid grid-cols-[minmax(0,1fr)] items-start gap-8 fit:grid xl:grid-cols-[minmax(0,1fr)_minmax(380px,34%)] xl:items-stretch xl:gap-10 fit:xl:grid-rows-[minmax(0,1fr)]"
-    >
-      <div className="flex min-h-0 min-w-0 flex-col">
-        <PageHeader
-          title="API tokens"
-          actions={
-            !panel &&
-            active.length > 0 && (
-              <GuardedButton ref={createButtonRef} variant="primary" onClick={openCreate}>
+    <Page fit>
+      <PageHeader
+        title="API tokens"
+        actions={
+          <>
+            <Button ref={guideButtonRef} variant="secondary" aria-haspopup="dialog" onClick={() => setGuideOpen(true)}>
+              <TerminalIcon strokeWidth={1.5} aria-hidden="true" />
+              <span className="max-sm:sr-only">Set up a computer</span>
+            </Button>
+            {active.length > 0 || panel ? (
+              <GuardedButton ref={createButtonRef} variant="primary" disabled={panel !== null} onClick={openCreate}>
                 <PlusIcon strokeWidth={1.5} aria-hidden="true" />
-                Create token
+                <span className="max-sm:sr-only">Create token</span>
               </GuardedButton>
-            )
-          }
-        />
-        <a
-          href="#how-to-use"
-          className="mb-4 inline-flex w-fit items-center gap-2 type-body-strong text-accent-text hover:underline xl:hidden"
-        >
-          <TerminalIcon className="size-4" aria-hidden="true" />
-          Set up a computer
-        </a>
-        <div className="flex min-h-0 flex-col gap-5">
-          {panel}
-          {active.length > 0 ? (
-            <section
-              ref={listRef}
-              tabIndex={-1}
-              aria-label={`API tokens in ${org.name}`}
-              className="flex min-h-0 flex-col outline-offset-2"
-            >
-              <TokenList
-                tokens={active}
-                onRevoke={setTarget}
-                onAlerts={emailEnabled ? (t) => void toggleAlerts(t) : undefined}
-              />
-            </section>
-          ) : (
-            !panel && (
-              <EmptyState
-                icon="key"
-                title="No API tokens"
-                body="Create a token to give your CLI or deployment access to secrets."
-                action={
-                  <GuardedButton ref={createButtonRef} variant="primary" onClick={openCreate}>
-                    Create token
-                  </GuardedButton>
-                }
-              />
-            )
-          )}
-          <RevokedSection tokens={revoked} />
-        </div>
+            ) : null}
+          </>
+        }
+      />
+      <div className="flex min-h-0 flex-col gap-5">
+        {panel}
+        {active.length > 0 ? (
+          <section
+            ref={listRef}
+            tabIndex={-1}
+            aria-label={`API tokens in ${org.name}`}
+            className="flex min-h-0 flex-col outline-offset-2"
+          >
+            <TokenList
+              tokens={active}
+              onRevoke={setTarget}
+              onAlerts={emailEnabled ? (t) => void toggleAlerts(t) : undefined}
+            />
+          </section>
+        ) : (
+          !panel && (
+            <EmptyState
+              icon="key"
+              title="No API tokens"
+              body="Create a token to give your CLI or deployment access to secrets."
+              action={
+                <GuardedButton ref={createButtonRef} variant="primary" onClick={openCreate}>
+                  Create token
+                </GuardedButton>
+              }
+            />
+          )
+        )}
+        <RevokedSection tokens={revoked} />
       </div>
       <CliGuide
+        open={guideOpen}
+        onOpenChange={setGuideOpen}
         org={org.slug}
         apiUrl={apiUrl}
         target={guideTarget}
@@ -419,6 +416,7 @@ export function TokensView({
         way={way}
         onWay={setWay}
         showingToken={!!created}
+        openerRef={guideButtonRef}
       />
       {silencing ? (
         <ProofDialog

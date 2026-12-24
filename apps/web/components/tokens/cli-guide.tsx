@@ -7,6 +7,7 @@ import * as React from "react";
 import { Command } from "@/components/q/command";
 import { CopyPrompt } from "@/components/q/copy-prompt";
 import { WorkspaceLink } from "@/components/q/workspace-link";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { promptFor } from "@/lib/agent-prompt";
 
@@ -124,52 +125,80 @@ export function AgentPrompt({
   );
 }
 
-export function CliGuide({ org, apiUrl, target, step, onStep, way, onWay, showingToken }: GuideProps) {
+/** Opens beside the token list, over the page, so the list and a new token stay where they are. */
+export function CliGuide({
+  open,
+  onOpenChange,
+  org,
+  apiUrl,
+  target,
+  step,
+  onStep,
+  way,
+  onWay,
+  showingToken,
+  openerRef,
+}: GuideProps & {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  openerRef: React.RefObject<HTMLButtonElement | null>;
+}) {
   return (
-    <aside
-      id="how-to-use"
-      tabIndex={-1}
-      aria-labelledby="guide-title"
-      className="flex min-w-0 scroll-mt-6 flex-col gap-4 outline-none xl:min-h-0 xl:border-line xl:border-l xl:pl-8"
-    >
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-3 xl:min-h-9">
-        <h2 id="guide-title" className="type-title">
-          Set up a computer
-        </h2>
-        <ToggleGroup
-          type="single"
-          aria-label="How to set it up"
-          value={way}
-          onValueChange={(v) => v && onWay(v as GuideWay)}
-        >
-          <ToggleGroupItem value="agent">With an agent</ToggleGroupItem>
-          <ToggleGroupItem value="terminal">By hand</ToggleGroupItem>
-        </ToggleGroup>
-      </div>
-      {way === "agent" ? (
-        <div className="flex flex-col items-start gap-3">
-          <p className="max-w-prose type-body text-pretty text-foreground-2">
-            Paste this prompt into Claude Code, Codex or Cursor. It installs hush, connects your project and starts your
-            app. You sign in yourself, so your token stays out of the chat.
-          </p>
-          <AgentPrompt apiUrl={apiUrl} project={target?.projectSlug} env={target?.envSlug} />
-          {showingToken ? null : (
-            <p className="type-body text-foreground-2">
-              First time?{" "}
-              <WorkspaceLink
-                className="relative font-medium text-accent-text underline underline-offset-4"
-                href={`/${org}?setup`}
-              >
-                Use the guided setup
-              </WorkspaceLink>
-              .
-            </p>
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        className="w-[560px] max-w-full max-sm:w-full"
+        aria-describedby={undefined}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          openerRef.current?.focus();
+        }}
+      >
+        <div className="flex shrink-0 flex-col gap-4 border-line border-b p-6">
+          <SheetTitle className="pr-10">Set up a computer</SheetTitle>
+          <ToggleGroup
+            type="single"
+            aria-label="How to set it up"
+            value={way}
+            onValueChange={(v) => v && onWay(v as GuideWay)}
+          >
+            <ToggleGroupItem value="agent">With an agent</ToggleGroupItem>
+            <ToggleGroupItem value="terminal">By hand</ToggleGroupItem>
+          </ToggleGroup>
+        </div>
+        <div className="relative min-h-0 flex-1 overflow-y-auto p-6">
+          {way === "agent" ? (
+            <div className="flex flex-col items-start gap-4">
+              <p className="max-w-prose type-body text-pretty text-foreground-2">
+                Paste this prompt into Claude Code, Codex or Cursor. It installs hush, connects your project and starts
+                your app. You sign in yourself, so your token stays out of the chat.
+              </p>
+              <AgentPrompt apiUrl={apiUrl} project={target?.projectSlug} env={target?.envSlug} />
+              {showingToken ? null : (
+                <p className="type-body text-foreground-2">
+                  First time?{" "}
+                  <WorkspaceLink
+                    className="relative font-medium text-accent-text underline underline-offset-4"
+                    href={`/${org}?setup`}
+                  >
+                    Use the guided setup
+                  </WorkspaceLink>
+                  .
+                </p>
+              )}
+            </div>
+          ) : (
+            <CliSteps
+              org={org}
+              apiUrl={apiUrl}
+              target={target}
+              step={step}
+              onStep={onStep}
+              showingToken={showingToken}
+            />
           )}
         </div>
-      ) : (
-        <CliSteps org={org} apiUrl={apiUrl} target={target} step={step} onStep={onStep} showingToken={showingToken} />
-      )}
-    </aside>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -177,98 +206,90 @@ function CliSteps({ org, apiUrl, target, step, onStep, showingToken }: Omit<Guid
   const init = target?.projectSlug ? `hush init -p ${target.projectSlug} -e ${target.envSlug ?? "dev"}` : "hush init";
   const api = apiFlag(apiUrl);
   return (
-    <div className="relative xl:-mr-3 xl:min-h-0 xl:overflow-y-auto xl:pr-3">
-      <Accordion.Root type="single" collapsible value={step} onValueChange={onStep} className="border-t border-line">
-        <Step id="install" number="01" title="Set up the CLI">
-          <p>
-            Paste this into your terminal. It works on macOS and Linux, and needs{" "}
-            <a
-              className="text-accent-text underline underline-offset-4"
-              href="https://nodejs.org/en/download"
-              target="_blank"
-              rel="noreferrer"
+    <Accordion.Root type="single" collapsible value={step} onValueChange={onStep} className="border-t border-line">
+      <Step id="install" number="01" title="Set up the CLI">
+        <p>
+          Paste this into your terminal. It works on macOS and Linux, and needs{" "}
+          <a
+            className="text-accent-text underline underline-offset-4"
+            href="https://nodejs.org/en/download"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Node.js 20 or newer
+          </a>
+          . On Windows, use WSL.
+        </p>
+        <Command>{`curl -fsSL ${SITE_URL}/install | sh`}</Command>
+        <p>Check that it worked. If the command isn’t found, open a new terminal and try again.</p>
+        <Command>hush --version</Command>
+        <p>To update hush later, run the first command again.</p>
+      </Step>
+      <Step id="project" number="02" title="Add your secrets">
+        <p>
+          Open{" "}
+          {showingToken ? (
+            "Projects"
+          ) : (
+            <WorkspaceLink
+              className="relative font-medium text-accent-text underline underline-offset-4"
+              href={`/${org}`}
             >
-              Node.js 20 or newer
-            </a>
-            . On Windows, use WSL.
-          </p>
-          <Command>{`curl -fsSL ${SITE_URL}/install | sh`}</Command>
-          <p>Check that it worked. If the command isn’t found, open a new terminal and try again.</p>
-          <Command>hush --version</Command>
-          <p>To update hush later, run the first command again.</p>
-        </Step>
-        <Step id="project" number="02" title="Add your secrets">
-          <p>
-            Open{" "}
-            {showingToken ? (
-              "Projects"
-            ) : (
-              <WorkspaceLink
-                className="relative font-medium text-accent-text underline underline-offset-4"
-                href={`/${org}`}
-              >
-                Projects
-              </WorkspaceLink>
-            )}{" "}
-            and create or select your app. Choose the <code>dev</code> environment, then use <strong>Add secret</strong>{" "}
-            or <strong>Import .env</strong>.
-          </p>
-          <p>
-            Use a separate project for each app. Keep production values in <code>prod</code>.
-          </p>
-        </Step>
-        <Step id="token" number="03" title="Create a token">
-          <p>
-            Choose <strong>Create token</strong> and name it after your device. Select your project and environment, set
-            an expiry and choose <strong>Read only</strong> to run your app.
-          </p>
-          <p>
-            For a one-off job, choose <strong>1 hour</strong>. Use read and write access only to make changes from the
-            CLI. Keep the new token panel open until you sign in.
-          </p>
-        </Step>
-        <Step id="login" number="04" title="Sign in from your terminal">
-          <p>Run this first. When the hidden prompt appears, copy your token, paste it and press Enter.</p>
-          <Command>{`hush login${api}`}</Command>
-          {showingToken && (
-            <a className="w-fit font-medium text-accent-text underline underline-offset-4 xl:hidden" href="#new-token">
-              Back to your new token
-            </a>
-          )}
-          <p>Check which account and permissions you’re using.</p>
-          <Command>{`hush whoami${api}`}</Command>
-        </Step>
-        <Step id="link" number="05" title="Connect your project">
-          <p>In your app’s root folder, run this once{target?.projectSlug ? "." : " and choose your project."}</p>
-          <Command>{`${init}${api}`}</Command>
-          <p>
-            Hush saves the target in <code>.hush.json</code>. It contains no secrets. The default environment is{" "}
-            <code>dev</code>. Use <code>-e staging</code> for staging if your token allows it.
-          </p>
-          <p>Verify the key names without printing values.</p>
-          <Command>hush ls</Command>
-        </Step>
-        <Step id="run" number="06" title="Run your app">
-          <RunApp />
-        </Step>
-        <Step id="manage" number="07" title="Manage keys and access">
-          <p>
-            With write access, set a value at a hidden prompt or import a file. Existing keys are skipped during import.
-          </p>
-          <Command>hush set DATABASE_URL</Command>
-          <Command>hush import .env</Command>
-          <p>
-            If a tool needs a file, export a local copy. This writes plaintext and adds the file to .gitignore if
-            needed.
-          </p>
-          <Command>hush pull -o .env.local --add-gitignore</Command>
-          <p>
-            To disconnect this machine and clear its cache, run the command below. To retire a token or replace an
-            exposed one, choose <strong>Revoke</strong> on this page.
-          </p>
-          <Command>{`hush logout --keep-token${api}`}</Command>
-        </Step>
-      </Accordion.Root>
-    </div>
+              Projects
+            </WorkspaceLink>
+          )}{" "}
+          and create or select your app. Choose the <code>dev</code> environment, then use <strong>Add secret</strong>{" "}
+          or <strong>Import .env</strong>.
+        </p>
+        <p>
+          Use a separate project for each app. Keep production values in <code>prod</code>.
+        </p>
+      </Step>
+      <Step id="token" number="03" title="Create a token">
+        <p>
+          Choose <strong>Create token</strong> and name it after your device. Select your project and environment, set
+          an expiry and choose <strong>Read only</strong> to run your app.
+        </p>
+        <p>
+          For a one-off job, choose <strong>1 hour</strong>. Use read and write access only to make changes from the
+          CLI. Keep the new token panel open until you sign in.
+        </p>
+      </Step>
+      <Step id="login" number="04" title="Sign in from your terminal">
+        <p>Run this first. When the hidden prompt appears, copy your token, paste it and press Enter.</p>
+        <Command>{`hush login${api}`}</Command>
+        <p>Check which account and permissions you’re using.</p>
+        <Command>{`hush whoami${api}`}</Command>
+      </Step>
+      <Step id="link" number="05" title="Connect your project">
+        <p>In your app’s root folder, run this once{target?.projectSlug ? "." : " and choose your project."}</p>
+        <Command>{`${init}${api}`}</Command>
+        <p>
+          Hush saves the target in <code>.hush.json</code>. It contains no secrets. The default environment is{" "}
+          <code>dev</code>. Use <code>-e staging</code> for staging if your token allows it.
+        </p>
+        <p>Verify the key names without printing values.</p>
+        <Command>hush ls</Command>
+      </Step>
+      <Step id="run" number="06" title="Run your app">
+        <RunApp />
+      </Step>
+      <Step id="manage" number="07" title="Manage keys and access">
+        <p>
+          With write access, set a value at a hidden prompt or import a file. Existing keys are skipped during import.
+        </p>
+        <Command>hush set DATABASE_URL</Command>
+        <Command>hush import .env</Command>
+        <p>
+          If a tool needs a file, export a local copy. This writes plaintext and adds the file to .gitignore if needed.
+        </p>
+        <Command>hush pull -o .env.local --add-gitignore</Command>
+        <p>
+          To disconnect this machine and clear its cache, run the command below. To retire a token or replace an exposed
+          one, choose <strong>Revoke</strong> on this page.
+        </p>
+        <Command>{`hush logout --keep-token${api}`}</Command>
+      </Step>
+    </Accordion.Root>
   );
 }

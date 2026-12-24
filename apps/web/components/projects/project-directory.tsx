@@ -23,7 +23,7 @@ export function ProjectDirectory({ org, projects }: { org: string; projects: Pro
   };
 
   return (
-    <aside className="flex min-h-0 min-w-0 flex-col lg:border-r lg:border-line lg:pr-6">
+    <aside className="flex min-h-0 min-w-0 flex-col">
       <div className="flex items-center justify-between gap-3 shrink-0 lg:mb-4 lg:h-9">
         <WorkspaceLink
           href={`/${org}`}

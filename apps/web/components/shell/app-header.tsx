@@ -3,7 +3,6 @@
 import type { MeResponse } from "@hush/shared";
 import { useParams, usePathname } from "next/navigation";
 import { useRef } from "react";
-import { StatusLight } from "@/components/q/status-light";
 import { ThemeTogglePill } from "@/components/q/theme-toggle-pill";
 import { useSlidingIndicator } from "@/components/q/use-sliding-indicator";
 import { Wordmark } from "@/components/q/wordmark";
@@ -55,7 +54,6 @@ export function AppHeader({ me, vercel }: { me: MeResponse | null; vercel: boole
         )}
       </nav>
       <div className="flex items-center justify-self-end gap-2">
-        <StatusLight className="mr-3 max-lg:hidden" />
         <ThemeTogglePill compact />
         <UserMenu />
       </div>

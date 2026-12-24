@@ -17,11 +17,13 @@ import { ValueField } from "./value-field";
 export function AddValueDialog({
   target,
   secretKey,
+  onAdded,
   onClose,
   returnFocus,
 }: {
   target: EnvTarget | null;
   secretKey: string | null;
+  onAdded?: (key: string) => void;
   onClose: () => void;
   returnFocus?: HTMLElement | null;
 }) {
@@ -65,6 +67,7 @@ export function AddValueDialog({
     }
     if (result.ok) {
       toast(`Added ${secretKey} to ${target.env}.`);
+      onAdded?.(secretKey);
       onClose();
       router.refresh();
       return;

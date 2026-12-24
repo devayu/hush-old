@@ -1,6 +1,6 @@
 "use client";
 
-import type { VercelSkippedKey, VercelTarget, VercelTargetState } from "@hush/shared";
+import { VERCEL_KEPT, type VercelSkippedKey, type VercelTarget, type VercelTargetState } from "@hush/shared";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { Mark } from "@/components/q/mark";
@@ -31,29 +31,39 @@ export function useRefreshWhile(pending: boolean, polls = POLLS) {
 
 const SHOWN_KEYS = 8;
 
-/** With a `note` there is something to do about each key, so all are named. */
-export function KeyList({ label, keys, note }: { label: string; keys: string[]; note?: string }) {
+export function KeyList({ label, keys }: { label: string; keys: string[] }) {
   if (keys.length === 0) return null;
-  const shown = note ? keys : keys.slice(0, SHOWN_KEYS);
+  const more = keys.length - SHOWN_KEYS;
   return (
     <p className="[overflow-wrap:anywhere]">
-      {label}: <span className="type-mono-sm">{shown.join(", ")}</span>
-      {keys.length > shown.length ? ` and ${keys.length - shown.length} more` : null}
-      {note ? `. ${note}` : null}
+      {label}: <span className="type-mono-sm">{keys.slice(0, SHOWN_KEYS).join(", ")}</span>
+      {more > 0 ? ` and ${more} more` : null}
     </p>
   );
 }
 
-/** Keys hush did not send, one line for each reason. */
-export function SkippedKeys({ label, skipped }: { label: string; skipped: VercelSkippedKey[] }) {
-  return [...new Set(skipped.map((s) => s.reason))].map((reason) => (
-    <KeyList
-      key={reason}
-      label={label}
-      keys={skipped.filter((s) => s.reason === reason).map((s) => s.key)}
-      note={reason}
-    />
-  ));
+const reasonFor = (reason: string, keys: number) =>
+  reason === VERCEL_KEPT && keys > 1
+    ? "Vercel already has its own and won't let hush change them. Delete them in Vercel and hush sends the ones from here."
+    : reason;
+
+/** Keys hush did not send, grouped by what to do about them. */
+export function SkippedKeys({ skipped }: { skipped: VercelSkippedKey[] }) {
+  return [...new Set(skipped.map((s) => s.reason))].map((reason) => {
+    const keys = skipped.filter((s) => s.reason === reason).map((s) => s.key);
+    return (
+      <div key={reason} className="grid gap-2">
+        <p className="max-w-prose type-body text-pretty text-foreground-2">{reasonFor(reason, keys.length)}</p>
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 type-mono-sm text-foreground-2">
+          {keys.map((k) => (
+            <li key={k} className="min-w-0 [overflow-wrap:anywhere]">
+              {k}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  });
 }
 
 /** "Up to date 2 min ago", "Sending" or what went wrong. */

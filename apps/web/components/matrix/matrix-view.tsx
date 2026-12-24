@@ -84,27 +84,31 @@ export function MatrixView({
     requestAnimationFrame(() => addButton.current?.focus());
   }
 
-  function actions(compact: boolean) {
-    if (!addEnv || !first || panel === "add") return null;
-    return (
+  const actions =
+    addEnv && first ? (
       <>
         <GuardedButton variant="secondary" onClick={() => setPanel("import")} aria-haspopup="dialog">
           <UploadIcon strokeWidth={1.5} aria-hidden="true" />
-          <span className={compact ? "max-sm:sr-only" : undefined}>Import .env</span>
+          <span className="max-sm:sr-only">Import .env</span>
         </GuardedButton>
-        <GuardedButton variant="primary" ref={compact ? addButton : undefined} onClick={() => setPanel("add")}>
+        <GuardedButton
+          variant="primary"
+          ref={addButton}
+          aria-expanded={panel === "add"}
+          disabled={panel === "add"}
+          onClick={() => setPanel("add")}
+        >
           <PlusIcon strokeWidth={1.5} aria-hidden="true" />
-          <span className={compact ? "max-sm:sr-only" : undefined}>Add secret</span>
+          <span className="max-sm:sr-only">Add secret</span>
         </GuardedButton>
       </>
-    );
-  }
+    ) : null;
   const editVersion =
     editKey && addEnv ? matrix.keys.find((row) => row.key === editKey)?.cells[addEnv]?.version : undefined;
 
   return (
     <Page fit>
-      <PageHeader title={project.name} projectSlug={project.slug} meta={vercel} actions={actions(true)} />
+      <PageHeader title={project.name} projectSlug={project.slug} status={vercel} actions={actions} />
       <div className="mb-4 shrink-0">
         <EnvTabs org={org.slug} project={project.slug} envs={envs} active={null} />
       </div>
@@ -150,8 +154,14 @@ export function MatrixView({
         panel !== "add" && (
           <EmptyState
             title={`No secrets in ${project.slug} yet`}
-            body={first ? `Add one, or paste a .env file into ${addEnv}.` : "Add an environment first."}
-            action={addEnv && <div className="flex flex-wrap gap-4">{actions(false)}</div>}
+            body={first ? "Add them one at a time, or bring a whole file." : "Add an environment first."}
+            action={
+              addEnv && (
+                <GuardedButton variant="secondary" onClick={() => setPanel("import")}>
+                  Paste a .env file
+                </GuardedButton>
+              )
+            }
           />
         )
       ) : (

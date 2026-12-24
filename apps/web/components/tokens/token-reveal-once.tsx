@@ -4,6 +4,7 @@ import type { TokenCreateResponse } from "@hush/shared";
 import { CheckIcon, CopyIcon, EyeIcon, EyeOffIcon, XIcon } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
+import { Command } from "@/components/q/command";
 import { PixelIcon } from "@/components/q/pixel-icon";
 import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
 import {
@@ -23,10 +24,13 @@ import { cn } from "@/lib/utils";
 export function TokenRevealOnce({
   created,
   onClose,
+  login,
   inset = false,
 }: {
   created: TokenCreateResponse;
   onClose: () => void;
+  /** The command that takes the token. Left out where the page already shows it. */
+  login?: string;
   /** Already inside a frame, so it draws none of its own. */
   inset?: boolean;
 }) {
@@ -143,7 +147,13 @@ export function TokenRevealOnce({
           <span aria-live="polite">{copied ? "Copied" : "Copy token"}</span>
         </Button>
       </div>
-      {everCopied && (
+      {login ? (
+        <div className="mt-5 flex max-w-2xl flex-col gap-2">
+          <p className="type-body text-foreground-2">Then run this and paste the token at the hidden prompt.</p>
+          <Command>{login}</Command>
+        </div>
+      ) : null}
+      {everCopied && !login && (
         <div className="q-enter mt-4 flex items-center justify-between gap-3">
           <p className="type-body text-foreground-2">
             Paste it at the hidden prompt in <code className="type-mono">hush login</code>.
