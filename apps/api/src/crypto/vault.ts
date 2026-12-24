@@ -36,7 +36,7 @@ async function lock(keys: MasterKeys, key: Uint8Array, aad: Uint8Array) {
 }
 
 /** Unlocks one environment's key: with its master key, or with the private recovery key when that is all there is. */
-export async function openEnvironmentKey(row: EnvironmentKey, keys: MasterKeys): Promise<Uint8Array> {
+async function openEnvironmentKey(row: EnvironmentKey, keys: MasterKeys): Promise<Uint8Array> {
   const aad = keyAad(row, row.id);
   if (keys.recoveryPrivate) {
     if (!row.recoveryWrappedKey) throw new DecryptError();

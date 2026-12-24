@@ -13,7 +13,7 @@ function totalChanges(db: ReturnType<typeof makeTestApp>["db"]): number {
   return row?.n ?? 0;
 }
 
-describe("token management API & policy enforcement (M4)", () => {
+describe("token management API & policy enforcement", () => {
   test("POST /tokens creates sha256-hashed token shown once; GET /tokens shows prefix only and never leaks token or hash", async () => {
     const logLines: string[] = [];
     const log = createLogger("debug", (line) => logLines.push(line));

@@ -14,7 +14,7 @@ afterAll(() => {
   for (const s of servers) s.stop(true);
 });
 
-describe("forwardAuth (C2 item 1)", () => {
+describe("forwardAuth", () => {
   test("preserves Retry-After, X-Retry-After, every Set-Cookie, location, status and body; sets Cache-Control: no-store", async () => {
     const apiUrl = serve(() => {
       const headers = new Headers({

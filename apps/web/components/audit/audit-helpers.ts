@@ -154,7 +154,7 @@ export function formatFullTimestamp(iso: string, tz: TimezoneMode): string {
   return `${day} ${month} ${year}, ${time}${tz === "utc" ? " UTC" : ""}`;
 }
 
-export function calendarDayKey(d: Date, tz: TimezoneMode): string {
+function calendarDayKey(d: Date, tz: TimezoneMode): string {
   const year = tz === "utc" ? d.getUTCFullYear() : d.getFullYear();
   const month = (tz === "utc" ? d.getUTCMonth() : d.getMonth()) + 1;
   const day = tz === "utc" ? d.getUTCDate() : d.getDate();
@@ -262,7 +262,7 @@ export function mergeEventsById(existing: AuditEvent[], incoming: AuditEvent[]):
   return merged;
 }
 
-export function serializeNdjson(events: AuditEvent[]): string {
+function serializeNdjson(events: AuditEvent[]): string {
   if (events.length === 0) return "";
   return `${events.map((event) => JSON.stringify(event)).join("\n")}\n`;
 }

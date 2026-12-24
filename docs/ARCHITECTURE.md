@@ -1,25 +1,25 @@
 # hush architecture
 
-Reference for how hush is built at HEAD on `feat/m0-skeleton`. The spec is [PLAN.md](PLAN.md); this document describes what the code does, and marks spec items that are not built yet. To use hush from your own apps, see [INTEGRATION.md](INTEGRATION.md).
+How hush is built. This document describes what the code does. To use hush from your own apps, see [INTEGRATION.md](INTEGRATION.md).
 
 ## 1. Components
 
 | component | path | runtime | role |
 |---|---|---|---|
-| web | `apps/web` | Next.js 16 on Vercel | Dashboard. Holds no DB access and no `BETTER_AUTH_SECRET`. All API calls happen server-side. |
-| API | `apps/api` | Bun + Hono, one process on a VPS | Better Auth, `/v1/*`, SQLite (WAL), envelope crypto. Binds `127.0.0.1:${PORT:-8787}` only. |
+| web | `apps/web` | Next.js 16, any Node host (the hosted copy uses Vercel) | Dashboard. Holds no DB access and no `BETTER_AUTH_SECRET`. All API calls happen server-side. |
+| API | `apps/api` | Bun + Hono, one process, `Dockerfile` in the root | Better Auth, `/v1/*`, SQLite (WAL), envelope crypto. Binds `127.0.0.1:${PORT:-8787}`; the image sets `HUSH_HOST=0.0.0.0`. |
 | CLI | `apps/cli` | Node 20+ when installed, Bun from a checkout | `login`, `run`, `pull`, CRUD, tokens, encrypted local cache. |
 | shared | `packages/shared` | imported by all three | zod schemas, response types, `ErrorCode`, `AuditAction`, name rules and limits, dotenv parse/serialize. |
 
 ```
- browser ──https──> Vercel origin (apps/web)
+ browser ──https──> dashboard origin (apps/web)
                      ├─ /api/auth/*        lib/auth-proxy.ts forwardAuth ─┐
                      ├─ server components   lib/api.ts apiFetch ──────────┤  + X-Hush-Proxy-Secret
                      └─ /api/health        GET /healthz ──────────────────┤  + X-Hush-Client-IP
                                                                          │  + hush.* cookies only
  CLI (apps/cli) ──https, Authorization: Bearer hush_…──────────────────────┤
                                                                          ▼
-                                     [TLS reverse proxy: planned, not shipped]
+                                     [TLS: your host or reverse proxy]
                                                                          │
                                                        API 127.0.0.1:8787 (apps/api)
                                                         ├─ /healthz           public
@@ -36,11 +36,11 @@ Middleware order on every API request (`apps/api/src/app.ts`): `requestId` (reus
 Client IP (`middleware/clientIp.ts`): if `X-Hush-Proxy-Secret` matches (constant-time), the request is "proxy-trusted" and `X-Hush-Client-IP` is used. Else, if the socket peer is loopback, the rightmost `X-Forwarded-For` entry. Else, on Railway (`RAILWAY_ENVIRONMENT_ID` set) with a socket peer in `100.64.0.0/10`, `X-Real-IP` if it is a valid IP. Else the socket address. Every IP-keyed rate limit uses this value.
 
 Browser to dashboard data:
-1. Browser hits the Vercel origin. `apps/web/proxy.ts` only checks that a `hush` session cookie exists and redirects to `/login` if not. Real checks happen on the API.
+1. Browser hits the dashboard origin. `apps/web/proxy.ts` only checks that a `hush` session cookie exists and redirects to `/login` if not. Real checks happen on the API.
 2. Server code calls `apiFetch` (`lib/api.ts` over `lib/api-core.ts`): `${HUSH_API_URL}/v1/...`, `cache: "no-store"`, 5 s timeout, forwarding only cookies named `hush.*` / `__Secure-hush.*`, the proxy secret, the first `X-Forwarded-For` entry as client IP, and a request id.
 3. Network error, timeout, or a 502/503/504 without the API's JSON error body becomes `ApiError { status: 503, code: "api_unreachable" }`. The shell polls `/api/health` and shows a banner.
 
-Sign-in (auth proxy, `lib/auth-proxy.ts`): forwards method, body, query and `cookie`, `origin`, `content-type`, `user-agent`, `accept`. Drops incoming `x-hush-*`, adds the proxy secret and client IP. `redirect: "manual"`, 10 s timeout. Copies every `Set-Cookie`, `location`, `retry-after`, `x-retry-after` back with `Cache-Control: no-store`. On the API, `proxyGate` returns 404 for `/api/auth/*` without a valid proxy secret, so sign-in directly against the VPS is impossible.
+Sign-in (auth proxy, `lib/auth-proxy.ts`): forwards method, body, query and `cookie`, `origin`, `content-type`, `user-agent`, `accept`. Drops incoming `x-hush-*`, adds the proxy secret and client IP. `redirect: "manual"`, 10 s timeout. Copies every `Set-Cookie`, `location`, `retry-after`, `x-retry-after` back with `Cache-Control: no-store`. On the API, `proxyGate` returns 404 for `/api/auth/*` without a valid proxy secret, so signing in directly against the API is impossible.
 
 Session auth on `/v1/*` (`auth/web-session.ts`): considered only when the request is proxy-trusted. Calls Better Auth `getSession`, rejects users with `disabled_at`, repairs a missing personal org.
 
@@ -349,7 +349,9 @@ Cache (`cache.ts`, `keychain.ts`), used only by `run`:
 
 ## 8. Deployment, secrets, backups
 
-Planned topology (PLAN F1-F3): Vercel for `apps/web`; one small VPS running the API under systemd with Caddy terminating TLS in front of `127.0.0.1:8787`; SQLite at `/var/lib/hush/hush.db`; Litestream to Cloudflare R2. **Not built: there is no `deploy/` directory** (no Caddyfile, systemd unit, `litestream.yml`, `deploy.sh` or `install.sh`), no native release binaries (section 7 covers how the CLI is installed). The API applies migrations at boot (`index.ts`); the `db:migrate` script does the same for dev.
+The API is one container with one disk: `Dockerfile` builds it, `/data/hush.db` holds everything, and `deploy/entrypoint.sh` moves the master key and the KMS credentials from the environment into files that only the process can read. Run exactly one copy, with HTTPS in front. The README has the steps. Migrations run at boot (`index.ts`); `db:migrate` does the same for development. In production the API refuses to start without an existing database.
+
+Behind your own reverse proxy, commands reach the API with the address of that proxy unless the proxy connects over loopback (see client IP in section 2). Limits per address are then shared by everyone. Requests from the dashboard are not affected: they carry the address themselves.
 
 Deploys: the old API has to stop before the new one starts, because both use the same disk, so there is a gap of about 5 s. On SIGTERM the API answers the requests that are running and leaves at once (`shutdown.ts`; the host waits up to 10 s). Reads from the web wait up to 8 s for the new version (`apps/web/lib/api-transport.ts`). Writes are never sent twice.
 
@@ -365,14 +367,14 @@ API config (`apps/api/src/config.ts`). Secrets are read from `$CREDENTIALS_DIREC
 | `TURNSTILE_SECRET_KEY` | `turnstile_secret_key` | Lost: email sign-up stops; nothing else does. Leaked: replace it in Cloudflare. |
 | `GITHUB_CLIENT_SECRET` | - | Lost or leaked: replace it in the GitHub OAuth app. |
 | `VERCEL_CLIENT_SECRET` | `vercel_client_secret` | Lost: sync stops until it is replaced. Leaked: with an installation ID from the database, variables in connected Vercel projects can be changed or removed, but sensitive ones not read; webhooks can be forged. Rotate it in the Vercel integration. |
-| `HUSH_PROXY_SECRET` | `proxy_secret` | Lost: set a new one on API and Vercel. Leaked: `/api/auth/*` reachable directly and client IP spoofable; rotate both sides. |
-| `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | planned | Backup credentials; not used by any code yet. |
+| `HUSH_PROXY_SECRET` | `proxy_secret` | Lost: set a new one on the API and the dashboard. Leaked: `/api/auth/*` reachable directly and client IP spoofable; rotate both sides. |
+| `HUSH_BACKUP_ACCESS_KEY`, `HUSH_BACKUP_SECRET_KEY` | - | Lost: backups stop. Leaked: backups can be deleted or downloaded, but not opened without the master or recovery key. |
 
-Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/hush.db`), `HUSH_UI_ORIGIN` (`http://localhost:3000`), `HUSH_SIGNUP` (`first-user`), `HUSH_LOG_LEVEL` (`info`), `HUSH_EMAIL_FROM`, `GITHUB_CLIENT_ID`, `TURNSTILE_SITE_KEY`, `VERCEL_INTEGRATION_SLUG`, `VERCEL_CLIENT_ID`, `HUSH_KMS_KEY` (`projects/…/cryptoKeys/…`), `HUSH_RECOVERY_KEY` (public half; required with KMS in production). Email needs `RESEND_API_KEY` and `HUSH_EMAIL_FROM`; GitHub needs email and both `GITHUB_*` values. Web env: `HUSH_API_URL`, `HUSH_PROXY_SECRET` (server-only, `lib/env.ts`).
+Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/hush.db`), `HUSH_UI_ORIGIN` (`http://localhost:3000`), `HUSH_SIGNUP` (`first-user`), `HUSH_LOG_LEVEL` (`info`), `HUSH_HOST` (`127.0.0.1`), `HUSH_BACKUP_BUCKET`, `HUSH_BACKUP_ENDPOINT` (https, S3 API), `HUSH_BACKUP_REGION` (`auto`), `HUSH_EMAIL_FROM`, `GITHUB_CLIENT_ID`, `TURNSTILE_SITE_KEY`, `VERCEL_INTEGRATION_SLUG`, `VERCEL_CLIENT_ID`, `HUSH_KMS_KEY` (`projects/…/cryptoKeys/…`), `HUSH_RECOVERY_KEY` (public half; required with KMS in production). Email needs `RESEND_API_KEY` and `HUSH_EMAIL_FROM`; GitHub needs email and both `GITHUB_*` values. Web env: `HUSH_API_URL`, `HUSH_PROXY_SECRET` (server-only, `lib/env.ts`).
 
 Backups (`backup.ts`): hourly to `daily/<day mod 14>.backup` in a private bucket. Each one has its own key, locked by the master key and by the recovery key. Before it is saved, the copy is checked and every value of 20 random environments is opened; `restore` opens all of them. A restore is proven only when `/healthz` shows `kek:true` and a known key decrypts.
 
-Admin script (`bun run admin`): built `gen-key`, `gen-recovery-key`, `recover`, `create-user`, `disable-user`, `set-password`, `reset-2fa`, `purge-user`, `create-project`, `set-secret`, `create-token`. Each change writes an audit row with actor `admin`. `set-password` revokes the user's sessions, passkeys and API tokens (`--keep-tokens` keeps the tokens). **Not built: `purge-project`.**
+Admin script (`bun run admin`): `gen-key`, `gen-recovery-key`, `recover`, `create-user`, `disable-user`, `set-password`, `reset-2fa`, `purge-user`, `create-project`, `set-secret`, `create-token`. Each change writes an audit row with actor `admin`. `set-password` revokes the user's sessions, passkeys and API tokens (`--keep-tokens` keeps the tokens).
 
 Dev caveat: Bun auto-loads `.env`, `.env.local` from the cwd. `bun run cli run ...` from the repo root therefore passes the root `.env.local` (master keys, proxy secret, auth secret) into the child's environment. Use `bun --no-env-file apps/cli/src/index.ts` when the child is anything you do not trust with those values.
 
@@ -396,10 +398,9 @@ Registered in the Vercel dashboard under Integrations, Developer. Redirect URL `
 
 The clock-skew and disk-full rows are derived from the code paths, not from tests.
 
-## 10. Not built (spec items with no code at HEAD)
+## 10. Not built
 
 - `admin purge-project`.
-- `deploy/*`: Caddyfile, `hush-api.service`, `litestream.yml`, `litestream.service`, `deploy.sh`, `install.sh`.
 - Native release binaries. The CLI installs as one file that runs on Node. The Windows keychain backend exists in code, but the installer supports only macOS and Linux.
-- Dashboard audit page `/[org]/audit`.
-- Short-lived CI identity (OIDC). CI uses long-lived API tokens.
+- Short-lived CI identity (OIDC). CI uses API tokens.
+- Deploys without a gap, and more than one API process. Both need a database that is not a file on one disk.

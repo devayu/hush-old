@@ -8,19 +8,19 @@ import { serverEnv } from "./env";
 export { ApiError } from "./api-core";
 
 /** Only our own session cookies are forwarded to the API. */
-export function filterHushCookies(all: { name: string; value: string }[]): string {
+function filterHushCookies(all: { name: string; value: string }[]): string {
   return all
     .filter((c) => c.name.startsWith("hush.") || c.name.startsWith("__Secure-hush."))
     .map((c) => `${c.name}=${c.value}`)
     .join("; ");
 }
 
-export function firstForwardedFor(value: string | null): string {
+function firstForwardedFor(value: string | null): string {
   return value?.split(",")[0]?.trim() ?? "";
 }
 
 /**
- * Server components and actions call the API through this (PLAN C2 item 2):
+ * Server components and actions call the API through this:
  * forwards hush cookies, the proxy secret, the client IP and a request id.
  */
 export async function apiFetch<T>(

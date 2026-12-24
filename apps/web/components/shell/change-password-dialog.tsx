@@ -29,7 +29,7 @@ type Field = "current" | "next" | "confirm";
 type Errors = PasswordErrors;
 
 /**
- * Change password (PLAN decision 20, Better Auth endpoint). The current session
+ * Change password (Better Auth endpoint). The current session
  * stays valid; "Sign out other devices" maps to `revokeOtherSessions`.
  */
 export function ChangePasswordDialog({

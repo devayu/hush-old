@@ -9,7 +9,7 @@ import { TokenBucketLimiter } from "../middleware/rateLimit";
 import { CODE_TTL_MINUTES, type Mailer } from "../services/mailer";
 import type { Passkeys } from "./passkeys";
 
-export type Proof = { password?: string; code?: string; passkey?: Record<string, unknown> };
+type Proof = { password?: string; code?: string; passkey?: Record<string, unknown> };
 
 export type SignInMethods = { twoFactor: boolean; password: boolean; github: boolean; passkey: boolean };
 

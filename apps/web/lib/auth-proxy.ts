@@ -4,7 +4,7 @@ const COPY_RESPONSE_HEADERS = ["content-type", "location", "retry-after", "x-ret
 export type ForwardAuthDeps = { apiUrl: string; proxySecret: string; fetch: typeof fetch };
 
 /**
- * Same-origin auth proxy (PLAN C2 item 1): forwards `/api/auth/*` to the API
+ * Same-origin auth proxy: forwards `/api/auth/*` to the API
  * with the proxy secret and the client IP, and copies back status, body,
  * selected headers and every Set-Cookie. Web Request/Response only.
  */

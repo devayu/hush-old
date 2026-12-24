@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { loadEnvConfig } from "@next/env";
 import { DotenvSerializeError, parseDotenv, serializeDotenv, serializeShell } from "../src";
 
-describe("dotenv parse & serialize (PLAN D5)", () => {
+describe("dotenv parse & serialize", () => {
   const contractFixtures: Record<string, string> = {
     DOLLAR_SIMPLE: "price$100",
     DOLLAR_VAR: `$HOME/${"$"}{USER}/$DOLLAR_SIMPLE`,

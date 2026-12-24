@@ -1,4 +1,4 @@
-/** D3 exit codes. */
+/** Exit codes. */
 export const EXIT = {
   ok: 0,
   general: 1,

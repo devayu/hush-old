@@ -35,7 +35,7 @@ function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
   return out;
 }
 
-export function secretAad(ctx: AadCtx): Uint8Array {
+function secretAad(ctx: AadCtx): Uint8Array {
   return enc.encode(
     `hush/v1|${[ctx.orgId, ctx.projectId, ctx.environmentId, ctx.secretId, ctx.key, ctx.version].join("|")}`,
   );

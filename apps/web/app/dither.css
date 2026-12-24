@@ -1,5 +1,5 @@
 /*
- * Ordered 1-bit Bayer dithering (.bunshin/direction.md).
+ * Ordered 1-bit Bayer dithering.
  * Tiny SVG masks painted with monochrome ink/chalk so ambient light glows through
  * halftone apertures. NEVER placed behind readable text or revealed secret values.
  */
@@ -82,7 +82,7 @@
 }
 
 /*
- * The one motion (.bunshin/direction.md): cryptographic Bayer veil dissolve
+ * The one motion: cryptographic Bayer veil dissolve
  * in 180ms steps(6, end) when revealing a masked secret onto its solid reading plate.
  */
 @keyframes q-dissolve {

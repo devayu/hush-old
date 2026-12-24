@@ -1,6 +1,6 @@
 # Using hush from your apps
 
-How to get secrets from hush into your other projects: local dev, files, CI and common frameworks. For internals see [ARCHITECTURE.md](ARCHITECTURE.md). The spec is [PLAN.md](PLAN.md).
+How to get secrets from hush into your other projects: local dev, files, CI and common frameworks. For internals see [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Mental model
 

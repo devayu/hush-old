@@ -32,7 +32,7 @@ export function validateKey(key: string): string | undefined {
   return undefined;
 }
 
-export function byteLength(value: string): number {
+function byteLength(value: string): number {
   return new TextEncoder().encode(value).byteLength;
 }
 

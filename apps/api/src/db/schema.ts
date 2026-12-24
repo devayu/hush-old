@@ -15,7 +15,7 @@ import {
 const ts = (name: string) => integer(name, { mode: "timestamp_ms" });
 const bin = (name: string) => blob(name, { mode: "buffer" });
 
-// ---------- B1. Identity (Better Auth owned, our names) ----------
+// ---------- Identity (Better Auth owned, our names) ----------
 
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
@@ -113,7 +113,7 @@ export const passkey = sqliteTable(
   (t) => [index("passkey_user_id_idx").on(t.userId)],
 );
 
-// ---------- B2. Tenancy and resources ----------
+// ---------- Tenancy and resources ----------
 
 export const orgs = sqliteTable("orgs", {
   id: text("id").primaryKey(),

@@ -77,7 +77,7 @@ describe("signup modes", () => {
   });
 
   test("baseSlugFromEmail", () => {
-    expect(baseSlugFromEmail("Ayush.M@x.dev")).toBe("ayush-m");
+    expect(baseSlugFromEmail("Jane.D@x.dev")).toBe("jane-d");
     expect(baseSlugFromEmail(`${"a".repeat(60)}@x.dev`)).toHaveLength(40);
     expect(baseSlugFromEmail("__@x.dev")).toBe("personal");
   });

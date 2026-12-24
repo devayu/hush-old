@@ -32,7 +32,7 @@ function compareKey(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/** Snapshot the current principal into `{ type, id, name }` for secret rows (PLAN B2). */
+/** Snapshot the current principal into `{ type, id, name }` for secret rows. */
 export function resolveActor(db: DbOrTx, p: Principal): Actor {
   if (p.kind === "token") {
     const t = db.select({ name: apiTokens.name }).from(apiTokens).where(eq(apiTokens.id, p.tokenId)).get();
@@ -384,7 +384,7 @@ export function listSecretVersions(db: Db, ref: EnvRef, key: string): SecretVers
 
 /**
  * POST E/secrets/:key/restore: decrypt the target historical version under its original AAD context,
- * then re-encrypt with a fresh DEK under the new live version's context (PLAN B5).
+ * then re-encrypt with a fresh DEK under the new live version's context.
  */
 export function restoreSecret(
   db: Db,

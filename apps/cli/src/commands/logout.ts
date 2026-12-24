@@ -12,7 +12,7 @@ import { CliError, EXIT } from "../errors";
 import { ensureOk, getMe, HttpFailure, orgPath, request, toCliError } from "../http";
 
 /**
- * `hush logout [--keep-token]` (PLAN D3, D6).
+ * `hush logout [--keep-token]`.
  * Self-revokes the current token on the server (unless `--keep-token`),
  * deletes its cache directory, then removes the host entry from credentials.
  */

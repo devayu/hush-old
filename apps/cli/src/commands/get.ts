@@ -4,7 +4,7 @@ import { CliError, EXIT } from "../errors";
 import { envPath, requestJson } from "../http";
 
 /**
- * `hush get KEY [-p] [-e]` (PLAN D3).
+ * `hush get KEY [-p] [-e]`.
  * Prints raw value to stdout with a trailing newline only if stdout is a TTY.
  * Never uses the cache; audited as reveal.
  */

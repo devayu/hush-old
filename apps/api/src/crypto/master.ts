@@ -24,7 +24,7 @@ export type MasterKeys = {
   recoveryPrivate?: string;
 };
 
-export function localMaster(id: string, key: Uint8Array): MasterKey {
+function localMaster(id: string, key: Uint8Array): MasterKey {
   return {
     id,
     remote: false,

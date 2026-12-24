@@ -14,7 +14,7 @@ import { envPath, requestJson } from "../http";
 import { readAllStdin } from "../prompt";
 
 /**
- * `hush import FILE [--overwrite] [-p] [-e]` (PLAN D3, D6).
+ * `hush import FILE [--overwrite] [-p] [-e]`.
  * Parses with shared `parseDotenv`; without `--overwrite`, existing keys are skipped.
  * Invalidates cache on success. Prints created/updated/skipped counts.
  */

@@ -1,4 +1,4 @@
-// Must not import better-auth (C4).
+// Must not import better-auth.
 import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Context } from "hono";
@@ -10,7 +10,7 @@ import { newId } from "../ids";
 import type { Alerts } from "../services/alerts";
 import type { Principal } from "./principal";
 
-export const TOKEN_PREFIX = "hush_";
+const TOKEN_PREFIX = "hush_";
 const TOKEN_RE = /^hush_[A-Za-z0-9_-]{43}$/;
 
 export function hashToken(token: string): string {
@@ -18,7 +18,7 @@ export function hashToken(token: string): string {
 }
 
 /** `hush_` + base64url(32 random bytes). */
-export function generateToken(): string {
+function generateToken(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return TOKEN_PREFIX + Buffer.from(bytes).toString("base64url");
 }

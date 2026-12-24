@@ -17,12 +17,12 @@ export const CLI = join(import.meta.dir, "../src/index.ts");
 /** How tests start hush. `HUSH_TEST_CLI=/path/to/hush` runs them against the built file, on Node. */
 export const HUSH = process.env.HUSH_TEST_CLI ? ["node", process.env.HUSH_TEST_CLI] : ["bun", CLI];
 
-export type MockToken = {
+type MockToken = {
   token: string;
   meta: TokenMeta;
 };
 
-export type MockEnv = {
+type MockEnv = {
   id: string;
   slug: string;
   name: string;
@@ -31,14 +31,14 @@ export type MockEnv = {
   secrets: Map<string, { value: string; version: number; updatedAt: string }>;
 };
 
-export type MockProject = {
+type MockProject = {
   id: string;
   slug: string;
   name: string;
   envs: Map<string, MockEnv>;
 };
 
-export type ExportHit = {
+type ExportHit = {
   org: string;
   project: string;
   env: string;
@@ -69,7 +69,7 @@ function errorJson(status: number, code: string, message: string): Response {
 }
 
 /**
- * Ephemeral `Bun.serve({ port: 0 })` mock API implementing PLAN E routes
+ * Ephemeral `Bun.serve({ port: 0 })` mock API with the API's routes
  * with ETag/304 export semantics, revision bumps, and request counting.
  */
 export function startMockApi(opts: { orgSlug?: string } = {}): MockApiServer {

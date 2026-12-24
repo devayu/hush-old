@@ -14,7 +14,7 @@ import {
   slugSchema,
 } from "../src";
 
-describe("names validation (B3)", () => {
+describe("names validation", () => {
   const validKeys = [
     "A",
     "_",

@@ -28,7 +28,7 @@ function fillPath(
     .replaceAll(":id", params.id);
 }
 
-describe("authz matrix over app.routes (C6)", () => {
+describe("authz matrix over app.routes", () => {
   test("every route except the public ones -> 401 with no auth, 404 cross-org", async () => {
     const t = makeTestApp({ config: { signupMode: "open", vercel: VERCEL } });
     const alice = await seedUser(t, "alice@a.dev");

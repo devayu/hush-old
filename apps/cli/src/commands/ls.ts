@@ -3,7 +3,7 @@ import { type CommonFlags, resolveTarget } from "../config";
 import { envPath, requestJson } from "../http";
 
 /**
- * `hush ls [-p] [-e] [--reveal] [--json]` (PLAN D3).
+ * `hush ls [-p] [-e] [--reveal] [--json]`.
  * Default lists key, version and updated time (no values).
  * `--reveal` prints `KEY=value` lines from export (never uses cache).
  */

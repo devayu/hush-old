@@ -5,7 +5,7 @@ import { createApiToken } from "../src/auth/api-token";
 import { apiTokens, auditLog, users } from "../src/db/schema";
 import { makeTestApp, proxyHeaders, randomIp, seedUser, TEST_PASSWORD } from "./helpers";
 
-describe("auth paths (C4)", () => {
+describe("auth paths", () => {
   test("invalid bearer + valid session cookie -> 401 (never falls back to session)", async () => {
     const t = makeTestApp();
     const s = await seedUser(t, "me@x.dev");

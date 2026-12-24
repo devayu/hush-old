@@ -6,7 +6,7 @@ import * as envelope from "../src/crypto/envelope";
 import { apiTokens, auditLog } from "../src/db/schema";
 import { makeTestApp, seedUser } from "./helpers";
 
-describe("GET E/export (M2)", () => {
+describe("GET E/export", () => {
   const t = makeTestApp();
   let server: ReturnType<typeof Bun.serve>;
   let baseUrl = "";

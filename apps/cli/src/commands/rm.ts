@@ -6,7 +6,7 @@ import { envPath, requestNoContent } from "../http";
 import { readLine } from "../prompt";
 
 /**
- * `hush rm KEY [-y] [-p] [-e]` (PLAN D3, D6).
+ * `hush rm KEY [-y] [-p] [-e]`.
  * Confirms in a TTY unless `-y`. Invalidates cache on success.
  */
 export async function rm(opts: CommonFlags & { yes?: boolean }, key: string | undefined): Promise<number> {

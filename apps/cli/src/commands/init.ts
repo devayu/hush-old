@@ -7,7 +7,7 @@ import { orgPath, requestJson } from "../http";
 import { readLine } from "../prompt";
 
 /**
- * `hush init [-p] [-e] [--org] [--force]` (PLAN D3).
+ * `hush init [-p] [-e] [--org] [--force]`.
  * Without `-p`, lists projects and prompts for a number. Verifies project and
  * environment exist, then writes `.hush.json` in cwd (refuses to overwrite
  * without `--force`).

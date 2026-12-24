@@ -4,7 +4,7 @@ import { getConnInfo } from "hono/bun";
 import { createMiddleware } from "hono/factory";
 import type { AppEnv } from "../context";
 
-export function safeEqual(a: string, b: string): boolean {
+function safeEqual(a: string, b: string): boolean {
   const ab = Buffer.from(a);
   const bb = Buffer.from(b);
   if (ab.length !== bb.length) {
@@ -31,7 +31,7 @@ function isSharedRange(ip: string): boolean {
 }
 
 /**
- * C6 step 2. Trusted proxy secret -> `x-hush-client-ip`; else rightmost
+ * Trusted proxy secret -> `x-hush-client-ip`; else rightmost
  * `X-Forwarded-For` when the peer is loopback (Caddy); else `edgeIpHeader` when the
  * peer is the hosting edge; else the socket address.
  */

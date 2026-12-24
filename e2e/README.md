@@ -40,7 +40,7 @@ First time only: `cd e2e && bun install && bun run browser`.
 2. Run only that file. If it passes alone and fails with the rest, it is a race: find the cause, do not add a wait.
 3. The dashboard log is in `.e2e/logs/web.log`.
 
-Everything green but production is broken? Then the difference is outside this repo: check `/healthz` of the API, the last deploy, and the settings of Railway, Vercel, Cloudflare and Resend. Afterwards write the test that would have caught it.
+Everything green but production is broken? Then the difference is outside this repo: check `/healthz` of the API, the last deploy, and the settings of the hosts, the bot check and the mail service. Afterwards write the test that would have caught it.
 
 ## Writing one
 

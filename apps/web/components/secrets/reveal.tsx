@@ -6,7 +6,7 @@ import { type EnvTarget, revealSecretAction } from "@/app/(app)/[org]/[project]/
 import { useHealth } from "@/components/q/health-provider";
 import { isUnreachable } from "@/lib/action-result";
 
-export const REVEAL_MS = 30_000;
+const REVEAL_MS = 30_000;
 
 /**
  * masked -> loading -> (dissolving) -> revealed -> masked, plus error.

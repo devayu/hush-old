@@ -13,7 +13,7 @@ import * as envelope from "../src/crypto/envelope";
 import { apiTokens, auditLog, orgMembers, projects } from "../src/db/schema";
 import { browser, makeTestApp, proxyHeaders, seedUser } from "./helpers";
 
-describe("projects list stats, matrix, union missing rule, sorting & actor snapshots (M2)", () => {
+describe("projects list stats, matrix, union missing rule, sorting & actor snapshots", () => {
   const t = makeTestApp({ config: { signupMode: "open" } });
   let server: ReturnType<typeof Bun.serve>;
   let baseUrl = "";

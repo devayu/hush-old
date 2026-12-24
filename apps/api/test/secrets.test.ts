@@ -14,7 +14,7 @@ import { createApiToken } from "../src/auth/api-token";
 import { auditLog, environments, secrets } from "../src/db/schema";
 import { makeTestApp, seedUser } from "./helpers";
 
-describe("projects, environments and secrets routes (M2)", () => {
+describe("projects, environments and secrets routes", () => {
   const t = makeTestApp({ config: { signupMode: "open" } });
   let server: ReturnType<typeof Bun.serve>;
   let baseUrl = "";

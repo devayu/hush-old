@@ -31,7 +31,7 @@ export type AuthenticateOpts = {
 const AUDIT_THROTTLE_MS = 60_000;
 
 /**
- * C4/C6 step 4. `Authorization` present -> token path only, never falls back
+ * `Authorization` present -> token path only, never falls back
  * to the session. Otherwise the session path. Neither -> 401.
  * Failed token auth is rate-limited (30/min per trusted client IP) and writes
  * `token.auth_failed` (org_id "-") at most once per IP per minute.

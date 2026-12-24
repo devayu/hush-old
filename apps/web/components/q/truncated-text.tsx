@@ -5,7 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { cn } from "@/lib/utils";
 
 /** Controlled Tooltip state that only opens when the measured element is actually cut off. */
-export function useTruncationTooltip<T extends HTMLElement>() {
+function useTruncationTooltip<T extends HTMLElement>() {
   const ref = React.useRef<T>(null);
   const [open, setOpen] = React.useState(false);
   const onOpenChange = React.useCallback((next: boolean) => {

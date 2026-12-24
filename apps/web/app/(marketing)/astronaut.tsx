@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { calm, type Frame, texture, useShader } from "@/components/q/use-shader";
-import portrait from "../login/hush-astronaut.png";
+import portrait from "../login/hush-astronaut.webp";
 import { lens } from "../login/visor";
 
 /*

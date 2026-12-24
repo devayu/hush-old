@@ -1,6 +1,6 @@
 # PRODUCT.md - hush
 
-Canonical product context for the `hush` dashboard visual redesign. Facts only, sourced from the repository (`docs/PLAN.md`, `docs/DESIGN.md`, `docs/ARCHITECTURE.md`), harvested references (`.bunshin/harvest/`), and Gate 1 answers.
+Who hush is for and what it should be. Facts only. How it looks is in [DESIGN.md](docs/DESIGN.md), how it works in [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Platform
 
@@ -46,10 +46,7 @@ Canonical product context for the `hush` dashboard visual redesign. Facts only, 
 
 ## Evidence on Hand
 
-- The current reference, `IMG_1957.PNG`, pairs a cobalt pixel grid with white panels and a tilted wordmark.
-- Previous attempt critique: `.bunshin/harvest/img/critique-prev-login.png` (stiff static diagonal stripe + disconnected opaque 0px card).
 - The app icon in `apps/web/app/icon.svg` uses a white pixel lock on cobalt.
-- Four research sweeps and synthesis: `.bunshin/research/synthesis.md`.
 
 ## Product Principles
 

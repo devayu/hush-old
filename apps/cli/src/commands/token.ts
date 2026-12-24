@@ -28,7 +28,7 @@ function wholeNumber(flag: string, raw: string | undefined): number | undefined 
 }
 
 /**
- * `hush token create --name N [-p P] [-e E] [--read-only] [--expires-hours H | --expires-days D | --no-expiry]` (PLAN D3, E).
+ * `hush token create --name N [-p P] [-e E] [--read-only] [--expires-hours H | --expires-days D | --no-expiry]`.
  * Expires after 90 days unless told otherwise.
  * Prints ONLY the token to stdout; metadata goes to stderr.
  */
@@ -83,7 +83,7 @@ export async function tokenCreate(opts: TokenCreateOpts): Promise<number> {
     body,
   });
 
-  // Token ONLY on stdout; all metadata on stderr (PLAN D3)
+  // Token ONLY on stdout; all metadata on stderr
   process.stdout.write(`${res.token}\n`);
 
   const restriction = res.meta.projectSlug
@@ -98,7 +98,7 @@ export async function tokenCreate(opts: TokenCreateOpts): Promise<number> {
   return 0;
 }
 
-/** `hush token ls [--json]` (PLAN D3, E). */
+/** `hush token ls [--json]`. */
 export async function tokenLs(opts: { api?: string; org?: string; json?: boolean }): Promise<number> {
   const ctx = await resolveOrgContext({ api: opts.api, org: opts.org });
   const res = await requestJson<TokensListResponse>(ctx.apiUrl, ctx.token, orgPath(ctx.org, "/tokens"));
@@ -134,7 +134,7 @@ export async function tokenLs(opts: { api?: string; org?: string; json?: boolean
   return 0;
 }
 
-/** `hush token revoke ID` (PLAN D3, D6). */
+/** `hush token revoke ID`. */
 export async function tokenRevoke(opts: { api?: string; org?: string }, id: string | undefined): Promise<number> {
   if (!id) throw new CliError("usage: hush token revoke <ID>", EXIT.usage);
   const ctx = await resolveOrgContext({ api: opts.api, org: opts.org });

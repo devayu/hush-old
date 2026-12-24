@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { PROJECT_FILE } from "../src/config";
 import { execCli, HUSH, type MockApiServer, startMockApi } from "./helpers";
 
-describe("CLI run (D4) and commands (D3)", () => {
+describe("CLI run and commands", () => {
   let api: MockApiServer;
   let rootDir = "";
 

@@ -2,11 +2,11 @@ import type { Role } from "@hush/shared";
 import type { Principal } from "./auth/principal";
 import type { environments, orgs, projects } from "./db/schema";
 
-export type ResolvedOrg = typeof orgs.$inferSelect & { role: Role };
-export type ResolvedProject = typeof projects.$inferSelect;
-export type ResolvedEnv = typeof environments.$inferSelect;
+type ResolvedOrg = typeof orgs.$inferSelect & { role: Role };
+type ResolvedProject = typeof projects.$inferSelect;
+type ResolvedEnv = typeof environments.$inferSelect;
 
-/** Hono context variables set by the middleware chain (C6). */
+/** Hono context variables set by the middleware chain. */
 export type AppEnv = {
   Variables: {
     requestId: string;

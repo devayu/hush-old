@@ -28,10 +28,10 @@ export const CACHE_MAGIC = new Uint8Array([0x48, 0x53, 0x43, 0x31]); // "HSC1"
 const NONCE_LEN = 24;
 const TAG_LEN = 16;
 export const LOCK_STALE_MS = 30_000;
-export const DEFAULT_TTL_SEC = 60;
-export const MAX_TTL_SEC = 3_600;
-export const DEFAULT_MAX_STALE_SEC = 259_200; // 72 h
-export const MAX_MAX_STALE_SEC = 604_800; // 7 d
+const DEFAULT_TTL_SEC = 60;
+const MAX_TTL_SEC = 3_600;
+const DEFAULT_MAX_STALE_SEC = 259_200; // 72 h
+const MAX_MAX_STALE_SEC = 604_800; // 7 d
 
 const enc = new TextEncoder();
 const dec = new TextDecoder("utf-8", { fatal: true });
@@ -56,15 +56,15 @@ export type CachePayload = {
   secrets: Record<string, string>;
 };
 
-export function cacheRoot(cfgDir: string): string {
+function cacheRoot(cfgDir: string): string {
   return join(cfgDir, "cache");
 }
 
-export function tokenFingerprint(token: string): string {
+function tokenFingerprint(token: string): string {
   return sha256hex(`hush-cache|${token}`).slice(0, 32);
 }
 
-export function entryIdFor(id: Pick<CacheIdentity, "apiUrl" | "org" | "project" | "env">): string {
+function entryIdFor(id: Pick<CacheIdentity, "apiUrl" | "org" | "project" | "env">): string {
   return sha256hex([id.apiUrl, id.org, id.project, id.env].join("|")).slice(0, 32);
 }
 
@@ -80,7 +80,7 @@ export function entryLockPath(cfgDir: string, id: CacheIdentity): string {
   return join(tokenCacheDir(cfgDir, id.token), `${entryIdFor(id)}.lock`);
 }
 
-export function cacheAad(id: CacheIdentity): Uint8Array {
+function cacheAad(id: CacheIdentity): Uint8Array {
   return enc.encode(`hush-cache/v1|${[id.apiUrl, tokenFingerprint(id.token), id.org, id.project, id.env].join("|")}`);
 }
 
@@ -255,7 +255,7 @@ function acquireWriteLock(lockPath: string, now: number): boolean {
 }
 
 /**
- * Encrypts and atomically writes a cache entry with mode 0600 (PLAN D6).
+ * Encrypts and atomically writes a cache entry with mode 0600.
  * Returns `true` if written, `false` if skipped because another writer holds a fresh lock.
  */
 export function writeCacheEntry(
@@ -351,7 +351,7 @@ function isTruthyFlag(v: string | undefined): boolean {
   return v === "1" || v === "true";
 }
 
-export function formatDuration(ms: number): string {
+function formatDuration(ms: number): string {
   const totalSec = Math.max(0, Math.floor(ms / 1000));
   if (totalSec < 60) return `${totalSec}s`;
   const totalMin = Math.floor(totalSec / 60);
@@ -386,7 +386,7 @@ function isNetworkOr5xx(e: unknown): e is HttpFailure {
 }
 
 /**
- * Implements the D6 `run` fetch + encrypted cache algorithm:
+ * Implements the `run` fetch + encrypted cache algorithm:
  * 1. Cache disabled -> plain GET without If-None-Match; nothing read or written.
  * 2. Fresh entry within TTL (non-prod, no --refresh) -> zero HTTP requests.
  * 3. Conditional GET with If-None-Match; 304 refreshes validatedAt, 200 replaces entry.

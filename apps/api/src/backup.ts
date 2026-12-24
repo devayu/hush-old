@@ -113,7 +113,7 @@ export async function restore(blob: Uint8Array, keys: MasterKeys, destination: s
   });
 }
 
-export function backupStore() {
+function backupStore() {
   const env = process.env;
   const bucket = env.HUSH_BACKUP_BUCKET;
   const endpoint = env.HUSH_BACKUP_ENDPOINT;

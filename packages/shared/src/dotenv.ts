@@ -95,7 +95,7 @@ export function parseDotenv(text: string): DotenvEntry[] {
 }
 
 /**
- * Serialize a KEY->value map to dotenv format (PLAN D5).
+ * Serialize a KEY->value map to dotenv format.
  * Keys are sorted; values are double-quoted with `\n` as `\\n`, `\r` as `\\r` and `$` as `\\$`.
  * Refuses values containing `"` or `\\` so `@next/env` round-trips unambiguously.
  */
@@ -117,7 +117,7 @@ export function serializeDotenv(map: Record<string, string>, opts: { header?: st
 }
 
 /**
- * Serialize a KEY->value map to POSIX shell `export KEY='value'` lines (PLAN D5).
+ * Serialize a KEY->value map to POSIX shell `export KEY='value'` lines.
  * Keys are sorted; single quotes are escaped as `'\\''`.
  */
 export function serializeShell(map: Record<string, string>, opts: { header?: string } = {}): string {

@@ -6,7 +6,7 @@ import * as schema from "./schema";
 
 export type Db = BunSQLiteDatabase<typeof schema> & { $client: Database };
 
-/** Open (or create) the SQLite file with the F4 pragmas. `:memory:` for tests. */
+/** Open (or create) the SQLite file with its pragmas. `:memory:` for tests. */
 export function createDb(path: string, mustExist = false): Db {
   if (mustExist && !statSync(path, { throwIfNoEntry: false })?.size)
     throw new Error("Missing or empty vault. Initialize or restore it before starting.");

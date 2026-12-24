@@ -5,7 +5,7 @@ const ALWAYS_FORWARDED = ["SIGTERM", "SIGHUP", "SIGUSR1", "SIGUSR2"] as const;
 const TTY_IGNORED = ["SIGINT", "SIGQUIT"] as const;
 
 /**
- * D4 spawn: no shell, stdio inherited.
+ * No shell, stdio inherited.
  * On a TTY, SIGINT/SIGQUIT are ignored by the parent (the terminal delivers them
  * to the child's process group); without a TTY, they are forwarded so direct
  * signals to the CLI reach the child. SIGTERM/SIGHUP/SIGUSR1/SIGUSR2 are always

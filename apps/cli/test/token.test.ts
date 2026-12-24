@@ -44,7 +44,7 @@ type SecretsServiceModule = {
   ) => unknown;
 };
 
-describe("CLI token create|ls|revoke and logout against real in-process API (M4)", () => {
+describe("CLI token create|ls|revoke and logout against real in-process API", () => {
   let server: ReturnType<typeof Bun.serve>;
   let apiUrl = "";
   let owner: SeededUser;

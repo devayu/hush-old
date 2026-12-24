@@ -5,7 +5,7 @@ import { createProject } from "../src/services/projects";
 import { upsertSecrets } from "../src/services/secrets";
 import { browser, makeTestApp, PROXY_SECRET, proxyHeaders, seedUser, TEST_PASSWORD } from "./helpers";
 
-describe("logging & redaction (F6)", () => {
+describe("logging & redaction", () => {
   test("captured logs during set, export/reveal, login and token create contain no plaintext secret, token, password or cookie", async () => {
     const lines: string[] = [];
     const log = createLogger("debug", (line) => lines.push(line));

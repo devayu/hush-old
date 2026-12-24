@@ -50,7 +50,7 @@ function runStatus(fn: () => void): number {
   }
 }
 
-describe("policy C5 action table", () => {
+describe("policy action table", () => {
   test("session principal: role x action matrix", () => {
     const res = { orgId: ORG_A, projectId: PROJ_1, environmentId: ENV_DEV };
     for (const role of ROLES) {

@@ -7,7 +7,7 @@ import { mask } from "../mask";
 import { readHidden } from "../prompt";
 
 /**
- * `hush set KEY` / `hush set KEY=VALUE` `[-p] [-e]` (PLAN D3, D6).
+ * `hush set KEY` / `hush set KEY=VALUE` `[-p] [-e]`.
  * Without a value: hidden prompt on TTY, else all of stdin with one trailing newline stripped.
  * `KEY=VALUE` warns on stderr about shell history and `ps`. Invalidates cache on success.
  */

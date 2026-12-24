@@ -7,7 +7,7 @@ export type RateLimitResult = { allowed: boolean; retryAfterSeconds: number };
 const PRUNE_THRESHOLD = 10_000;
 
 /**
- * In-memory token bucket rate limiter (PLAN C7).
+ * In-memory token bucket rate limiter.
  * Single-process API; keys are trusted client IPs or authenticated principals.
  */
 export class TokenBucketLimiter {
@@ -73,7 +73,7 @@ export class TokenBucketLimiter {
 }
 
 /**
- * C6 step 5 / C7: 600 req/min per authenticated principal (userId or tokenId). `account` limits then cover the
+ * 600 req/min per authenticated principal (userId or tokenId). `account` limits then cover the
  * user's sessions and all their tokens together, so making more tokens does not buy more requests.
  */
 export function principalRateLimit(limiter: TokenBucketLimiter, account: TokenBucketLimiter[] = []) {

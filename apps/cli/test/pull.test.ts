@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execCli, type MockApiServer, startMockApi } from "./helpers";
 
-describe("CLI pull (PLAN D5)", () => {
+describe("CLI pull", () => {
   let api: MockApiServer;
   let rootDir = "";
 
@@ -78,7 +78,7 @@ describe("CLI pull (PLAN D5)", () => {
     const overwriteOwn = await execCli(["pull", "-p", "demo", "-e", "dev", "-o", ".env.local"], { cwd: repoDir, env });
     expect(overwriteOwn.exitCode).toBe(0);
 
-    // pull NEVER writes or reads the D6 cache
+    // pull NEVER writes or reads the cache
     expect(existsSync(join(cfgDir, "cache"))).toBe(false);
   });
 

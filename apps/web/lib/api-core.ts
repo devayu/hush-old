@@ -52,7 +52,7 @@ function retryAfterFrom(res: Response): number | undefined {
 }
 
 /**
- * Pure core of `apiFetch` (PLAN C2). Always `cache: "no-store"` with a timeout.
+ * Pure core of `apiFetch`. Always `cache: "no-store"` with a timeout.
  * Network error, DNS failure, timeout, or a 502/503/504 without our JSON error
  * body becomes `ApiError { status: 503, code: "api_unreachable" }`.
  */

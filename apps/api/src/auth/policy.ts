@@ -78,12 +78,12 @@ export type PolicyResource = {
   tokenId?: string;
 };
 
-/** C5: role grants intersected with token scope; restriction mismatches are 404. */
+/** Role grants intersected with token scope; restriction mismatches are 404. */
 export function authorize(p: Principal, action: Action, res: PolicyResource, role: Role): void {
   if (p.kind === "token") {
     if (p.orgId !== res.orgId) throw new HttpError(404, "not_found", "Not found.");
 
-    // Any token may revoke itself (C5).
+    // Any token may revoke itself.
     if (action === "token.manage" && res.tokenId !== undefined && res.tokenId === p.tokenId) {
       return;
     }
@@ -121,7 +121,7 @@ export type TokenCreateTarget = {
 };
 
 /**
- * C5: new tokens cannot exceed the creator's scope or escape its restriction.
+ * New tokens cannot exceed the creator's scope or escape its restriction.
  * Always enforces `token.manage` first (so read/restricted tokens and viewers get 403,
  * and cross-org tokens get 404).
  */

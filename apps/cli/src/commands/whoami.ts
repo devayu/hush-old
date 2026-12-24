@@ -2,7 +2,7 @@ import { type CommonFlags, findProjectFile, nonEmpty, resolveApiUrl, resolveToke
 import { getMe } from "../http";
 
 /**
- * `hush whoami [--json]` (PLAN D3).
+ * `hush whoami [--json]`.
  * Prints email, org, token name/scope/restriction, API URL, and resolved project/env.
  */
 export async function whoami(opts: CommonFlags & { json?: boolean }): Promise<number> {

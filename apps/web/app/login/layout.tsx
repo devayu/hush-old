@@ -2,7 +2,7 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 import { PixelField } from "@/components/q/pixel-field";
 import { ThemeTogglePill } from "@/components/q/theme-toggle-pill";
-import astronaut from "./hush-astronaut.png";
+import astronaut from "./hush-astronaut.webp";
 import { Visor } from "./visor";
 
 /** Astronaut on one side, form on the other. Shared by sign-in, sign-up, code and reset. */

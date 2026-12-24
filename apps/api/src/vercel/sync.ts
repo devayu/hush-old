@@ -333,8 +333,6 @@ export function createVercelSync(deps: { db: Db; vault: Vault; client: VercelCli
   };
 }
 
-export type VercelSync = ReturnType<typeof createVercelSync>;
-
 /** Of the variables hush sent, only one that still belongs to this target alone. */
 function removable(item: VercelEnvItem, target: string): boolean {
   const targets = vercelTargetsOf(item);

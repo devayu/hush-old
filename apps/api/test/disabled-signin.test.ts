@@ -10,7 +10,7 @@ import { runMigrations } from "../src/db/migrate";
 import { apiTokens, auditLog, session } from "../src/db/schema";
 import { makeTestApp, PROXY_SECRET, proxyHeaders, randomIp, seedUser, TEST_PASSWORD, UI_ORIGIN } from "./helpers";
 
-describe("disabled sign-in and admin password reset (C2/C3)", () => {
+describe("disabled sign-in and admin password reset", () => {
   test("disabled user with correct password -> 403 user_disabled, no Set-Cookie, no session row, auth.login_disabled audit", async () => {
     const t = makeTestApp();
     const s = await seedUser(t, "me@x.dev");

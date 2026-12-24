@@ -16,7 +16,7 @@ function compareKey(a: string, b: string): number {
 }
 
 /**
- * Projects list stats (PLAN E):
+ * Projects list stats:
  * - Q1 per env: SELECT environment_id, COUNT(*) FROM secrets WHERE org_id = ? GROUP BY environment_id
  * - Q2 per project: SELECT project_id, COUNT(DISTINCT key) FROM secrets WHERE org_id = ? GROUP BY project_id
  * Both read only columns in `secrets_stats_idx (org_id, project_id, environment_id, key)`.
@@ -111,7 +111,7 @@ export function listProjectsWithStats(db: Db, orgId: string, onlyProjectId: stri
 }
 
 /**
- * Per-project comparison matrix (PLAN E):
+ * Per-project comparison matrix:
  * One metadata-only query using the `(org_id, project_id)` prefix of `secrets_stats_idx`.
  * Never selects ciphertext or decrypts.
  */
@@ -199,7 +199,7 @@ export function getProjectMatrix(db: Db, orgId: string, projectId: string): Matr
 }
 
 /**
- * List secrets for one environment plus union-based `missing` keys (PLAN E).
+ * List secrets for one environment plus union-based `missing` keys.
  * Uses the same single metadata-only query on `secrets_stats_idx`. Never decrypts.
  * The principal decides `missing`: an environment-restricted token gets `[]`, so it
  * never learns key names from environments it cannot list.

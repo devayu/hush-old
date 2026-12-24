@@ -8,11 +8,7 @@ import { undeployedSince } from "./links";
 /** Between "ready" and people seeing it, Vercel moves the domains over. */
 const GOING_LIVE_MS = 2 * 60_000;
 
-export function deployState(
-  since: Date,
-  live: Deployment | undefined,
-  newest: Deployment | undefined,
-): VercelDeployState {
+function deployState(since: Date, live: Deployment | undefined, newest: Deployment | undefined): VercelDeployState {
   if (!live && !newest) return "none";
   if (live && live.createdAt >= since.getTime()) return "live";
   if (!newest || newest.createdAt < since.getTime()) return live ? "stale" : "failed";

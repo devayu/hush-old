@@ -6,7 +6,7 @@ import { entryCachePath, tokenCacheDir } from "../src/cache";
 import { writeCredentials } from "../src/config";
 import { execCli, startMockApi } from "./helpers";
 
-describe("D6 cache-run integration (PLAN M3 verify matrix)", () => {
+describe("cache-run integration", () => {
   let rootDir = "";
 
   beforeAll(() => {

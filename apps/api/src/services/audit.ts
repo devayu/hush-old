@@ -13,8 +13,6 @@ import type { Db } from "../db/client";
 import { apiTokens, auditLog, orgMembers, users } from "../db/schema";
 import { newId } from "../ids";
 
-export type { AuditActorType };
-
 export type AuditRowInput = {
   orgId: string;
   actorType: AuditActorType;
@@ -51,7 +49,7 @@ type AuditFields = {
 export type DbOrTx = Pick<Db, "select" | "insert">;
 
 /** Cap for caller-supplied audit strings (`target`, `userAgent`), in Unicode code points. */
-export const AUDIT_TEXT_MAX = 255;
+const AUDIT_TEXT_MAX = 255;
 
 /** First `max` code points of `s`; never splits a surrogate pair. */
 export function boundText(s: string | null | undefined, max = AUDIT_TEXT_MAX): string | null {
@@ -167,7 +165,7 @@ export type AuditListQuery = {
 
 /**
  * Lists org audit events ordered by `id DESC` with optional `group`, `project`
- * and `cursor` (`id < cursor`) filters (PLAN E). Uses `(org_id, action_group, id DESC)`.
+ * and `cursor` (`id < cursor`) filters. Uses `(org_id, action_group, id DESC)`.
  */
 export function listAuditEvents(db: Db, q: AuditListQuery): AuditListResponse {
   const limit = q.limit ?? 50;

@@ -24,7 +24,7 @@ export function serializeProject(p: typeof projects.$inferSelect): ProjectRecord
   };
 }
 
-export function serializeEnvironment(e: typeof environments.$inferSelect): EnvironmentRecord {
+function serializeEnvironment(e: typeof environments.$inferSelect): EnvironmentRecord {
   return {
     id: e.id,
     slug: e.slug,

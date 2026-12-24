@@ -129,7 +129,7 @@ export class AdminError extends Error {
   }
 }
 
-/** C3: mark user disabled, delete all sessions, revoke all API tokens, write `user.disable` audit. */
+/** Mark user disabled, delete all sessions, revoke all API tokens, write `user.disable` audit. */
 export function disableUser(db: Db, rawEmail: string): { userId: string; email: string } {
   const email = rawEmail.trim().toLowerCase();
   const user = db.select().from(users).where(eq(users.email, email)).get();
@@ -155,7 +155,7 @@ export function disableUser(db: Db, rawEmail: string): { userId: string; email: 
   return { userId: user.id, email: user.email };
 }
 
-/** C3: hash new password with Better Auth's hasher, update credential account, delete sessions and API tokens, write `user.password_set`. */
+/** Hash new password with Better Auth's hasher, update credential account, delete sessions and API tokens, write `user.password_set`. */
 export async function setUserPassword(
   db: Db,
   auth: Auth,

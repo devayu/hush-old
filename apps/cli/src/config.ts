@@ -16,7 +16,7 @@ export type ProjectFile = {
   push?: { vercel?: string[] };
 };
 
-export type HostEntry = { token: string; tokenId: string; orgSlug: string };
+type HostEntry = { token: string; tokenId: string; orgSlug: string };
 export type Credentials = { version: 1; hosts: Record<string, HostEntry> };
 
 export type TokenInfo = {
@@ -136,7 +136,7 @@ export function isKnownHost(apiUrl: string, env = process.env): boolean {
 }
 
 /**
- * D2: `--api` > `HUSH_API_URL` > `.hush.json api` > the only host in credentials > hosted hush.
+ * `--api` > `HUSH_API_URL` > `.hush.json api` > the only host in credentials > hosted hush.
  * `HUSH_TOKEN` is not tied to a host, and `.hush.json` comes from whatever repo is checked out,
  * so that file alone may not choose where the token is sent.
  */
@@ -160,7 +160,7 @@ export function resolveApiUrl(flag: string | undefined, pf: ProjectFile | undefi
   return DEFAULT_API_URL;
 }
 
-/** D2: `HUSH_TOKEN` > credentials for the resolved API URL. */
+/** `HUSH_TOKEN` > credentials for the resolved API URL. */
 export function resolveTokenInfo(apiUrl: string, env = process.env): TokenInfo {
   const envTok = nonEmpty(env.HUSH_TOKEN);
   if (envTok) return { token: envTok, fromEnv: true };
@@ -174,25 +174,21 @@ export function resolveTokenInfo(apiUrl: string, env = process.env): TokenInfo {
   );
 }
 
-export function resolveToken(apiUrl: string, env = process.env): string {
-  return resolveTokenInfo(apiUrl, env).token;
-}
-
-/** D2: `-p/--project` > `HUSH_PROJECT` > `.hush.json project` > error exit 2. */
+/** `-p/--project` > `HUSH_PROJECT` > `.hush.json project` > error exit 2. */
 export function resolveProject(flag: string | undefined, pf: ProjectFile | undefined, env = process.env): string {
   const project = nonEmpty(flag) ?? nonEmpty(env.HUSH_PROJECT) ?? nonEmpty(pf?.project);
   if (!project) throw new CliError("no project: pass -p, set HUSH_PROJECT, or run hush init", EXIT.usage);
   return project;
 }
 
-/** D2: `-e/--env` > `HUSH_ENV` > `.hush.json environment` > error exit 2. */
+/** `-e/--env` > `HUSH_ENV` > `.hush.json environment` > error exit 2. */
 export function resolveEnv(flag: string | undefined, pf: ProjectFile | undefined, env = process.env): string {
   const envSlug = nonEmpty(flag) ?? nonEmpty(env.HUSH_ENV) ?? nonEmpty(pf?.environment);
   if (!envSlug) throw new CliError("no environment: pass -e, set HUSH_ENV, or run hush init", EXIT.usage);
   return envSlug;
 }
 
-/** D2: `--org` > `HUSH_ORG` > `.hush.json org` > the token's org (from credentials or `GET /v1/me`). */
+/** `--org` > `HUSH_ORG` > `.hush.json org` > the token's org (from credentials or `GET /v1/me`). */
 export async function resolveOrg(
   flag: string | undefined,
   pf: ProjectFile | undefined,
@@ -210,7 +206,7 @@ export async function resolveOrg(
   return slug;
 }
 
-/** Resolves full D2 target (apiUrl, token, org, project, env). */
+/** Resolves the full target (apiUrl, token, org, project, env). */
 export async function resolveTarget(
   flags: CommonFlags,
   opts: {
@@ -237,7 +233,7 @@ export async function resolveTarget(
   };
 }
 
-/** Resolves org-level D2 context (apiUrl, token, org) without requiring project or env. */
+/** Resolves org-level context (apiUrl, token, org) without requiring project or env. */
 export async function resolveOrgContext(
   flags: Pick<CommonFlags, "api" | "org">,
   opts: {

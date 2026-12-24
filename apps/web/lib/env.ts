@@ -1,6 +1,6 @@
 import "server-only";
 
-/** Server-only config. The web app holds no DB access and no BETTER_AUTH_SECRET (PLAN F5). */
+/** Server-only config. The web app holds no DB access and no BETTER_AUTH_SECRET. */
 export function serverEnv(): { apiUrl: string; proxySecret: string } {
   const apiUrl = process.env.HUSH_API_URL;
   const proxySecret = process.env.HUSH_PROXY_SECRET;

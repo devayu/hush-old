@@ -15,8 +15,8 @@ import { dirname, join } from "node:path";
 
 declare const HUSH_RELEASE: boolean | undefined;
 
-export const KEYCHAIN_SERVICE = "hush-cache";
-export const KEYCHAIN_TIMEOUT_MS = 2_000;
+const KEYCHAIN_SERVICE = "hush-cache";
+const KEYCHAIN_TIMEOUT_MS = 2_000;
 export const NO_KEYCHAIN_BACKOFF_MS = 3_600_000; // 1 hour
 export const NO_KEYCHAIN_NOTICE = "hush: no OS keychain available; cache and offline use disabled\n";
 
@@ -37,8 +37,8 @@ export function sha256hex(input: string): string {
   return createHash("sha256").update(input, "utf8").digest("hex");
 }
 
-/** D6: account `cache-key:<sha256hex(configDir).slice(0, 16)>`. */
-export function keychainAccount(cfgDir: string): string {
+/** Account `cache-key:<sha256hex(configDir).slice(0, 16)>`. */
+function keychainAccount(cfgDir: string): string {
   return `cache-key:${sha256hex(cfgDir).slice(0, 16)}`;
 }
 
@@ -301,7 +301,7 @@ export type KeychainOpts = {
 };
 
 /**
- * Fetches or generates the 32-byte cache key stored in the OS keychain (PLAN D6).
+ * Fetches or generates the 32-byte cache key stored in the OS keychain.
  * After storing a newly generated key, reads it back so concurrent first runs
  * converge on one key. Returns `null` (disabling cache, never falling back to
  * plaintext) if the keychain is unavailable or in the 1 h `.nokeychain` back-off.

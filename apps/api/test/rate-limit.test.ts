@@ -4,7 +4,7 @@ import { auditLog } from "../src/db/schema";
 import { TokenBucketLimiter } from "../src/middleware/rateLimit";
 import { makeTestApp, proxyHeaders, randomIp, seedUser, TEST_PASSWORD } from "./helpers";
 
-describe("rate limits (C7)", () => {
+describe("rate limits", () => {
   test("6th sign-in in 60 s from one IP -> 429 with Retry-After, X-Retry-After and rate_limited body", async () => {
     const t = makeTestApp();
     await seedUser(t, "me@x.dev");

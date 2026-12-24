@@ -41,7 +41,7 @@ export class ConfigError extends Error {
 type Env = Record<string, string | undefined>;
 
 /** `$CREDENTIALS_DIRECTORY/<credName>` > file at `${envName}_FILE` > `${envName}` (dev only). */
-export function readSecret(env: Env, envName: string, credName: string): string {
+function readSecret(env: Env, envName: string, credName: string): string {
   const credDir = env.CREDENTIALS_DIRECTORY;
   if (credDir) {
     const p = join(credDir, credName);

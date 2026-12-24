@@ -16,7 +16,7 @@ const PUBLIC = "hush-recovery-public-";
 const PRIVATE = "hush-recovery-private-";
 const INFO = new TextEncoder().encode("hush/v1/recovery");
 
-export class RecoveryKeyError extends Error {
+class RecoveryKeyError extends Error {
   override name = "RecoveryKeyError";
 }
 

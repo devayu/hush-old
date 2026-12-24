@@ -54,7 +54,7 @@ export type AppDeps = {
  * Rewrites Better Auth's 429 and `user_disabled` 403 into our error shape;
  * every other response passes through untouched.
  */
-export async function normalizeAuthResponse(res: Response, requestId: string): Promise<Response> {
+async function normalizeAuthResponse(res: Response, requestId: string): Promise<Response> {
   if (res.status === 429) {
     const body = (await res.json().catch(() => null)) as { code?: string } | null;
     // The two-factor plugin locks sign-in codes for 15 minutes and sends no header for it.
@@ -136,7 +136,7 @@ export function createApp({
 
   app.route("/", healthRoutes({ db, vault, version: config.version, startedAt }));
 
-  // Locked mode (B5): everything except /healthz answers 503 kek_unavailable.
+  // Locked mode: everything except /healthz answers 503 kek_unavailable.
   app.use("*", async (c, next) => {
     if (await vault.isLocked())
       return errorResponse(c, 503, "kek_unavailable", "The API cannot decrypt secrets. Check the master key.");

@@ -16,7 +16,7 @@ import { browser, makeTestApp, proxyHeaders, randomIp, seedUser, TEST_PASSWORD }
 
 const EXPECTED_KEYS_SORTED = [...AUDIT_EVENT_KEYS].sort();
 
-describe("audit read API & event coverage (M4)", () => {
+describe("audit read API & event coverage", () => {
   test("every AuditAction maps to exactly one of the four groups", () => {
     const validGroups = new Set<string>(AUDIT_GROUPS);
     expect(AUDIT_GROUPS).toEqual(["writes", "reveals", "auth", "tokens"]);
@@ -28,7 +28,7 @@ describe("audit read API & event coverage (M4)", () => {
       expect(validGroups.has(group)).toBe(true);
     }
 
-    // Verify M1 auth/token actions match PLAN B2
+    // Auth and token actions
     expect(AUDIT_ACTIONS["auth.login"]).toBe("auth");
     expect(AUDIT_ACTIONS["auth.login_failed"]).toBe("auth");
     expect(AUDIT_ACTIONS["auth.login_disabled"]).toBe("auth");

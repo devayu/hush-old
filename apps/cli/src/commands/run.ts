@@ -13,8 +13,6 @@ import {
 import { CliError, EXIT } from "../errors";
 import { runChild } from "../spawn";
 
-export { isProdEnv } from "../config";
-
 export type RunOpts = CommonFlags & {
   preserveEnv?: true | string[];
   command?: string;
@@ -25,7 +23,7 @@ export type RunOpts = CommonFlags & {
 
 /**
  * `hush run [-p] [-e] [--org] [--preserve-env[=K1,K2]] [--command "<sh>"]
- *              [--no-cache] [--refresh] [--no-stale] -- cmd args...` (PLAN D4, D6).
+ *              [--no-cache] [--refresh] [--no-stale] -- cmd args...`.
  */
 export async function run(opts: RunOpts, argv: string[]): Promise<number> {
   if (opts.command !== undefined && argv.length > 0) {

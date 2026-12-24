@@ -22,7 +22,7 @@ export function testKeyring(id = "k1"): Keyring {
   return parseKeyring(generateKeyLine(id));
 }
 
-export function testConfig(over: Partial<Config> = {}): Config & { masterKeys: Keyring } {
+function testConfig(over: Partial<Config> = {}): Config & { masterKeys: Keyring } {
   return {
     port: 0,
     dbPath: ":memory:",

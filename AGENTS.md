@@ -1,4 +1,4 @@
-# AGENTS.md — hush Repository Guide
+# AGENTS.md: hush repository guide
 
 ## Repo Layout
 
@@ -6,7 +6,7 @@
 - `apps/cli`: `hush` CLI (`run`, `pull`, `ls`, `set`, `rm`, `import`, `login`, `token`, encrypted OS-keychain cache `HSC1`).
 - `apps/web`: Next.js 16 (App Router, Turbopack, Tailwind CSS v4, Radix UI) dashboard: `/login`, `/[org]` (`?setup` for the guided setup), `/[org]/[project]`, `/[org]/[project]/[env]`, `/[org]/tokens`, `/[org]/vercel`, `/[org]/audit`, and `/_design` in development.
 - `packages/shared`: Shared Zod schemas, dotenv parser/serializer, key/slug validation, API response types.
-- `docs/`: `PLAN.md` (spec), `DESIGN.md` (shipped UI design system), `ARCHITECTURE.md`, `INTEGRATION.md`, `HARDENING.md`.
+- `docs/`: `DESIGN.md` (shipped UI design system), `ARCHITECTURE.md`, `INTEGRATION.md`.
 
 ## UI Design Rules (`apps/web`)
 
@@ -37,11 +37,10 @@ Read [docs/DESIGN.md](docs/DESIGN.md) before changing UI files, and see the ship
 - Build web app: `bun run --cwd apps/web build`
 - Local API server (`:8787`): `bun run dev:api`
 - Local web server (`:3000`, dev or built): `bun run dev:web` or `bun run --cwd apps/web start`
-- Static UI audit: `python3 .agents/skills/genjutsu/_jutsu/design-audit/scripts/audit.py apps/web`
 
 ## Before Committing or Pushing
 
 1. Run `bun run check` (zero biome or TypeScript errors).
 2. Run `bun test` and `bun run e2e` (all tests green).
 3. If `apps/web` changed, run `bun run --cwd apps/web build` and visually inspect both Light and Dark themes on desktop (`1440px`) and mobile (`390px`).
-4. Never commit `.env.local`, `data/*.db`, or `.bunshin/`.
+4. Never commit `.env.local` or `data/*.db`.

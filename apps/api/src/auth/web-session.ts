@@ -6,8 +6,8 @@ import { ensurePersonalOrg } from "./personal-org";
 import type { Principal } from "./principal";
 
 /**
- * Session path (C4). Only considered when the proxy secret was valid.
- * Rejects users with `disabledAt` set. Repairs a missing personal org (C3).
+ * Session path. Only considered when the proxy secret was valid.
+ * Rejects users with `disabledAt` set. Repairs a missing personal org.
  */
 export async function verifyWebSession(c: Context<AppEnv>, auth: Auth, db: Db): Promise<Principal | null> {
   if (!c.get("proxyTrusted")) return null;

@@ -36,12 +36,12 @@
               "level": "error",
               "options": {
                 "paths": {
-                  "better-auth": "Only better-auth.ts, web-session.ts, app.ts and admin.ts may import better-auth (PLAN C4)."
+                  "better-auth": "Only better-auth.ts, web-session.ts, app.ts and admin.ts may import better-auth."
                 },
                 "patterns": [
                   {
                     "group": ["better-auth/*"],
-                    "message": "Only better-auth.ts, web-session.ts, app.ts and admin.ts may import better-auth (PLAN C4)."
+                    "message": "Only better-auth.ts, web-session.ts, app.ts and admin.ts may import better-auth."
                   }
                 ]
               }
