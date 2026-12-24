@@ -159,6 +159,13 @@ export default async function SecurityPage() {
         />
       </Part>
 
+      <Part title="Check it yourself">
+        <p>
+          You shouldn't have to take our word for any of this. We are getting hush's source code ready to publish, so
+          that anyone can read how it works and run their own copy.
+        </p>
+      </Part>
+
       <Part title="Found a problem?">
         <p>
           Write to <Contact />. Please give us a chance to fix it before you publish, and only test with your own

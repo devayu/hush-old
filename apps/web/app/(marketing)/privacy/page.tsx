@@ -33,8 +33,8 @@ export default async function PrivacyPage() {
             ...(countsVisits
               ? [
                   [
-                    "Visits to our public pages",
-                    "Which public or sign-in page was opened, the site you came from, and your rough location, browser and device type. It uses no cookies and isn't linked to your account. Nothing you open after signing in is counted.",
+                    "Visits, to see if people use hush",
+                    "hush has no admin panel for following its users. To see if people find it and sign up, we count visits to the public, sign-in and sign-up pages. A visit is the page, the site you came from, and your rough location, browser and device type. It uses no cookies and isn't linked to your account. Nothing you open after signing in is counted.",
                   ] as const,
                 ]
               : []),
