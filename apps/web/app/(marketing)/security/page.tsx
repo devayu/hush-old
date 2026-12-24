@@ -120,7 +120,7 @@ export default async function SecurityPage() {
           items={[
             [
               "hush can read your values",
-              "The server has to unlock a value to give it to you or your app. This is not end-to-end encryption, so you are trusting us and the server we run.",
+              `hush is not end-to-end encrypted, so you are trusting us and the server we run. The server unlocks a value for a moment when it is saved, opened or sent to your app. We chose this so that your app and CI need only a token${vercel ? ", Vercel gets your changes while you are away" : ""}, and a forgotten password doesn't cost you your secrets. With end-to-end encryption only you would hold the key. If you lost it, nobody could get your secrets back.`,
             ],
             has("kms")
               ? [
