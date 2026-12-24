@@ -42,7 +42,8 @@ export function createVercelClient(config: VercelConfig) {
     } catch {
       throw new VercelError(0, "unreachable");
     }
-    if (res.ok) return json;
+    // Saving variables answers 400 when none was taken, and still says why for each.
+    if (res.ok || Array.isArray((json as { failed?: unknown } | null)?.failed)) return json;
     // The token endpoint answers `{ error: "code" }`, the API `{ error: { code } }`.
     const error = (json as { error?: unknown } | null)?.error;
     const code = typeof error === "string" ? error : (error as { code?: unknown } | undefined)?.code;

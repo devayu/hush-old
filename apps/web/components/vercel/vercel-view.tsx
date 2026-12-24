@@ -43,7 +43,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import type { ActionResult } from "@/lib/action-result";
 import { type HushProject, LinkDialog } from "./link-dialog";
-import { TARGET_NAMES, TargetStatus, useRefreshWhile } from "./target-state";
+import { SkippedKeys, TARGET_NAMES, TargetStatus, useRefreshWhile } from "./target-state";
 
 type Connection = NonNullable<VercelStatusResponse["connection"]>;
 type Linking = { project: HushProject; link: VercelLinkState | null; vercel: VercelProjectItem[] };
@@ -183,11 +183,9 @@ function LinkedProjects({
                     </span>
                     <TargetStatus target={t} />
                   </div>
-                  {t.skipped.map((s) => (
-                    <p key={s.key} className="type-caption text-foreground-3 [overflow-wrap:anywhere]">
-                      Not sent: <span className="type-mono-sm">{s.key}</span>, {s.reason}
-                    </p>
-                  ))}
+                  <div className="grid gap-1 type-caption text-foreground-3 empty:hidden">
+                    <SkippedKeys label="Not sent" skipped={t.skipped} />
+                  </div>
                 </div>
               ))}
             </div>

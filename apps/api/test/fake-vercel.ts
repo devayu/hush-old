@@ -13,6 +13,9 @@ export function fakeVercel(opts: { port?: number; redirectUri?: string } = {}) {
   const codes = new Map<string, string>();
   const installations = new Map<string, { teamId: string | null }>();
   const tokens = new Map<string, string>();
+  /** Every installation there ever was. Vercel shows and changes only variables that came from one of them. */
+  const ours = new Set<string>();
+  const isOurs = (e: Item) => ours.has(e.configurationId ?? "");
   const calls: string[] = [];
   const state = {
     team: { id: "team_1", name: "Acme" } as { id: string; name: string } | null,
@@ -43,6 +46,7 @@ export function fakeVercel(opts: { port?: number; redirectUri?: string } = {}) {
     const installationId = id("icfg");
     const code = id("code");
     installations.set(installationId, { teamId: state.team?.id ?? null });
+    ours.add(installationId);
     codes.set(code, installationId);
     return { code, installationId };
   }
@@ -64,10 +68,13 @@ export function fakeVercel(opts: { port?: number; redirectUri?: string } = {}) {
     const project = projects.get(path[2] ?? "");
     if (path[1] !== "projects" || !project) return fail(404, "not_found");
     if (path.length === 3) return Response.json({ id: project.id, name: project.name });
-    if (req.method === "GET") return Response.json({ envs: project.env.map(({ value: _, ...item }) => item) });
+    if (req.method === "GET") {
+      return Response.json({ envs: project.env.filter(isOurs).map(({ value: _, ...item }) => item) });
+    }
     if (req.method === "DELETE") {
       const at = project.env.findIndex((e) => e.id === path[4]);
       if (at < 0) return fail(404, "not_found");
+      if (!isOurs(project.env[at] as Item)) return fail(403, "forbidden");
       project.env.splice(at, 1);
       return Response.json([]);
     }
@@ -79,12 +86,16 @@ export function fakeVercel(opts: { port?: number; redirectUri?: string } = {}) {
         continue;
       }
       const same = project.env.find((e) => e.key === item.key && [e.target].flat().includes([item.target].flat()[0]));
+      if (same && !isOurs(same)) {
+        failed.push({ error: { code: "ENV_CONFLICT", key: "key", envVarKey: item.key } });
+        continue;
+      }
       if (same) Object.assign(same, item);
       else project.env.push({ ...item, id: id("env"), configurationId: installationId });
       created.push(item.key);
     }
     await state.beforeSave?.();
-    return Response.json({ created, failed }, { status: 201 });
+    return Response.json({ created, failed }, { status: created.length > 0 ? 201 : 400 });
   }
 
   const server = Bun.serve({

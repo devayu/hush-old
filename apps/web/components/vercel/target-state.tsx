@@ -1,6 +1,6 @@
 "use client";
 
-import type { VercelTarget, VercelTargetState } from "@hush/shared";
+import type { VercelSkippedKey, VercelTarget, VercelTargetState } from "@hush/shared";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { Mark } from "@/components/q/mark";
@@ -29,9 +29,45 @@ export function useRefreshWhile(pending: boolean) {
   }, [pending, router]);
 }
 
+const SHOWN_KEYS = 8;
+
+/** With a `note` there is something to do about each key, so all are named. */
+export function KeyList({ label, keys, note }: { label: string; keys: string[]; note?: string }) {
+  if (keys.length === 0) return null;
+  const shown = note ? keys : keys.slice(0, SHOWN_KEYS);
+  return (
+    <p className="[overflow-wrap:anywhere]">
+      {label}: <span className="type-mono-sm">{shown.join(", ")}</span>
+      {keys.length > shown.length ? ` and ${keys.length - shown.length} more` : null}
+      {note ? `. ${note}` : null}
+    </p>
+  );
+}
+
+/** Keys hush did not send, one line for each reason. */
+export function SkippedKeys({ label, skipped }: { label: string; skipped: VercelSkippedKey[] }) {
+  return [...new Set(skipped.map((s) => s.reason))].map((reason) => (
+    <KeyList
+      key={reason}
+      label={label}
+      keys={skipped.filter((s) => s.reason === reason).map((s) => s.key)}
+      note={reason}
+    />
+  ));
+}
+
 /** "Up to date 2 min ago", "Sending" or what went wrong. */
 export function TargetStatus({ target }: { target: VercelTargetState }) {
   if (target.status === "ok") {
+    const left = target.skipped.length;
+    if (left > 0) {
+      return (
+        <span className="inline-flex items-center gap-2 text-warning-text">
+          <Mark kind="hollow-warning" />
+          {left === 1 ? "1 key not sent" : `${left} keys not sent`}
+        </span>
+      );
+    }
     return (
       <span className="inline-flex flex-wrap items-center gap-x-2 text-foreground-2">
         <Mark kind="solid" />

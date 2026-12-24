@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import type { AuditListResponse, ProjectDetailResponse, VercelStatusResponse } from "@hush/shared";
+import {
+  type AuditListResponse,
+  type ProjectDetailResponse,
+  VERCEL_KEPT,
+  type VercelStatusResponse,
+} from "@hush/shared";
 import { eq } from "drizzle-orm";
 import { loadConfig } from "../src/config";
 import {
@@ -354,7 +359,7 @@ describe("projects", () => {
     ]);
     const plan = await s.link("shop", shop.id, {}, true);
     expect(plan.body).toMatchObject({
-      targets: [{ target: "production", env: "prod", create: ["NEW"], update: ["OLD"], skipped: [{ key: "SHARED" }] }],
+      targets: [{ target: "production", env: "prod", create: ["NEW", "OLD", "SHARED"], update: [], skipped: [] }],
     });
     expect((await s.status()).links).toEqual([]);
 
@@ -367,12 +372,19 @@ describe("projects", () => {
 
     await s.sync.run();
     expect(envOf(shop)).toEqual({
-      "production:OLD": "2",
+      "production:OLD": "theirs",
       "production+preview:SHARED": "theirs",
       "production:NEW": "1",
     });
     const detail = (await s.call("GET", `${s.org}/projects/shop`)).body as unknown as ProjectDetailResponse;
-    expect(detail.vercel?.targets[0]).toMatchObject({ status: "ok", error: null, skipped: [{ key: "SHARED" }] });
+    expect(detail.vercel?.targets[0]).toMatchObject({
+      status: "ok",
+      error: null,
+      skipped: [
+        { key: "OLD", reason: VERCEL_KEPT },
+        { key: "SHARED", reason: VERCEL_KEPT },
+      ],
+    });
     const token = await s.t.app.request(`${s.org}/projects/shop`, {
       headers: { authorization: `Bearer ${s.user.token}` },
     });
@@ -476,6 +488,40 @@ describe("sync", () => {
     await s.sync.run();
     expect(envOf(s.shop)["production:BAD"]).toBe("secret-value-9");
     expect(await s.target()).toMatchObject({ status: "ok", error: null });
+  });
+
+  test("leaves what Vercel keeps, and sends it once that is deleted there", async () => {
+    const s = await setup();
+    await s.connect();
+    const shop = s.vercel.addProject("shop", [
+      { key: "A", value: "theirs" },
+      { key: "B", value: "theirs" },
+    ]);
+    await s.makeProject("shop", { A: "1", B: "2" });
+    await s.link("shop", shop.id);
+    await s.sync.run();
+    const target = async () => (await s.status()).links[0]?.targets[0];
+    // Vercel took none, which it answers with a 400.
+    expect(envOf(shop)).toEqual({ "production:A": "theirs", "production:B": "theirs" });
+    expect(await target()).toMatchObject({ status: "ok", error: null, skipped: [{ key: "A" }, { key: "B" }] });
+
+    // Not again at once, but after a while.
+    const calls = s.vercel.calls.length;
+    await s.sync.run();
+    expect(s.vercel.calls.length).toBe(calls);
+    shop.env.splice(0, 1);
+    s.skipWait();
+    await s.sync.run();
+    expect(envOf(shop)).toEqual({ "production:A": "1", "production:B": "theirs" });
+    expect(await target()).toMatchObject({ skipped: [{ key: "B" }] });
+
+    // Vercel says so when one is deleted.
+    shop.env.splice(0, shop.env.length, ...shop.env.filter((e) => e.key !== "B"));
+    await s.hook("project.env-variable.deleted", { team: { id: "team_1" }, projectId: shop.id, envVarId: "env_1" });
+    for (let i = 0; i < 100 && (await target())?.skipped.length; i++) await Bun.sleep(20);
+    expect(envOf(shop)).toEqual({ "production:A": "1", "production:B": "2" });
+    expect(await target()).toMatchObject({ status: "ok", skipped: [] });
+    expect(s.mail.alerts.filter((a) => a.kind === "vercel_sync_failed")).toEqual([]);
   });
 
   test("waits longer after each failure and emails once", async () => {

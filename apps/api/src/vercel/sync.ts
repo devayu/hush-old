@@ -1,4 +1,4 @@
-import { planVercelPush, type VercelEnvItem, type VercelSkippedKey, vercelTargetsOf } from "@hush/shared";
+import { planVercelPush, VERCEL_KEPT, type VercelEnvItem, type VercelSkippedKey, vercelTargetsOf } from "@hush/shared";
 import { and, asc, eq, isNull, lte, ne, notInArray, or } from "drizzle-orm";
 import { openSecret } from "../crypto/envelope";
 import { KeyServiceError } from "../crypto/kms";
@@ -23,6 +23,8 @@ const SETTLE_MS = 400;
 const SWEEP_MS = 60_000;
 const PARALLEL_PROJECTS = 4;
 const RETRY_MINUTES = [1, 5, 15, 60, 360];
+/** How soon to try again for keys Vercel kept. Someone may have deleted them there. */
+const RECHECK_MINUTES = 10;
 /** Tell the owner once, after about 20 minutes of failures. */
 const EMAIL_AT_ATTEMPT = 4;
 
@@ -47,7 +49,7 @@ function nextDue(db: Db, busy: Iterable<string>) {
     .innerJoin(environments, eq(environments.id, vercelTargets.environmentId))
     .where(
       and(
-        ne(vercelTargets.syncedRevision, environments.revision),
+        or(ne(vercelTargets.syncedRevision, environments.revision), ne(vercelTargets.skipped, [])),
         or(isNull(vercelTargets.nextAttemptAt), lte(vercelTargets.nextAttemptAt, new Date())),
         isNull(vercelConnections.brokenAt),
         isNull(projects.deletedAt),
@@ -162,20 +164,23 @@ export function createVercelSync(deps: { db: Db; vault: Vault; client: VercelCli
           .run();
         removed.push(key);
       }
-      if (refused.length > 0) {
-        const names = refused.slice(0, 3).map((r) => `${r.key} (${r.code})`);
-        const more = refused.length > 3 ? ` and ${refused.length - 3} more` : "";
+      const kept = refused.filter((r) => r.code === "ENV_CONFLICT").map((r) => ({ key: r.key, reason: VERCEL_KEPT }));
+      const wrong = refused.filter((r) => r.code !== "ENV_CONFLICT");
+      if (wrong.length > 0) {
+        const names = wrong.slice(0, 3).map((r) => `${r.key} (${r.code})`);
+        const more = wrong.length > 3 ? ` and ${wrong.length - 3} more` : "";
         throw new RefusedKeys(`Vercel refused ${names.join(", ")}${more}.`);
       }
+      const skipped: VercelSkippedKey[] = [...read.skipped, ...kept].sort((a, b) => (a.key < b.key ? -1 : 1));
       if (stillWanted(due)) {
         db.update(vercelTargets)
           .set({
             syncedRevision: read.revision,
             syncedAt: new Date(),
             error: null,
-            skipped: read.skipped satisfies VercelSkippedKey[],
+            skipped,
             attempts: 0,
-            nextAttemptAt: null,
+            nextAttemptAt: skipped.length > 0 ? new Date(Date.now() + RECHECK_MINUTES * 60_000) : null,
           })
           .where(rowOf(due))
           .run();

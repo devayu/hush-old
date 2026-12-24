@@ -367,6 +367,7 @@ type Webhook = {
     user?: { id?: unknown } | null;
     project?: { id?: unknown; name?: unknown };
     configuration?: { id?: unknown };
+    projectId?: unknown;
   };
 };
 
@@ -391,7 +392,7 @@ export function vercelWebhookRoutes(db: Db, { client, sync }: Vercel, log: Logge
     } catch {
       throw new HttpError(400, "validation_failed", "Invalid JSON body.");
     }
-    const { team, user, project, configuration } = event?.payload ?? {};
+    const { team, user, project, configuration, projectId: ofVariable } = event?.payload ?? {};
 
     if (event?.type === "integration-configuration.removed") {
       const id = text(configuration?.id);
@@ -402,7 +403,7 @@ export function vercelWebhookRoutes(db: Db, { client, sync }: Vercel, log: Logge
       return c.body(null, 204);
     }
 
-    const projectId = text(project?.id);
+    const projectId = text(project?.id) ?? text(ofVariable);
     const teamId = text(team?.id);
     const userId = text(user?.id);
     if (!projectId || (!teamId && !userId)) return c.body(null, 204);
@@ -430,6 +431,10 @@ export function vercelWebhookRoutes(db: Db, { client, sync }: Vercel, log: Logge
         log.warn("vercel_project_not_added", { orgId: conn.orgId, code: e.code });
       }
       sync.wake();
+    } else if (type === "project.env-variable.deleted") {
+      // It may have been in the way of one of hush's.
+      const linked = db.select({ id: vercelLinks.projectId }).from(vercelLinks).where(link).get();
+      if (linked) sync.wake(linked.id);
     } else if (type === "project.renamed" && name) {
       db.update(vercelLinks).set({ vercelProjectName: name }).where(link).run();
     } else if (type === "project.removed") {

@@ -267,8 +267,8 @@ Off unless `VERCEL_INTEGRATION_SLUG`, `VERCEL_CLIENT_ID` and `VERCEL_CLIENT_SECR
 - Connecting: `/connect` needs proof and stores the hash of a random `state` for 30 minutes, tied to the user and org. Vercel sends the browser to `/vercel/callback`, and `/complete` trades the code for an installation. `state` works once and only for the same user, so nobody can attach their team to someone else's org.
 - Tokens: `client.ts` asks Vercel for a one-hour token per installation and keeps it in memory.
 - Sync (`sync.ts`): a write to an environment raises its `revision`, which makes its targets due. A pass runs 400 ms after a write and once a minute, for 4 projects at a time and never twice for one. It lists the variables, sends only keys that are new or whose version changed, as `sensitive`, and removes keys hush sent that are gone from hush. A failure is retried after 1, 5, 15, 60 and then 360 minutes; the fourth in a row sends an email.
-- Left alone: variables shared between targets, limited to a branch or custom environment, or managed by another integration.
-- Webhooks: `project.created` adds a linked project when `add_new` is on, `project.removed` unlinks, `project.renamed` updates the name, `integration-configuration.removed` marks the connection broken. A matching name is never enough to send secrets that are already in hush.
+- Left alone: Vercel shows an integration only the variables it added, and answers `ENV_CONFLICT` when it saves a key someone else added. It can't edit or delete those either (checked against the live API on 2026-12-24). So hush learns of them from the refusal, keeps them in `skipped`, and tries again every 10 minutes and when Vercel reports a deleted variable.
+- Webhooks: `project.created` adds a linked project when `add_new` is on, `project.removed` unlinks, `project.renamed` updates the name, `project.env-variable.deleted` tries skipped keys again, `integration-configuration.removed` marks the connection broken. A matching name is never enough to send secrets that are already in hush.
 - Only a signed-in owner or admin decides where secrets go (`vercel.manage`). No token can. Each push writes a `vercel.sync` audit row with key names.
 
 ## 7. CLI
@@ -367,7 +367,7 @@ Dev caveat: Bun auto-loads `.env`, `.env.local` from the cwd. `bun run cli run .
 
 ### 8.1 The Vercel integration
 
-Registered in the Vercel dashboard under Integrations, Developer. Redirect URL `<HUSH_UI_ORIGIN>/vercel/callback`, webhook URL `<API>/vercel/webhook`. Scopes: Projects read, Project Environment Variables read and write, Teams read. Turn on short-lived access tokens. Events: project created, removed and renamed, and integration configuration removed.
+Registered in the Vercel dashboard under Integrations, Developer. Redirect URL `<HUSH_UI_ORIGIN>/vercel/callback`, webhook URL `<API>/vercel/webhook`. Scopes: Projects read, Project Environment Variables read and write, Teams read. Turn on short-lived access tokens. Events: project created, removed and renamed, project environment variable deleted, and integration configuration removed.
 
 ## 9. Failure modes
 

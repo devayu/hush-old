@@ -13,6 +13,10 @@ export type VercelEnvItem = {
 
 export type VercelSkippedKey = { key: string; reason: string };
 
+/** Vercel lets an integration change only what it added, and does not show it the rest. So this comes from a refusal. */
+export const VERCEL_KEPT =
+  "Vercel already has its own and won't let hush change it. Delete it in Vercel and hush sends the one from here.";
+
 export type VercelPushPlan = {
   create: string[];
   update: string[];

@@ -22,13 +22,12 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { TARGET_NAMES } from "./target-state";
+import { KeyList, SkippedKeys, TARGET_NAMES } from "./target-state";
 
 export type HushProject = { slug: string; envs: string[] };
 
 /** Not a possible slug, so it can stand for "nothing" in the menus. */
 const NONE = "-";
-const SHOWN_KEYS = 8;
 
 const USUAL: Record<VercelTarget, string[]> = {
   production: ["prod", "production"],
@@ -46,16 +45,6 @@ function startTargets(project: HushProject, link: VercelLinkState | null): Recor
   };
 }
 
-function Keys({ label, keys }: { label: string; keys: string[] }) {
-  if (keys.length === 0) return null;
-  return (
-    <p className="[overflow-wrap:anywhere]">
-      {label}: <span className="type-mono-sm">{keys.slice(0, SHOWN_KEYS).join(", ")}</span>
-      {keys.length > SHOWN_KEYS ? ` and ${keys.length - SHOWN_KEYS} more` : null}
-    </p>
-  );
-}
-
 function Plan({ plan }: { plan: VercelPlanResponse }) {
   return (
     <ul className="reading-plate divide-y divide-line">
@@ -64,13 +53,9 @@ function Plan({ plan }: { plan: VercelPlanResponse }) {
           <p className="type-body-strong text-foreground">
             {TARGET_NAMES[t.target]} gets <span className="type-mono-sm">{t.env}</span>
           </p>
-          <Keys label="New" keys={t.create} />
-          <Keys label="Replaced" keys={t.update} />
-          {t.skipped.map((s) => (
-            <p key={s.key} className="[overflow-wrap:anywhere]">
-              Left alone: <span className="type-mono-sm">{s.key}</span>, {s.reason}
-            </p>
-          ))}
+          <KeyList label="Added" keys={t.create} />
+          <KeyList label="Replaced" keys={t.update} />
+          <SkippedKeys label="Left alone" skipped={t.skipped} />
           {t.create.length + t.update.length + t.skipped.length === 0 ? <p>Nothing changes now.</p> : null}
         </li>
       ))}
@@ -136,6 +121,7 @@ export function LinkDialog({
     else if (!fail(res.error)) setError(res.error.message);
   }
 
+  const adds = plan?.targets.some((t) => t.create.length > 0);
   const replaces = plan?.targets.some((t) => t.update.length > 0);
   const stops = link?.targets.some((t) => !input.targets[t.target]);
 
@@ -162,6 +148,12 @@ export function LinkDialog({
           {plan ? (
             <>
               <Plan plan={plan} />
+              {adds ? (
+                <p className="type-body text-pretty text-foreground-2">
+                  Vercel shows hush only what hush added. If one of these keys is already there, Vercel keeps its own
+                  and hush tells you which.
+                </p>
+              ) : null}
               {replaces ? (
                 <p className="type-body text-pretty text-warning-text">
                   hush can&apos;t read the replaced values out of Vercel. If you still need one, copy it into hush
