@@ -9,7 +9,7 @@ import https from "node:https";
  */
 const IDLE_MS = 10_000;
 /** How long a read stays without an answer before it is asked again beside the first one. */
-const SILENT_MS = [1_200, 2_500, 2_500];
+const SILENT_MS = [1_200, 1_500, 1_500, 1_500, 1_500];
 /** The pause after an error. */
 const PAUSE_MS = 300;
 

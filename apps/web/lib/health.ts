@@ -8,7 +8,7 @@ export type WebHealth = { status: HealthStatus; latencyMs: number; version: stri
  * `ok` = 200 and ok:true; `degraded` = the API's 503 body; `down` = no answer from the API in `timeoutMs`, which
  * is longer than a new version takes to start. `latencyMs` is how long the answer took, without the waiting.
  */
-export async function checkApiHealth(apiUrl: string, timeoutMs = 7000): Promise<WebHealth> {
+export async function checkApiHealth(apiUrl: string, timeoutMs = 8000): Promise<WebHealth> {
   try {
     const signal = AbortSignal.timeout(timeoutMs);
     const { res, ms } = await read({ url: new URL(`${apiUrl}/healthz`), method: "GET", headers: {}, signal });
