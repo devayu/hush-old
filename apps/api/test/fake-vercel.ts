@@ -2,7 +2,21 @@ import { createHmac } from "node:crypto";
 import type { VercelEnvItem } from "@hush/shared";
 
 type Item = VercelEnvItem & { id: string; value?: string };
-type Project = { id: string; name: string; env: Item[] };
+type Deployment = {
+  id: string;
+  target: string;
+  createdAt: number;
+  readyState: string;
+  built?: Record<string, unknown>;
+};
+type Project = {
+  id: string;
+  name: string;
+  env: Item[];
+  deployments: Deployment[];
+  live?: Deployment;
+  named?: Deployment;
+};
 
 export const VERCEL = { slug: "hush", clientId: "oac_test", clientSecret: "vercel-client-secret" };
 
@@ -23,6 +37,8 @@ export function fakeVercel(opts: { port?: number; redirectUri?: string } = {}) {
     refuse: new Set<string>(),
     /** Answers every API call with this status. */
     down: 0,
+    /** Whether the person approved that hush may see and start deployments. */
+    mayDeploy: true,
     /** Runs before a save is answered. */
     beforeSave: undefined as (() => void | Promise<void>) | undefined,
   };
@@ -36,9 +52,28 @@ export function fakeVercel(opts: { port?: number; redirectUri?: string } = {}) {
       id: id("prj"),
       name,
       env: env.map((e) => ({ id: id("env"), key: "KEY", type: "encrypted", target: ["production"], ...e })),
+      deployments: [],
     };
     projects.set(project.id, project);
     return project;
+  }
+
+  function deploy(project: Project, readyState = "READY", createdAt = Date.now()): Deployment {
+    const d = { id: id("dpl"), target: "production", createdAt, readyState: "BUILDING" };
+    project.deployments.unshift(d);
+    project.named = d;
+    finish(project, readyState);
+    return d;
+  }
+
+  /** Ends the newest build. */
+  function finish(project: Project, readyState = "READY"): void {
+    const d = project.deployments[0];
+    if (!d) return;
+    d.readyState = readyState;
+    if (readyState !== "READY") return;
+    d.built = Object.fromEntries(project.env.map((e) => [e.key, e.value]));
+    project.live = d;
   }
 
   /** What the person gets back after approving hush on vercel.com. */
@@ -65,9 +100,25 @@ export function fakeVercel(opts: { port?: number; redirectUri?: string } = {}) {
     if (path[1] === "projects" && path.length === 2) {
       return Response.json({ projects: [...projects.values()].map(({ id, name }) => ({ id, name })), pagination: {} });
     }
+    if (path[1] === "deployments") {
+      const { deploymentId } = req.method === "POST" ? ((await req.json()) as { deploymentId?: string }) : {};
+      if (req.method === "GET") {
+        if (!state.mayDeploy) return fail(403, "forbidden");
+        const list = projects.get(url.searchParams.get("projectId") ?? "")?.deployments ?? [];
+        return Response.json({
+          deployments: list.map(({ id: uid, createdAt: created, ...rest }) => ({ uid, created, ...rest })),
+        });
+      }
+      const of = [...projects.values()].find((p) => p.deployments.some((d) => d.id === deploymentId));
+      if (!of || !state.mayDeploy) return fail(404, "deployment_not_found");
+      return Response.json(deploy(of, "BUILDING"));
+    }
     const project = projects.get(path[2] ?? "");
     if (path[1] !== "projects" || !project) return fail(404, "not_found");
-    if (path.length === 3) return Response.json({ id: project.id, name: project.name });
+    if (path.length === 3) {
+      const { id, name, named, deployments } = project;
+      return Response.json({ id, name, targets: named ? { production: named } : {}, latestDeployments: deployments });
+    }
     if (req.method === "GET") {
       return Response.json({ envs: project.env.filter(isOurs).map(({ value: _, ...item }) => item) });
     }
@@ -153,6 +204,8 @@ export function fakeVercel(opts: { port?: number; redirectUri?: string } = {}) {
     projects,
     calls,
     addProject,
+    deploy,
+    finish,
     install,
     uninstall: (installationId: string) => void installations.delete(installationId),
     expireTokens: () => tokens.clear(),

@@ -21,6 +21,7 @@ import { explainVercelError, type Installation, type VercelClient, VercelError }
 /** Several edits in a row become one push. */
 const SETTLE_MS = 400;
 const SWEEP_MS = 60_000;
+const SETTLE_LIMIT_MS = 15_000;
 const PARALLEL_PROJECTS = 4;
 const RETRY_MINUTES = [1, 5, 15, 60, 360];
 /** How soon to try again for keys Vercel kept. Someone may have deleted them there. */
@@ -186,6 +187,10 @@ export function createVercelSync(deps: { db: Db; vault: Vault; client: VercelCli
           .run();
       }
     } finally {
+      // Sending the same value once more changes nothing for the site.
+      if (removed.length > 0 || sent.some((key) => Math.abs(pushed.get(key) ?? 0) !== read.versions.get(key))) {
+        db.update(vercelTargets).set({ changedAt: new Date() }).where(rowOf(due)).run();
+      }
       if (sent.length > 0 || removed.length > 0) {
         writeAuditRow(db, {
           orgId: due.orgId,
@@ -310,6 +315,15 @@ export function createVercelSync(deps: { db: Db; vault: Vault; client: VercelCli
         start();
       }, SETTLE_MS);
       timer.unref();
+    },
+
+    /** Tries what waits in one project now, also keys Vercel kept. False when that did not finish in time. */
+    async settle(projectId: string): Promise<boolean> {
+      const mine = eq(vercelTargets.projectId, projectId);
+      db.update(vercelTargets).set({ nextAttemptAt: null }).where(mine).run();
+      await Promise.race([run(), Bun.sleep(SETTLE_LIMIT_MS)]);
+      const rows = db.select().from(vercelTargets).where(mine).all();
+      return !busy.has(projectId) && !rows.some((r) => r.skipped.length > 0 && r.nextAttemptAt === null);
     },
 
     schedule(): void {

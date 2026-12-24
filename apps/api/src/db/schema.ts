@@ -405,6 +405,10 @@ export const vercelTargets = sqliteTable(
     skipped: text("skipped", { mode: "json" }).$type<VercelSkippedKey[]>().notNull().default([]),
     attempts: integer("attempts").notNull().default(0),
     nextAttemptAt: ts("next_attempt_at"),
+    /** When a value in Vercel last changed because of hush. */
+    changedAt: ts("changed_at"),
+    /** Creation of the newest live deployment hush knows of. */
+    deployedAt: ts("deployed_at"),
   },
   (t) => [
     primaryKey({ columns: [t.projectId, t.target] }),
@@ -420,7 +424,7 @@ export const vercelVars = sqliteTable(
     projectId: text("project_id").notNull(),
     target: text("target").notNull(),
     key: text("key").notNull(),
-    /** Version of the secret that was sent. 0 means send it again. */
+    /** Version of the secret that was sent. 0 means send it again, and so does its negative: the same value, once more. */
     version: integer("version").notNull(),
   },
   (t) => [

@@ -42,6 +42,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import type { ActionResult } from "@/lib/action-result";
+import { DeployNote } from "./deploy-note";
 import { type HushProject, LinkDialog } from "./link-dialog";
 import { SkippedKeys, TARGET_NAMES, TargetStatus, useRefreshWhile } from "./target-state";
 
@@ -186,6 +187,7 @@ function LinkedProjects({
                   <div className="grid gap-1 type-caption text-foreground-3 empty:hidden">
                     <SkippedKeys label="Not sent" skipped={t.skipped} />
                   </div>
+                  {t.target === "production" && canManage && !paused ? <DeployNote org={org} link={link} /> : null}
                 </div>
               ))}
             </div>
@@ -450,8 +452,9 @@ export function VercelView({
               <p className="type-body text-foreground-2">None yet. Add one from Vercel below.</p>
             )}
             <p className="max-w-prose type-caption text-pretty text-foreground-3">
-              Your site uses a new value from its next deploy. A key you delete in hush is removed from Vercel too, if
-              hush put it there.
+              A site uses a new value from its next deploy. When production is behind, you can redeploy it here.
+              Previews get new values with your next push. A key you delete in hush is removed from Vercel too, if hush
+              put it there.
             </p>
           </section>
           {live && canManage ? (

@@ -63,6 +63,7 @@ export const AUDIT_ACTIONS = {
   "vercel.disconnect": "writes",
   "vercel.link": "writes",
   "vercel.unlink": "writes",
+  "vercel.redeploy": "writes",
   "secret.reveal": "reveals",
   "secrets.export": "reveals",
   "vercel.sync": "reveals",

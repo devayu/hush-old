@@ -87,7 +87,16 @@ export type VercelTargetState = {
   error: string | null;
   /** Keys hush leaves alone in Vercel, and why. */
   skipped: VercelSkippedKey[];
+  /** Production only: since when Vercel has values that no known deployment uses yet. */
+  undeployedSince: string | null;
 };
+
+/**
+ * `stale`: the live deployment is older than the values. `failed`: a newer one was tried and did not go live.
+ * `none`: never deployed.
+ */
+export type VercelDeployState = "live" | "stale" | "building" | "failed" | "none";
+export type VercelDeployResponse = { state: VercelDeployState };
 
 export type VercelLinkState = {
   project: string;

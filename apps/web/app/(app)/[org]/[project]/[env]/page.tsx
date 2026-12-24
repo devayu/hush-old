@@ -83,7 +83,13 @@ export default async function EnvPage({
       intent={intent}
       vercel={
         config.vercel ? (
-          <VercelLine org={org.slug} project={detail.project.slug} env={env.slug} link={detail.vercel} />
+          <VercelLine
+            org={org.slug}
+            project={detail.project.slug}
+            env={env.slug}
+            link={detail.vercel}
+            canManage={org.role === "owner" || org.role === "admin"}
+          />
         ) : null
       }
     />

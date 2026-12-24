@@ -2,6 +2,7 @@
 
 import {
   SLUG_RE,
+  type VercelDeployResponse,
   type VercelImportResponse,
   type VercelLinkState,
   type VercelPlanResponse,
@@ -105,6 +106,20 @@ export async function linkVercelAction(
 ): Promise<ActionResult<VercelLinkState>> {
   return run(() =>
     apiFetch<VercelLinkState>(projectPath(org, project), { method: "PUT", body: input, timeoutMs: VERCEL_MS }),
+  );
+}
+
+/** Whether the live site already uses the values in Vercel. */
+export async function checkVercelDeployAction(
+  org: string,
+  project: string,
+): Promise<ActionResult<VercelDeployResponse>> {
+  return run(() => apiFetch<VercelDeployResponse>(`${projectPath(org, project)}/deployment`, { timeoutMs: VERCEL_MS }));
+}
+
+export async function redeployVercelAction(org: string, project: string): Promise<ActionResult<VercelDeployResponse>> {
+  return run(() =>
+    apiFetch<VercelDeployResponse>(`${projectPath(org, project)}/redeploy`, { method: "POST", timeoutMs: VERCEL_MS }),
   );
 }
 

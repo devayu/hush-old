@@ -524,6 +524,73 @@ describe("sync", () => {
     expect(s.mail.alerts.filter((a) => a.kind === "vercel_sync_failed")).toEqual([]);
   });
 
+  test("offers a redeploy when the live site is older than the values", async () => {
+    const s = await linked({ A: "1" });
+    const url = `${s.org}/projects/shop/vercel`;
+    const check = async () => (await s.call("GET", `${url}/deployment`)).body.state;
+    const redeploys = () => s.vercel.calls.filter((c) => c === "POST /v13/deployments").length;
+    expect((await s.target())?.undeployedSince).toBeString();
+    expect(await check()).toBe("none");
+    expect((await s.call("POST", `${url}/redeploy`)).status).toBe(409);
+
+    s.vercel.deploy(s.shop, "READY", Date.now() - 60_000);
+    expect(await check()).toBe("stale");
+    // Without the permission it says what to do.
+    s.vercel.state.mayDeploy = false;
+    expect(await check()).toBe("stale");
+    const refused = await s.call("POST", `${url}/redeploy`);
+    expect(refused).toMatchObject({ status: 409, body: { error: { message: expect.stringContaining("permission") } } });
+    s.vercel.state.mayDeploy = true;
+
+    // One build, however often it is asked for.
+    const before = redeploys();
+    expect((await s.call("POST", `${url}/redeploy`)).body.state).toBe("building");
+    expect((await s.call("POST", `${url}/redeploy`)).body.state).toBe("building");
+    expect(redeploys()).toBe(before + 1);
+    expect(await check()).toBe("building");
+    s.vercel.finish(s.shop, "ERROR");
+    expect(await check()).toBe("failed");
+    expect((await s.call("POST", `${url}/redeploy`)).body.state).toBe("building");
+    s.vercel.finish(s.shop);
+    expect(await check()).toBe("live");
+    expect((await s.target())?.undeployedSince).toBeNull();
+    expect((await s.audit()).filter((e) => e.action === "vercel.redeploy")).toHaveLength(2);
+
+    // Known to be live, so Vercel is not asked again.
+    const calls = s.vercel.calls.length;
+    expect(await check()).toBe("live");
+    expect(s.vercel.calls.length).toBe(calls);
+
+    // The same values once more change nothing. A new one does.
+    await s.call("POST", `${s.org}/vercel/sync`);
+    await s.sync.run();
+    expect((await s.target())?.undeployedSince).toBeNull();
+    await s.put("shop", "prod", { A: "2" });
+    await s.sync.run();
+    expect(await check()).toBe("stale");
+  });
+
+  test("sends what is missing before it redeploys", async () => {
+    const s = await setup();
+    await s.connect();
+    const shop = s.vercel.addProject("shop", [{ key: "DATABASE_URL", value: "theirs" }]);
+    s.vercel.deploy(shop, "READY", Date.now() - 60_000);
+    await s.makeProject("shop", { DATABASE_URL: "ours", NEW: "1" });
+    await s.link("shop", shop.id);
+    await s.sync.run();
+    // Deleted in Vercel, and hush has not noticed yet.
+    shop.env.splice(0, shop.env.length, ...shop.env.filter((e) => e.key !== "DATABASE_URL"));
+    expect((await s.call("POST", `${s.org}/projects/shop/vercel/redeploy`)).body.state).toBe("building");
+    s.vercel.finish(shop);
+    expect(shop.live?.built).toEqual({ DATABASE_URL: "ours", NEW: "1" });
+
+    s.vercel.state.down = 500;
+    await s.put("shop", "prod", { NEW: "2" });
+    const builds = shop.deployments.length;
+    expect((await s.call("POST", `${s.org}/projects/shop/vercel/redeploy`)).status).toBe(409);
+    expect(shop.deployments.length).toBe(builds);
+  });
+
   test("waits longer after each failure and emails once", async () => {
     const s = await linked();
     s.vercel.state.down = 500;

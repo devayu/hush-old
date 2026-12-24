@@ -135,7 +135,7 @@ export default async function SecurityPage() {
               ? [
                   [
                     "Copies in Vercel",
-                    "If you connect Vercel, linked projects keep a second copy of their secrets there, saved so that nobody can read it back in Vercel's dashboard. hush stores no Vercel token. It asks for one that lasts an hour each time, so someone in control of our server could change variables in connected projects until we cut its access.",
+                    "If you connect Vercel, linked projects keep a second copy of their secrets there, saved so that nobody can read it back in Vercel's dashboard. hush stores no Vercel token. It asks for one that lasts an hour each time, so someone in control of our server could change variables in connected projects, or deploy them again, until we cut its access.",
                   ] as const,
                 ]
               : []),

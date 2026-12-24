@@ -8,6 +8,7 @@ import {
   type Role,
   updateVercelSchema,
   VERCEL_TARGETS,
+  type VercelDeployResponse,
   type VercelImportResponse,
   type VercelLinkState,
   type VercelPlanResponse,
@@ -38,6 +39,7 @@ import type { Logger } from "../log";
 import { audit, writeAuditRow } from "../services/audit";
 import type { Vercel } from "../vercel";
 import { explainVercelError, VercelError } from "../vercel/client";
+import { checkDeploy } from "../vercel/deploy";
 import {
   adopt,
   type Connection,
@@ -268,6 +270,48 @@ export function projectVercelRoutes(db: Db, { client, sync }: Vercel) {
     setLink(db, conn, project, vercel, envs, byPerson(c));
     sync.wake(project.id);
     return c.json(linkStates(db, org.id, project.id)[0] as VercelLinkState);
+  });
+
+  const linkOf = (projectId: string) => {
+    const link = db.select().from(vercelLinks).where(eq(vercelLinks.projectId, projectId)).get();
+    if (!link) throw conflict("This project isn't linked to Vercel.");
+    return link;
+  };
+
+  /** Whether the live site already uses what hush sent. */
+  app.get("/deployment", async (c) => {
+    const org = c.get("org");
+    requireManager(c, org);
+    const link = linkOf(c.get("project").id);
+    const { state } = await asking(checkDeploy(db, client, requireConnection(db, org.id), link));
+    return c.json({ state } satisfies VercelDeployResponse);
+  });
+
+  app.post("/redeploy", async (c) => {
+    const org = c.get("org");
+    const project = c.get("project");
+    requireManager(c, org);
+    const link = linkOf(project.id);
+    const conn = requireConnection(db, org.id);
+    // Someone may just have deleted a key in Vercel to make room for the one from hush. Never build in between.
+    const settled = await sync.settle(project.id);
+    const target = linkStates(db, org.id, project.id)[0]?.targets.find((t) => t.target === "production");
+    if (!settled || target?.status !== "ok")
+      throw conflict("hush is still sending secrets to Vercel. Try again in a moment.");
+    const now = await asking(checkDeploy(db, client, conn, link));
+    // Two people, or two clicks, make one build.
+    if (now.state === "live" || now.state === "building") {
+      return c.json({ state: now.state } satisfies VercelDeployResponse);
+    }
+    if (!now.live) throw conflict("This project has never been deployed. Deploy it once in Vercel.");
+    await asking(client.redeploy(conn, now.name, now.live.id));
+    audit(db, c, "vercel.redeploy", {
+      orgId: org.id,
+      projectId: project.id,
+      projectSlug: project.slug,
+      metadata: { vercelProject: link.vercelProjectName },
+    });
+    return c.json({ state: "building" } satisfies VercelDeployResponse);
   });
 
   app.delete("/", (c) => {

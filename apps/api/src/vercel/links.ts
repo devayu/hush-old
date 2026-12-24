@@ -1,6 +1,6 @@
 import type { VercelLinkState, VercelProjectItem, VercelTarget, VercelTargetState } from "@hush/shared";
 import { isValidSlug, RESERVED_PROJECT_SLUGS, slugFromVercelName, VERCEL_TARGETS } from "@hush/shared";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import {
   environments,
@@ -32,6 +32,11 @@ const DEFAULTS: { target: VercelTarget; envs: string[] }[] = [
 
 export const connectionOf = (db: Reader, orgId: string): Connection | undefined =>
   db.select().from(vercelConnections).where(eq(vercelConnections.orgId, orgId)).get();
+
+/** Values take effect in deployments made after they changed. */
+export function undeployedSince(t: Pick<typeof vercelTargets.$inferSelect, "changedAt" | "deployedAt">): Date | null {
+  return t.changedAt && (!t.deployedAt || t.deployedAt < t.changedAt) ? t.changedAt : null;
+}
 
 /** The state of every link in an org, or of one project. */
 export function linkStates(db: Reader, orgId: string, projectId?: string): VercelLinkState[] {
@@ -73,6 +78,7 @@ export function linkStates(db: Reader, orgId: string, projectId?: string): Verce
       syncedAt: r.target.syncedAt?.toISOString() ?? null,
       error: done ? null : r.target.error,
       skipped: r.target.skipped,
+      undeployedSince: r.target.target === "production" ? (undeployedSince(r.target)?.toISOString() ?? null) : null,
     } satisfies VercelTargetState);
   }
   const order = (t: VercelTargetState) => VERCEL_TARGETS.indexOf(t.target);
@@ -87,7 +93,10 @@ export function resetTargets(db: Pick<Db, "update">, projectIds: string[]): void
     .set({ syncedRevision: -1, error: null, attempts: 0, nextAttemptAt: null })
     .where(inArray(vercelTargets.projectId, projectIds))
     .run();
-  db.update(vercelVars).set({ version: 0 }).where(inArray(vercelVars.projectId, projectIds)).run();
+  db.update(vercelVars)
+    .set({ version: sql`-abs(${vercelVars.version})` })
+    .where(inArray(vercelVars.projectId, projectIds))
+    .run();
 }
 
 /** Links a project, or changes its link. A target that is null stops being fed; its variables stay in Vercel. */

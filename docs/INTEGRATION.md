@@ -170,7 +170,7 @@ hush run -e prod -- next start                    # self-hosted production
 - Anything referenced as `NEXT_PUBLIC_*` is copied into the client bundle at `next build` and is public. Never store a secret under a `NEXT_PUBLIC_` name. A page that is statically rendered during `next build` can also bake a server-side value into its HTML. Keep pages that read secrets dynamic.
 - For a Vercel deployment, open **Vercel** in the dashboard and connect your team once. After that every change to a linked environment goes to Vercel by itself, and each new Vercel project gets a linked hush project. No token is needed.
   - `prod` feeds production and `staging` feeds preview. Development gets nothing unless you choose an environment for it.
-  - Vercel applies new values to the next deployment. The first deployment of a new project runs before its secrets exist, so redeploy once after you add them.
+  - Vercel applies new values to the next deployment. The first deployment of a new project runs before its secrets exist, so redeploy once after you add them. The dashboard offers **Redeploy** when production is behind.
   - A Vercel project whose name matches a hush project that already holds secrets is not linked by itself. Link it on the Vercel page, which first shows what would change.
   - Vercel won't let hush change a variable you added there yourself. The Vercel page names those. Delete them in Vercel and hush sends its own, within 10 minutes or when you press **Send everything again**. Do it before your next deploy, not during one.
   - Deleting a key in hush removes it from Vercel, if hush put it there. Unlinking or disconnecting leaves the variables in Vercel.

@@ -2,6 +2,7 @@
 
 import type { VercelLinkState } from "@hush/shared";
 import { WorkspaceLink } from "@/components/q/workspace-link";
+import { DeployNote } from "./deploy-note";
 import { TARGET_NAMES, TargetStatus, useRefreshWhile } from "./target-state";
 
 const linkClass = "relative type-body-strong text-accent-text hover:underline max-sm:py-2";
@@ -12,12 +13,14 @@ export function VercelLine({
   project,
   env,
   link,
+  canManage,
 }: {
   org: string;
   project: string;
   /** On an environment's page, only what that environment feeds. */
   env?: string;
   link: VercelLinkState | null;
+  canManage: boolean;
 }) {
   const targets = link?.targets.filter((t) => !env || t.env === env) ?? [];
   useRefreshWhile(targets.some((t) => t.status === "pending"));
@@ -37,6 +40,9 @@ export function VercelLine({
           <TargetStatus target={t} />
         </span>
       ))}
+      {link && canManage && targets.some((t) => t.target === "production") ? (
+        <DeployNote org={org} link={link} />
+      ) : null}
       {link && targets.length === 0 ? <span className="text-foreground-3">Not sent to Vercel</span> : null}
       <WorkspaceLink
         href={link ? `/${org}/vercel` : `/${org}/vercel?link=${encodeURIComponent(project)}`}

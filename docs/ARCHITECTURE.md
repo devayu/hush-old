@@ -268,6 +268,7 @@ Off unless `VERCEL_INTEGRATION_SLUG`, `VERCEL_CLIENT_ID` and `VERCEL_CLIENT_SECR
 - Tokens: `client.ts` asks Vercel for a one-hour token per installation and keeps it in memory.
 - Sync (`sync.ts`): a write to an environment raises its `revision`, which makes its targets due. A pass runs 400 ms after a write and once a minute, for 4 projects at a time and never twice for one. It lists the variables, sends only keys that are new or whose version changed, as `sensitive`, and removes keys hush sent that are gone from hush. A failure is retried after 1, 5, 15, 60 and then 360 minutes; the fourth in a row sends an email.
 - Left alone: Vercel shows an integration only the variables it added, and answers `ENV_CONFLICT` when it saves a key someone else added. It can't edit or delete those either (checked against the live API on 2026-12-24). So hush learns of them from the refusal, keeps them in `skipped`, and tries again every 10 minutes and when Vercel reports a deleted variable.
+- Redeploy (`deploy.ts`): Vercel copies variables into a deployment when it is made. A target keeps `changed_at`, when a value last changed, and `deployed_at`, the newest live deployment hush knows of. While the first is later, the dashboard asks Vercel for the state and offers to build the live production deployment again. It never happens by itself. Before it starts, hush sends whatever still waits, so a key deleted in Vercel to make room is never missing from the build. Needs the Deployments read and write scope.
 - Webhooks: `project.created` adds a linked project when `add_new` is on, `project.removed` unlinks, `project.renamed` updates the name, `project.env-variable.deleted` tries skipped keys again, `integration-configuration.removed` marks the connection broken. A matching name is never enough to send secrets that are already in hush.
 - Only a signed-in owner or admin decides where secrets go (`vercel.manage`). No token can. Each push writes a `vercel.sync` audit row with key names.
 
@@ -367,7 +368,7 @@ Dev caveat: Bun auto-loads `.env`, `.env.local` from the cwd. `bun run cli run .
 
 ### 8.1 The Vercel integration
 
-Registered in the Vercel dashboard under Integrations, Developer. Redirect URL `<HUSH_UI_ORIGIN>/vercel/callback`, webhook URL `<API>/vercel/webhook`. Scopes: Projects read, Project Environment Variables read and write, Teams read. Turn on short-lived access tokens. Events: project created, removed and renamed, project environment variable deleted, and integration configuration removed.
+Registered in the Vercel dashboard under Integrations, Developer. Redirect URL `<HUSH_UI_ORIGIN>/vercel/callback`, webhook URL `<API>/vercel/webhook`. Scopes: Projects read, Project Environment Variables read and write, Deployments read and write, Teams read. A scope added later must be approved by each team in Vercel. Turn on short-lived access tokens. Events: project created, removed and renamed, project environment variable deleted, and integration configuration removed.
 
 ## 9. Failure modes
 

@@ -34,7 +34,16 @@ export default async function ProjectPage({ params }: { params: Promise<Params> 
       org={{ slug: org.slug, name: org.name }}
       project={{ slug: detail.project.slug, name: detail.project.name }}
       matrix={matrix}
-      vercel={config.vercel ? <VercelLine org={org.slug} project={detail.project.slug} link={detail.vercel} /> : null}
+      vercel={
+        config.vercel ? (
+          <VercelLine
+            org={org.slug}
+            project={detail.project.slug}
+            link={detail.vercel}
+            canManage={org.role === "owner" || org.role === "admin"}
+          />
+        ) : null
+      }
     />
   );
 }

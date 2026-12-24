@@ -174,6 +174,48 @@ export function createVercelClient(config: VercelConfig) {
       return { id: p.id, name: p.name };
     },
 
+    /** The production deployment people see, and the newest one, which may still be building or have failed. */
+    async production(to: Installation, id: string): Promise<{ name: string; live?: Deployment; newest?: Deployment }> {
+      const p = (await call(to, "GET", `/v9/projects/${encodeURIComponent(id)}`)) as {
+        name?: unknown;
+        targets?: { production?: unknown } | null;
+        latestDeployments?: unknown;
+      } | null;
+      if (typeof p?.name !== "string") throw new VercelError(502, "bad_answer");
+      let list: unknown = p.latestDeployments;
+      try {
+        // Complete, but only answered once hush may see deployments.
+        const query = { projectId: id, target: "production", limit: "20" };
+        const res = (await call(to, "GET", "/v6/deployments", { query })) as { deployments?: unknown } | null;
+        list = res?.deployments;
+      } catch (e) {
+        if (!(e instanceof VercelError) || e.status !== 403 || e.gone) throw e;
+      }
+      const all = (Array.isArray(list) ? list : []).filter((d) => d?.target === "production").map(deployment);
+      // Vercel names a deployment here as soon as its build starts, so on its own it does not mean live.
+      const named = deployment(p.targets?.production);
+      const known = [named, ...all].filter((d) => d !== undefined).sort((a, b) => b.createdAt - a.createdAt);
+      const live = named?.state === "READY" ? named : known.find((d) => d.state === "READY");
+      return { name: p.name, live, newest: known[0] };
+    },
+
+    /** Builds the same code again. The new deployment gets the variables of now (checked live on 2026-12-24). */
+    async redeploy(to: Installation, name: string, deploymentId: string): Promise<void> {
+      try {
+        await call(to, "POST", "/v13/deployments", {
+          query: { forceNew: "1" },
+          body: { name, deploymentId, target: "production", meta: { action: "redeploy" } },
+          timeoutMs: BACKGROUND_MS,
+        });
+      } catch (e) {
+        // hush just read this deployment, so "not found" too means it may not touch it.
+        if (e instanceof VercelError && !e.gone && (e.status === 403 || e.status === 404)) {
+          throw new VercelError(403, "no_deploy_permission");
+        }
+        throw e;
+      }
+    },
+
     /** Every variable of a project. Fails rather than return part of the list, because the plan depends on it. */
     async listEnv(to: Installation, projectId: string, target: VercelTarget): Promise<VercelEnvItem[]> {
       const res = (await call(to, "GET", envPath(projectId, "v10"))) as {
@@ -242,11 +284,29 @@ export function createVercelClient(config: VercelConfig) {
   };
 }
 
+export type Deployment = { id: string; createdAt: number; state: string };
+
+/** Vercel names these fields differently from one endpoint to the next. */
+function deployment(raw: unknown): Deployment | undefined {
+  const d = raw as
+    | { [k in "id" | "uid" | "createdAt" | "created" | "readyState" | "state"]?: unknown }
+    | null
+    | undefined;
+  const id = d?.id ?? d?.uid;
+  const createdAt = d?.createdAt ?? d?.created;
+  const state = d?.readyState ?? d?.state;
+  if (typeof id !== "string" || typeof createdAt !== "number") return undefined;
+  return { id, createdAt, state: typeof state === "string" ? state : "" };
+}
+
 export type VercelClient = ReturnType<typeof createVercelClient>;
 
 /** What a person can do about it. */
 export function explainVercelError(e: VercelError): string {
   if (e.gone) return "Vercel no longer lets hush in. Connect Vercel again.";
+  if (e.code === "no_deploy_permission") {
+    return "Vercel doesn't let hush redeploy yet. In Vercel, open Integrations, choose hush and approve the new permission.";
+  }
   if (e.code === "hidden_variables") return "hush can't see all production variables in Vercel, so it changed nothing.";
   if (e.status === 0 || e.status === 429 || e.status >= 500) return "Vercel didn't answer.";
   if (e.status === 401 || e.status === 403) return "Vercel refused. Check that hush has access to this project there.";

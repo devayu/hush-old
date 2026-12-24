@@ -46,6 +46,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "vercel.disconnect": "VERCEL OFF",
   "vercel.link": "VERCEL LINK",
   "vercel.unlink": "UNLINK",
+  "vercel.redeploy": "REDEPLOY",
   "vercel.sync": "VERCEL SYNC",
   "secret.reveal": "REVEAL",
   "secrets.export": "EXPORT",
