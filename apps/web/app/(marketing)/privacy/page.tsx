@@ -49,7 +49,7 @@ export default async function PrivacyPage() {
             ...(has("kms") ? [["Google Cloud", "Holds the master key. It never receives your values."] as const] : []),
             [
               "Vercel",
-              `Serves this website and the dashboard. Requests, including a value you open, pass through it.${
+              `Serves this website and the dashboard. Requests pass through it. Secret values you open or save there are encrypted between your browser and the hush server.${
                 vercel
                   ? " If you connect your own Vercel team, hush also sends the secrets of linked projects there."
                   : ""
@@ -71,10 +71,10 @@ export default async function PrivacyPage() {
 
       <Part title="Cookies">
         <p>
-          We only use cookies that sign-in needs. One keeps you signed in for up to 14 days after your last visit. One
-          remembers this browser for a year, so we can email you about a new one. If you choose to trust a device, a
-          third skips the authenticator there for 30 days. Your light or dark theme is saved in your browser and not
-          sent to us.
+          We only use cookies that hush needs to work. One keeps you signed in for up to 14 days after your last visit.
+          One remembers this browser for a year, so we can email you about a new one. If you choose to trust a device, a
+          third skips the authenticator there for 30 days. After the guided setup, one remembers for a year that you
+          finished or skipped it. Your light or dark theme is saved in your browser and not sent to us.
         </p>
       </Part>
 

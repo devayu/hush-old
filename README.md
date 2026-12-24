@@ -1,3 +1,5 @@
+![The hush logo beside an astronaut with a finger on their lips](apps/web/public/email/banner-v1.png)
+
 # hush
 
 A secrets manager for developers. Keep the environment variables of all your projects in one place, see which ones are missing where, and hand them to your app without a `.env` file:

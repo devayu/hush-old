@@ -57,11 +57,11 @@ export default async function SecurityPage() {
               : []),
             [
               "Signing in",
-              "Passwords are at least 12 characters and stored as scrypt hashes. You can add an authenticator app, with backup codes for a lost phone. hush asks who you are again before it changes how you sign in or creates a token.",
+              "Passwords are at least 12 characters and stored as scrypt hashes. You can add an authenticator app, with backup codes for a lost phone. Too many wrong passwords for one account stop further tries from every browser it hasn't used before. hush asks who you are again before it changes how you sign in or creates a token.",
             ],
             [
               "Tokens for your machines",
-              "A token can be limited to one project, one environment and reading only, with an expiry date. We store a hash of it, so you see it once and can revoke it at any time.",
+              "A token can be limited to one project, one environment and reading only. It expires after 90 days unless you choose otherwise, and an hour is enough for a quick job. We store a hash of it, so you see it once and can revoke it at any time.",
             ],
             [
               "Opening a secret",
@@ -127,6 +127,10 @@ export default async function SecurityPage() {
                   "A server that is taken over",
                   "The server holds the master key while it runs. Someone in full control of it could unlock what is stored.",
                 ],
+            [
+              "A dashboard that is tampered with",
+              "Encrypting in your browser tab keeps values out of servers and logs on the way. It does not help against someone who can change the code of the dashboard itself. They could read what you open or type.",
+            ],
             [
               "Names are not encrypted",
               "Project names, key names such as STRIPE_KEY, email addresses and the log are readable in the database. Don't put a secret in a name.",

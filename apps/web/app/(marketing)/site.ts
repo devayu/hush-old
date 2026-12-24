@@ -7,7 +7,7 @@ export const operatorUrl = "https://www.offspace.studio";
 /** A public address for privacy and security questions. */
 export const contact = "hello@offspace.studio";
 
-export const updated = "23 December 2026";
+export const updated = "24 December 2026";
 
 /** What has shipped. Turn one on in the same commit that ships it: the text is already written. */
 const live = {
