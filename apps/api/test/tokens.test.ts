@@ -124,6 +124,21 @@ describe("token management API & policy enforcement (M4)", () => {
     });
     expect(badEnv.status).toBe(404);
 
+    const hours = (body: Record<string, unknown>) =>
+      t.app.request(`/v1/orgs/${owner.orgSlug}/tokens`, {
+        method: "POST",
+        headers: proxyHeaders({ cookie: owner.cookie }),
+        body: JSON.stringify({ name: "short", scope: "read", password: TEST_PASSWORD, ...body }),
+      });
+    // Clients send days too, for an API that does not know hours. Hours win.
+    const oneHour = await hours({ expiresInHours: 1, expiresInDays: 1 });
+    expect(oneHour.status).toBe(201);
+    const { meta: short } = (await oneHour.json()) as TokenCreateResponse;
+    expect(Math.abs(Date.parse(short.expiresAt as string) - Date.parse(short.createdAt) - 3_600_000)).toBeLessThan(
+      5_000,
+    );
+    for (const expiresInHours of [0, 1.5, 169]) expect((await hours({ expiresInHours })).status).toBe(400);
+
     const zeroDays = await t.app.request(`/v1/orgs/${owner.orgSlug}/tokens`, {
       method: "POST",
       headers: proxyHeaders({ cookie: owner.cookie }),

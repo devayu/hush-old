@@ -93,6 +93,35 @@ describe("CLI token create|ls|revoke and logout against real in-process API (M4)
     return { dir, keychainFile };
   }
 
+  test("token create --expires-hours makes a token that lasts hours, and only one expiry is accepted", async () => {
+    const { dir, keychainFile } = freshSandbox();
+    const env = {
+      HOME: dir,
+      HUSH_CONFIG_DIR: dir,
+      HUSH_TEST_KEYCHAIN_FILE: keychainFile,
+      HUSH_API_URL: apiUrl,
+      HUSH_TOKEN: owner.token,
+    };
+    const create = (...args: string[]) => execCli(["token", "create", "--name", "short", ...args], { cwd: dir, env });
+
+    const made = await create("--read-only", "--expires-hours", "1");
+    expect(made.exitCode).toBe(0);
+    const at = Date.parse(made.stderr.match(/expires (\S+)\)/)?.[1] ?? "");
+    expect(at - Date.now()).toBeGreaterThan(59 * 60_000);
+    expect(at - Date.now()).toBeLessThanOrEqual(60 * 60_000);
+
+    for (const args of [
+      ["--expires-hours", "0"],
+      ["--expires-hours", "1.5"],
+      ["--expires-hours", "1", "--expires-days", "7"],
+      ["--expires-hours", "1", "--no-expiry"],
+    ]) {
+      const bad = await create(...args);
+      expect(bad.exitCode).toBe(2);
+      expect(bad.stdout).toBe("");
+    }
+  });
+
   test("token create prints ONLY the token on stdout (metadata on stderr); created read-only prod token enforces policy", async () => {
     const { dir, keychainFile } = freshSandbox();
     const env = {

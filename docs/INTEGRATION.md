@@ -109,7 +109,7 @@ In CI, configure hush with env vars only. Nothing needs `login` or `.hush.json`:
 | `HUSH_PROJECT`, `HUSH_ENV` | target |
 | `HUSH_NO_CACHE` | `1`: no keychain probe, no cache files |
 
-Create one read-only token per project and environment. Tokens expire after 90 days unless you pass `--expires-days` or `--no-expiry`:
+Create one read-only token per project and environment. Tokens expire after 90 days unless you pass `--expires-hours`, `--expires-days` or `--no-expiry`. For a one-off job, use `--expires-hours 1`:
 
 ```sh
 hush token create --name ci-my-app-prod -p my-app -e prod --read-only --expires-days 90

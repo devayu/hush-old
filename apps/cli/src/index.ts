@@ -31,7 +31,8 @@ usage:
   hush set <KEY> | <KEY=VALUE> [-p P] [-e E]                  create or update a secret
   hush rm <KEY> [-y] [-p P] [-e E]                            delete a secret
   hush import <FILE> [--overwrite] [-p P] [-e E]              import secrets from a .env file
-  hush token create --name N [-p P] [-e E] [--read-only] [--expires-days D | --no-expiry]
+  hush token create --name N [-p P] [-e E] [--read-only]
+                    [--expires-hours H | --expires-days D | --no-expiry]
   hush token ls [--json]                                      list org tokens
   hush token revoke <ID>                                      revoke token and drop its local cache
   hush cache clear                                            delete local cache and keychain item
@@ -88,6 +89,7 @@ const VALUE_FLAGS = new Set([
   "--out",
   "--name",
   "--expires-days",
+  "--expires-hours",
   "--target",
   "--vercel-project",
   "--vercel-team",
@@ -406,6 +408,7 @@ async function main(argv: string[]): Promise<number> {
         name: { type: "string" },
         "read-only": { type: "boolean" },
         "expires-days": { type: "string" },
+        "expires-hours": { type: "string" },
         "no-expiry": { type: "boolean" },
         json: { type: "boolean" },
       });
@@ -417,7 +420,7 @@ async function main(argv: string[]): Promise<number> {
       if (sub === "create") {
         if (positionals.length > 2) {
           throw new CliError(
-            "usage: hush token create --name <N> [-p P] [-e E] [--read-only] [--expires-days D | --no-expiry]",
+            "usage: hush token create --name <N> [-p P] [-e E] [--read-only] [--expires-hours H | --expires-days D | --no-expiry]",
             EXIT.usage,
           );
         }
@@ -429,6 +432,7 @@ async function main(argv: string[]): Promise<number> {
           env: values.env,
           readOnly: values["read-only"],
           expiresDays: values["expires-days"],
+          expiresHours: values["expires-hours"],
           noExpiry: values["no-expiry"],
         });
       }

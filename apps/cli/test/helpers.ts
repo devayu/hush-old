@@ -182,9 +182,11 @@ export function startMockApi(opts: { orgSlug?: string } = {}): MockApiServer {
           project?: string;
           env?: string;
           expiresInDays?: number;
+          expiresInHours?: number;
         };
         const raw = `hush_${randomBytes(32).toString("base64url")}`;
         const id = `tok-${tokens.size + 1}`;
+        const hours = input.expiresInHours ?? (input.expiresInDays ?? 0) * 24;
         const meta: TokenMeta = {
           id,
           name: input.name,
@@ -192,7 +194,7 @@ export function startMockApi(opts: { orgSlug?: string } = {}): MockApiServer {
           scope: input.scope,
           projectSlug: input.project ?? null,
           envSlug: input.env ?? null,
-          expiresAt: input.expiresInDays ? new Date(Date.now() + input.expiresInDays * 86_400_000).toISOString() : null,
+          expiresAt: hours ? new Date(Date.now() + hours * 3_600_000).toISOString() : null,
           lastUsedAt: null,
           lastUsedIp: null,
           createdAt: new Date().toISOString(),

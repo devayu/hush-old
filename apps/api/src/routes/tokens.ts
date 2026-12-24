@@ -11,7 +11,7 @@ import { audit } from "../services/audit";
 import { listOrgTokens, mintOrgToken, revokeOrgToken } from "../services/tokens";
 import { parseJson } from "./validate";
 
-const MS_PER_DAY = 86_400_000;
+const MS_PER_HOUR = 3_600_000;
 
 /** Mounted at `/v1/orgs/:org/tokens`. */
 export function tokenRoutes(db: Db, { confirm, alerts }: Pick<Auth, "confirm" | "alerts">) {
@@ -65,7 +65,8 @@ export function tokenRoutes(db: Db, { confirm, alerts }: Pick<Auth, "confirm" | 
     if (principal.kind === "session") await confirm.check(principal.userId, input);
     else if (!input.alerts) throw new HttpError(403, "forbidden", "Sign in to the dashboard to turn alerts off.");
 
-    const expiresAt = input.expiresInDays != null ? new Date(Date.now() + input.expiresInDays * MS_PER_DAY) : null;
+    const hours = input.expiresInHours ?? (input.expiresInDays != null ? input.expiresInDays * 24 : null);
+    const expiresAt = hours !== null ? new Date(Date.now() + hours * MS_PER_HOUR) : null;
 
     const created = mintOrgToken(
       db,

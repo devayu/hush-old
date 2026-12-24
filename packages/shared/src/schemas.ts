@@ -101,6 +101,13 @@ export const createTokenSchema = z
       .min(1, "Expiry must be at least 1 day.")
       .max(3650, "Expiry must be at most 3650 days.")
       .nullish(),
+    /** For short jobs. Wins over `expiresInDays`, which clients also send so an older API still sets an expiry. */
+    expiresInHours: z
+      .number()
+      .int("Expiry must be a whole number of hours.")
+      .min(1, "Expiry must be at least 1 hour.")
+      .max(168, "Expiry must be at most 168 hours. Use days for longer.")
+      .nullish(),
     /** Only a signed-in user may turn alerts off. */
     alerts: z.boolean().optional().default(true),
     /** Required for sessions, ignored for API tokens. */

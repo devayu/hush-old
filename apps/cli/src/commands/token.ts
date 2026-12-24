@@ -12,13 +12,23 @@ export type TokenCreateOpts = {
   env?: string;
   readOnly?: boolean;
   expiresDays?: string;
+  expiresHours?: string;
   noExpiry?: boolean;
 };
 
 const DEFAULT_EXPIRES_DAYS = 90;
 
+function wholeNumber(flag: string, raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n <= 0) {
+    throw new CliError(`${flag} must be a positive integer (got "${raw}")`, EXIT.usage);
+  }
+  return n;
+}
+
 /**
- * `hush token create --name N [-p P] [-e E] [--read-only] [--expires-days D | --no-expiry]` (PLAN D3, E).
+ * `hush token create --name N [-p P] [-e E] [--read-only] [--expires-hours H | --expires-days D | --no-expiry]` (PLAN D3, E).
  * Expires after 90 days unless told otherwise.
  * Prints ONLY the token to stdout; metadata goes to stderr.
  */
@@ -26,7 +36,7 @@ export async function tokenCreate(opts: TokenCreateOpts): Promise<number> {
   const name = opts.name?.trim();
   if (!name) {
     throw new CliError(
-      "usage: hush token create --name <name> [-p project] [-e env] [--read-only] [--expires-days N | --no-expiry]",
+      "usage: hush token create --name <name> [-p project] [-e env] [--read-only] [--expires-hours N | --expires-days N | --no-expiry]",
       EXIT.usage,
     );
   }
@@ -40,17 +50,16 @@ export async function tokenCreate(opts: TokenCreateOpts): Promise<number> {
     throw new CliError(`invalid environment slug: ${opts.env}`, EXIT.usage);
   }
 
-  if (opts.noExpiry && opts.expiresDays !== undefined) {
-    throw new CliError("pass --expires-days or --no-expiry, not both", EXIT.usage);
+  if ([opts.noExpiry, opts.expiresDays !== undefined, opts.expiresHours !== undefined].filter(Boolean).length > 1) {
+    throw new CliError("pass only one of --expires-hours, --expires-days and --no-expiry", EXIT.usage);
   }
-  let expiresInDays = opts.noExpiry ? undefined : DEFAULT_EXPIRES_DAYS;
-  if (opts.expiresDays !== undefined) {
-    const n = Number(opts.expiresDays);
-    if (!Number.isInteger(n) || n <= 0) {
-      throw new CliError(`--expires-days must be a positive integer (got "${opts.expiresDays}")`, EXIT.usage);
-    }
-    expiresInDays = n;
-  }
+  const expiresInHours = wholeNumber("--expires-hours", opts.expiresHours);
+  const expiresInDays = opts.noExpiry
+    ? undefined
+    : expiresInHours !== undefined
+      ? // An API that does not know hours yet falls back to this instead of to no expiry.
+        Math.ceil(expiresInHours / 24)
+      : (wholeNumber("--expires-days", opts.expiresDays) ?? DEFAULT_EXPIRES_DAYS);
 
   const ctx = await resolveOrgContext({ api: opts.api, org: opts.org });
   const body: {
@@ -59,6 +68,7 @@ export async function tokenCreate(opts: TokenCreateOpts): Promise<number> {
     project?: string;
     env?: string;
     expiresInDays?: number;
+    expiresInHours?: number;
   } = {
     name,
     scope: opts.readOnly ? "read" : "write",
@@ -66,6 +76,7 @@ export async function tokenCreate(opts: TokenCreateOpts): Promise<number> {
   if (opts.project) body.project = opts.project;
   if (opts.env) body.env = opts.env;
   if (expiresInDays !== undefined) body.expiresInDays = expiresInDays;
+  if (expiresInHours !== undefined) body.expiresInHours = expiresInHours;
 
   const res = await requestJson<TokenCreateResponse>(ctx.apiUrl, ctx.token, orgPath(ctx.org, "/tokens"), {
     method: "POST",

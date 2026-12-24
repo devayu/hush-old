@@ -165,7 +165,7 @@ API tokens (`auth/api-token.ts`, no Better Auth import):
 | storage | sha256 hex in `token_hash`; first 6 chars after `hush_` in `display_prefix` |
 | scope | `read` or `write` |
 | restriction | optional project; optional environment (needs the project) |
-| expiry | optional, `expiresInDays` 1 to 3650; checked against the API server clock. The dashboard, `hush token create` and `admin create-token` default to 90 days |
+| expiry | optional, `expiresInDays` 1 to 3650 or `expiresInHours` 1 to 168 (hours win; clients send both so an older API still sets an expiry); checked against the API server clock. The dashboard, `hush token create` and `admin create-token` default to 90 days |
 | minting | a dashboard session must also confirm identity with `password` or `code` (5 attempts / 60 s per user); a token principal does not |
 | rejected when | unknown hash, `revoked_at` set, expired, owner `disabled_at` set: 401 |
 
@@ -295,7 +295,7 @@ Arguments: (`node:util` `parseArgs`, `strict: true`). Every target command takes
 | `set KEY` or `set KEY=VALUE` | | `KEY=VALUE` warns about history and `ps`. Plain PUT, no `If-Match`. |
 | `rm KEY` | `-y` | |
 | `import FILE` | `--overwrite` | Shared `parseDotenv`, one `batch` call. |
-| `token create` | `--name`, `--read-only`, `--expires-days` (default 90), `--no-expiry`, `-p`, `-e` | Token alone on stdout. |
+| `token create` | `--name`, `--read-only`, `--expires-hours` (1 to 168), `--expires-days` (default 90), `--no-expiry`, `-p`, `-e` | Token alone on stdout. |
 | `token ls` | `--json` | |
 | `token revoke ID` | | Also deletes local cache dirs tagged with that id. |
 | `cache clear` | | Deletes `<configDir>/cache/` and the keychain item. |

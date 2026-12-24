@@ -61,6 +61,10 @@ function when(d: Date): string {
   return `${Number(day)} ${month} ${year}, ${time?.slice(0, 5)} UTC`;
 }
 
+/** A token for a day or less also needs the time. */
+const expiry = (at: Date, from: Date) =>
+  `expires on ${at.getTime() - from.getTime() <= 86_400_000 ? when(at) : when(at).split(",")[0]}`;
+
 /**
  * Templates insert variables as raw HTML and mail apps turn "a.b" into a link. A token name may come from whoever
  * stole a token, so only letters, digits, spaces, "-" and "_" of it are shown.
@@ -88,7 +92,7 @@ const ALERT_COPY = {
   token_created: {
     title: "API token created",
     body: (d: Seen & { token: TokenLabel; scope: "read" | "write"; limit: string | null; expiresAt: Date | null }) =>
-      `The API token ${tokenName(d.token)} was created from ${from(d.ip)} on ${when(d.at)}. It can ${d.scope === "write" ? "read and change" : "read"} secrets in ${d.limit ?? "all projects"} and ${d.expiresAt ? `expires on ${when(d.expiresAt).split(",")[0]}` : "never expires"}. If this wasn't you, revoke it on the API tokens page and reset your password.`,
+      `The API token ${tokenName(d.token)} was created from ${from(d.ip)} on ${when(d.at)}. It can ${d.scope === "write" ? "read and change" : "read"} secrets in ${d.limit ?? "all projects"} and ${d.expiresAt ? expiry(d.expiresAt, d.at) : "never expires"}. If this wasn't you, revoke it on the API tokens page and reset your password.`,
   },
   token_new_network: {
     title: "API token used from a new network",
