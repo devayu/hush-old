@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "DO_NOT_TRACK=1 e2e run",
+    "shots": "DO_NOT_TRACK=1 HUSH_SHOTS=.e2e/shots e2e run landing-shots && for f in .e2e/shots/*.png; do cwebp -quiet -q 82 \"$f\" -o \"../apps/web/app/(marketing)/$(basename \"$f\" .png).webp\"; done",
     "browser": "e2e-web install chromium",
     "check": "tsc --noEmit"
   },

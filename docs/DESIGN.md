@@ -92,6 +92,8 @@ The root palette in `apps/web/app/globals.css` also styles portal content. The m
 - Mark text over a scene with `data-calm` (two per section) to keep stars off it.
 - Marketing headlines use `type-pixel-hero`: Departure Mono at 33, 44, 55 or 66px. White ink on cobalt uses `on-cobalt`, and its one filled action is the `inverse` button.
 - The action follows the API: "Create an account" only when sign-up is open, otherwise "Sign in" and a note.
+- Below the hero: the project grid, Vercel (only when the API has it turned on), then running an app, tokens, signing in and the audit log. A new feature people would choose hush for gets a place here in the commit that ships it.
+- The pictures come from the real dashboard with demo data. When the project page or the Vercel page looks different, take them again: `bun run --cwd apps/web build && bun run --cwd e2e shots` (needs `cwebp`).
 - `/agents` shows the whole setup prompt for coding agents, so people can read it before they paste it. `/agents.md` serves the same text. The Tokens page copies it with the new token's project and environment added. All come from `lib/agent-prompt.ts`; change it when a CLI command it names changes.
 - The public pages have no roadmap. While sign-up is closed they describe hush as it will be at launch, including parts that are not built. When sign-up opens they show only what is `live` in `app/(marketing)/site.ts`, so turn each one on in the commit that ships it. The operator, contact address and date for the legal pages are in `app/(marketing)/site.ts`.
 

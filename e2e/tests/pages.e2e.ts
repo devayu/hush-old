@@ -64,6 +64,21 @@ test.describe("every page", () => {
     expect(found).toEqual([]);
   });
 
+  test("the landing page names what hush does, and no text is cut off on a phone", async ({ app, browser, screen }) => {
+    await browser.setViewport({ width: 320, height: 640 });
+    await app.open("/");
+    for (const name of [/Vercel/, /passkey or an authenticator/, /each machine/, /reads them/]) {
+      await expect(screen.getByRole("heading", name)).toBeVisible();
+    }
+    // The page hides what sticks out, so `overflow` can't see it.
+    const cut = await browser.evaluate(() =>
+      [...document.querySelectorAll("main h1, main h2, main p, main a")]
+        .filter((e) => e.getBoundingClientRect().right > innerWidth)
+        .map((e) => e.textContent),
+    );
+    expect(cut).toEqual([]);
+  });
+
   test("links on the public pages lead somewhere", async ({ app, browser }) => {
     const links = new Set<string>();
     for (const path of PUBLIC) {
