@@ -21,22 +21,15 @@ import { type Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { Auth } from "../auth/better-auth";
 import { authorize } from "../auth/policy";
+import { keepVerification } from "../auth/verification";
 import type { AppEnv } from "../context";
 import type { Db } from "../db/client";
-import {
-  environments,
-  orgMembers,
-  orgs,
-  secrets,
-  vercelConnections,
-  vercelLinks,
-  vercelVars,
-  verification,
-} from "../db/schema";
+import { environments, orgMembers, orgs, vercelConnections, vercelLinks, vercelVars, verification } from "../db/schema";
 import { errorResponse, HttpError, notFound } from "../errors";
 import { newId } from "../ids";
 import type { Logger } from "../log";
 import { audit, writeAuditRow } from "../services/audit";
+import { liveSecrets } from "../services/shared-keys";
 import type { Vercel } from "../vercel";
 import { explainVercelError, VercelError } from "../vercel/client";
 import { checkDeploy } from "../vercel/deploy";
@@ -49,6 +42,7 @@ import {
   setLink,
   type WriteAudit,
 } from "../vercel/links";
+import { requireSession } from "./session";
 import { parseJson } from "./validate";
 
 /** Vercel accepts the code for this long. */
@@ -68,10 +62,9 @@ async function asking<T>(call: Promise<T>): Promise<T> {
   }
 }
 
-/** Where secrets go is decided by a signed-in person. A token never can, whatever its scope. */
+/** Where secrets go is decided by a signed-in person. */
 function requireManager(c: Context<AppEnv>, org: { id: string; role: Role }): string {
-  const p = c.get("principal");
-  if (p.kind !== "session") throw new HttpError(403, "forbidden", "Sign in to the dashboard to do that.");
+  const p = requireSession(c);
   authorize(p, "vercel.manage", { orgId: org.id }, org.role);
   return p.userId;
 }
@@ -79,7 +72,7 @@ function requireManager(c: Context<AppEnv>, org: { id: string; role: Role }): st
 function requireConnection(db: Db, orgId: string): Connection {
   const conn = connectionOf(db, orgId);
   if (!conn) throw conflict("Connect Vercel first.");
-  if (conn.brokenAt) throw conflict("Vercel no longer lets hush in. Connect Vercel again.");
+  if (conn.brokenAt) throw conflict("hush stopped sending to Vercel. Connect Vercel again.");
   return conn;
 }
 
@@ -96,9 +89,8 @@ export function vercelRoutes(db: Db, { confirm }: Pick<Auth, "confirm">, { clien
 
   app.get("/", (c) => {
     const org = c.get("org");
-    const principal = c.get("principal");
-    authorize(principal, "project.read", { orgId: org.id }, org.role);
-    if (principal.kind !== "session") throw new HttpError(403, "forbidden", "Sign in to the dashboard to do that.");
+    authorize(c.get("principal"), "project.read", { orgId: org.id }, org.role);
+    requireSession(c);
     const conn = connectionOf(db, org.id);
     const body: VercelStatusResponse = {
       connection: conn
@@ -120,22 +112,7 @@ export function vercelRoutes(db: Db, { confirm }: Pick<Auth, "confirm">, { clien
     const userId = requireManager(c, org);
     await confirm.check(userId, await parseJson(c, confirmSchema));
     const state = randomBytes(32).toString("base64url");
-    const now = new Date();
-    db.transaction((tx) => {
-      tx.delete(verification)
-        .where(eq(verification.identifier, stateId(userId)))
-        .run();
-      tx.insert(verification)
-        .values({
-          id: newId(),
-          identifier: stateId(userId),
-          value: `${hash(state)}:${org.id}`,
-          expiresAt: new Date(now.getTime() + CONNECT_MS),
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-    });
+    keepVerification(db, stateId(userId), `${hash(state)}:${org.id}`, CONNECT_MS);
     c.header("Cache-Control", "private, no-store");
     return c.json({ url: client.installUrl(state) });
   });
@@ -246,7 +223,7 @@ export function projectVercelRoutes(db: Db, { client, sync }: Vercel) {
         const env = envs[target];
         if (!env) continue;
         const existing = await asking(client.listEnv(conn, vercel.id, target));
-        const keys = db.select({ key: secrets.key }).from(secrets).where(eq(secrets.environmentId, env.id)).all();
+        const keys = liveSecrets(db, { orgId: org.id, environmentId: env.id });
         const mine = (key: string) => sent.some((v) => v.target === target && v.key === key);
         const plan = planVercelPush(
           keys.map((k) => k.key),
@@ -345,13 +322,12 @@ export function vercelCompleteRoutes(
   const expired = () => conflict("This link from Vercel has expired. Start again from hush.");
 
   app.post("/vercel/complete", async (c) => {
-    const p = c.get("principal");
-    if (p.kind !== "session") throw new HttpError(403, "forbidden", "Sign in to the dashboard to do that.");
+    const p = requireSession(c);
     const { code, state } = await parseJson(c, completeVercelSchema);
     // Works once, and only for the person who started it.
     const started = db
       .delete(verification)
-      .where(and(eq(verification.identifier, stateId(p.userId))))
+      .where(eq(verification.identifier, stateId(p.userId)))
       .returning()
       .get();
     const [known, orgId = ""] = started?.value.split(":") ?? [];

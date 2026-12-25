@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import { DEFAULT_API_URL, type MeResponse } from "@hush/shared";
 import { CliError, EXIT } from "./errors";
 import { getMe } from "./http";
+import { tokenAccount, tokenKeychain } from "./keychain";
 
 export type ProjectFile = {
   api?: string;
@@ -16,7 +17,14 @@ export type ProjectFile = {
   push?: { vercel?: string[] };
 };
 
-type HostEntry = { token: string; tokenId: string; orgSlug: string };
+type HostEntry = {
+  /** Left out when the system keychain holds it. */
+  token?: string;
+  tokenId: string;
+  orgSlug: string;
+  /** Made by signing in through the browser, so nobody else uses this token. */
+  login?: true;
+};
 export type Credentials = { version: 1; hosts: Record<string, HostEntry> };
 
 export type TokenInfo = {
@@ -160,13 +168,60 @@ export function resolveApiUrl(flag: string | undefined, pf: ProjectFile | undefi
   return DEFAULT_API_URL;
 }
 
+/** Keeps the token in the system keychain, or in the credentials file when there is none. Says which. */
+export async function saveLogin(
+  apiUrl: string,
+  { token, ...entry }: HostEntry & { token: string },
+  env = process.env,
+): Promise<"keychain" | "file"> {
+  const dir = configDir(env);
+  const keychain = tokenKeychain(env);
+  const account = tokenAccount(dir, apiUrl);
+  let kept = false;
+  if (keychain) {
+    try {
+      await keychain.set(account, token);
+      kept = (await keychain.get(account)) === token;
+    } catch {
+      // No keychain here, as on a server.
+    }
+  }
+  const creds = readCredentials(env);
+  creds.hosts[apiUrl] = kept ? entry : { token, ...entry };
+  writeCredentials(creds, env);
+  return kept ? "keychain" : "file";
+}
+
+export async function forgetLogin(apiUrl: string, env = process.env): Promise<void> {
+  const creds = readCredentials(env);
+  if (!Object.hasOwn(creds.hosts, apiUrl)) return;
+  const dir = configDir(env);
+  await tokenKeychain(env)?.del(tokenAccount(dir, apiUrl));
+  delete creds.hosts[apiUrl];
+  writeCredentials(creds, env);
+}
+
+async function storedToken(apiUrl: string, entry: HostEntry, env: NodeJS.ProcessEnv): Promise<string> {
+  if (entry.token) return entry.token;
+  const dir = configDir(env);
+  const token = await tokenKeychain(env)
+    ?.get(tokenAccount(dir, apiUrl))
+    .catch(() => null);
+  if (token) return token;
+  throw new CliError(
+    "couldn't read your sign-in from the system keychain. Unlock it and try again, or run hush login. Over SSH, set HUSH_TOKEN",
+    EXIT.auth,
+  );
+}
+
 /** `HUSH_TOKEN` > credentials for the resolved API URL. */
-export function resolveTokenInfo(apiUrl: string, env = process.env): TokenInfo {
+export async function resolveTokenInfo(apiUrl: string, env = process.env): Promise<TokenInfo> {
   const envTok = nonEmpty(env.HUSH_TOKEN);
   if (envTok) return { token: envTok, fromEnv: true };
   const entry = readCredentials(env).hosts[apiUrl];
   if (entry) {
-    return { token: entry.token, tokenId: entry.tokenId, credOrgSlug: entry.orgSlug, fromEnv: false };
+    const token = await storedToken(apiUrl, entry, env);
+    return { token, tokenId: entry.tokenId, credOrgSlug: entry.orgSlug, fromEnv: false };
   }
   throw new CliError(
     `not logged in to ${apiUrl}; run: ${apiUrl === DEFAULT_API_URL ? "hush login" : `hush login --api ${apiUrl}`}`,
@@ -218,7 +273,7 @@ export async function resolveTarget(
   const env = opts.env ?? process.env;
   const pf = findProjectFile(opts.cwd)?.data;
   const apiUrl = resolveApiUrl(flags.api, pf, env);
-  const tokenInfo = resolveTokenInfo(apiUrl, env);
+  const tokenInfo = await resolveTokenInfo(apiUrl, env);
   const project = resolveProject(flags.project, pf, env);
   const envSlug = resolveEnv(flags.env, pf, env);
   const org = await resolveOrg(flags.org, pf, apiUrl, tokenInfo, { env, fetchMe: opts.fetchMe });
@@ -245,7 +300,7 @@ export async function resolveOrgContext(
   const env = opts.env ?? process.env;
   const pf = findProjectFile(opts.cwd)?.data;
   const apiUrl = resolveApiUrl(flags.api, pf, env);
-  const tokenInfo = resolveTokenInfo(apiUrl, env);
+  const tokenInfo = await resolveTokenInfo(apiUrl, env);
   const org = await resolveOrg(flags.org, pf, apiUrl, tokenInfo, { env, fetchMe: opts.fetchMe });
   return {
     apiUrl,

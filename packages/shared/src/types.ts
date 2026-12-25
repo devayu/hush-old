@@ -58,6 +58,13 @@ export const AUDIT_ACTIONS = {
   "secret.restore": "writes",
   "secrets.batch": "writes",
   "secrets.copy": "writes",
+  "secret.link": "writes",
+  "secret.unlink": "writes",
+  "keys.ask": "writes",
+  "keys.ask_open": "writes",
+  "keys.ask_fill": "writes",
+  "keys.ask_cancel": "writes",
+  "keys.ask_report": "writes",
   "kek.rotate": "writes",
   "vercel.connect": "writes",
   "vercel.disconnect": "writes",
@@ -134,6 +141,37 @@ export type AuditEvent = {
   requestId: string | null;
   metadata: Record<string, unknown> | null;
 };
+
+/** Answer to a computer that wants to sign in. It opens `url` and shows `code`, which the page shows too. */
+export type CliLoginStarted = {
+  id: string;
+  /** Only this computer has it. Needed to ask how the request is going. */
+  secret: string;
+  code: string;
+  url: string;
+  expiresInSeconds: number;
+  pollSeconds: number;
+};
+
+/** `sealed` holds a `CliLoginGrant` that only the computer that asked can open. */
+export type CliLoginPoll =
+  | { status: "pending" }
+  | { status: "denied" }
+  | { status: "expired" }
+  | { status: "approved"; sealed: string };
+
+export type CliLoginGrant = { token: string; tokenId: string; orgSlug: string; email: string };
+
+/** What the approval page shows. `device` is the computer's own word for itself. */
+export type CliLoginRequest = {
+  code: string;
+  device: string;
+  ip: string | null;
+  createdAt: string;
+  status: "pending" | "approved" | "denied";
+};
+
+export const cliLoginContext = (id: string): string => `cli-login/${id}`;
 
 export type AuditListResponse = {
   events: AuditEvent[];
@@ -256,10 +294,15 @@ export type MatrixEnvSummary = {
   revision: number;
 };
 
+/** Where a linked key takes its value from. */
+export type SharedSource = { key: string; env: string };
+
 export type MatrixCell = {
+  /** For a linked key, the version of the shared key. */
   version: number;
   updatedAt: string;
   updatedBy: ActorSnapshot;
+  shared?: SharedSource;
 };
 
 export type MatrixKeyRow = {
@@ -274,12 +317,52 @@ export type MatrixResponse = {
   missingByEnv: Record<string, string[]>;
 };
 
-export type SecretMetaItem = {
-  key: string;
-  version: number;
-  updatedAt: string;
-  updatedBy: ActorSnapshot;
+export type SecretMetaItem = MatrixCell & { key: string };
+
+/** `GET /v1/orgs/:org/shared` */
+export type SharedKeysResponse = {
+  environments: { slug: string; name: string }[];
+  keys: SharedKeyItem[];
 };
+
+export type SharedKeyItem = {
+  key: string;
+  /** By environment. Null where the key has no value. */
+  values: Record<string, MatrixCell | null>;
+  usedBy: SharedKeyUse[];
+  /** The last time an app, a person or Vercel got the value through a project. */
+  lastRead: { at: string; project: string; env: string; by: string | null } | null;
+};
+
+/** `key` in `project`/`env` has the value that the shared key has in `sharedEnv`. */
+export type SharedKeyUse = { project: string; env: string; key: string; sharedEnv: string };
+
+/** `GET E/key-requests`: links that ask someone for keys and still work. */
+export type KeyRequestItem = {
+  id: string;
+  keys: string[];
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string;
+  /** When someone first opened the link. */
+  openedAt: string | null;
+};
+export type KeyRequestsResponse = { requests: KeyRequestItem[] };
+/** `POST E/key-requests`. The address is in this answer only: hush keeps a hash of the secret in it. */
+export type KeyRequestCreated = { id: string; url: string; expiresAt: string };
+/** `POST /key-requests/open`: what the person with the link sees. */
+export type KeyRequestOpened = {
+  id: string;
+  /** The address of the account that asks. */
+  from: string;
+  project: string;
+  env: string;
+  keys: string[];
+  expiresAt: string;
+  publicKey: string;
+};
+
+export type LinkSecretsResponse = { linked: string[]; unchanged: string[]; revision: number };
 
 export type SecretsListResponse = {
   revision: number;
@@ -344,6 +427,8 @@ export type TokenMeta = {
   revokedAt: string | null;
   /** Email the owner about use from a new network or unusually broad reads. */
   alerts: boolean;
+  /** The token that made this one, if a token did. Revoking that one revokes this one too. */
+  parentId: string | null;
 };
 
 export type TokensListResponse = {

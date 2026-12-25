@@ -59,7 +59,7 @@ export function useActionFailure(): (e: ActionError | "network") => boolean {
       return true;
     }
     if (e.status === 401) {
-      window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname)}`);
+      window.location.assign(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
       return true;
     }
     return false;

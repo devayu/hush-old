@@ -14,7 +14,9 @@ export function slugify(name: string): string {
     .replace(/-+$/, "");
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+export const pad2 = (n: number) => String(n).padStart(2, "0");
 
 /** "3 Dec 2026" (local time). */
 export function formatDate(iso: string): string {
@@ -25,8 +27,7 @@ export function formatDate(iso: string): string {
 /** Full timestamp for tooltips: "3 Dec 2026, 14:02:37". */
 export function formatTimestamp(iso: string): string {
   const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${formatDate(iso)}, ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  return `${formatDate(iso)}, ${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
 }
 
 /** Short relative time: "just now", "5m ago", "2h ago", "3d ago", then the date. */
@@ -48,7 +49,7 @@ export function joinList(items: string[]): string {
   return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
 }
 
-export type EnvCellState = "set" | "missing" | "empty";
+type EnvCellState = "set" | "missing" | "empty";
 
 /** Reads the server's missingCount; never derives "behind" from raw counts. */
 export function envCellState(env: Pick<ProjectEnvStat, "secretCount" | "missingCount">): EnvCellState {
@@ -57,7 +58,7 @@ export function envCellState(env: Pick<ProjectEnvStat, "secretCount" | "missingC
   return "set";
 }
 
-export type EnvSummary =
+type EnvSummary =
   | { kind: "none"; text: "No secrets" }
   | { kind: "ok"; text: "All set" }
   | { kind: "behind"; env: string; missing: number };
@@ -81,7 +82,7 @@ export function filterProjects<T extends { name: string; slug: string }>(project
 
 const DAY = 86_400_000;
 
-export type TokenStatus =
+type TokenStatus =
   | { kind: "revoked" }
   | { kind: "expired" }
   | { kind: "active" }
@@ -122,4 +123,9 @@ export function parseDays(raw: string): number | null {
   if (!/^\d+$/.test(s)) return null;
   const n = Number.parseInt(s, 10);
   return n >= 1 ? n : null;
+}
+
+/** Every token that goes when `id` is revoked: the ones it made, the ones those made, and so on. */
+export function tokensMadeWith<T extends { id: string; parentId: string | null }>(tokens: T[], id: string): T[] {
+  return tokens.filter((t) => t.parentId === id).flatMap((t) => [t, ...tokensMadeWith(tokens, t.id)]);
 }

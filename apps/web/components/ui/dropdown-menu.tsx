@@ -10,7 +10,7 @@ const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
 const DropdownMenuRadioGroup = DropdownMenuPrimitive.RadioGroup;
 
 const itemBase =
-  "relative flex h-8 cursor-default select-none items-center gap-2 rounded-none px-2 type-body text-foreground outline-none transition-[background-color] duration-100 data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-hover [&_svg]:size-4 [&_svg]:shrink-0";
+  "relative flex h-8 cursor-default select-none items-center gap-2 rounded-none px-2 type-body text-foreground outline-none transition-[background-color] duration-100 data-[disabled]:pointer-events-none data-[disabled]:opacity-(--disabled) data-[highlighted]:bg-hover [&_svg]:size-4 [&_svg]:shrink-0";
 
 function DropdownMenuContent({
   className,

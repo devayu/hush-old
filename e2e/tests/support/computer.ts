@@ -11,7 +11,7 @@ const SHIPPED = join(REPO, "apps/web/public/cli/hush.cjs");
 const SOURCE = join(REPO, "apps/cli/src/index.ts");
 const exec = promisify(execFile);
 
-export type Ran = { code: number; stdout: string; stderr: string };
+type Ran = { code: number; stdout: string; stderr: string };
 type RunOptions = { input?: string; cwd?: string; env?: Record<string, string> };
 
 /** Someone's computer: an empty home folder and the hush command in it. */
@@ -23,7 +23,7 @@ export async function newComputer(apiUrl: string) {
   async function run(cmd: string, args: string[], { input = "", cwd = app, env = {} }: RunOptions = {}): Promise<Ran> {
     const done = exec(cmd, args, {
       cwd,
-      env: { PATH: process.env.PATH ?? "", HOME: home, HUSH_API_URL: apiUrl, ...env },
+      env: { PATH: process.env.PATH ?? "", HOME: home, HUSH_API_URL: apiUrl, HUSH_NO_BROWSER: "1", ...env },
       timeout: 25_000,
     });
     done.child.stdin?.on("error", () => {});
@@ -36,6 +36,39 @@ export async function newComputer(apiUrl: string) {
     }
   }
 
+  /** A command that waits for the person. `said` settles once it has printed what `pattern` looks for. */
+  function start(cmd: string, args: string[], env: Record<string, string>) {
+    const child = execFile(cmd, args, {
+      cwd: app,
+      env: { PATH: process.env.PATH ?? "", HOME: home, HUSH_API_URL: apiUrl, HUSH_NO_BROWSER: "1", ...env },
+      timeout: 60_000,
+    });
+    child.stdin?.end();
+    let output = "";
+    const done = new Promise<{ code: number | null; output: string }>((resolve) =>
+      child.on("close", (code) => resolve({ code, output })),
+    );
+    const said = (pattern: RegExp) =>
+      new Promise<string>((resolve, reject) => {
+        const look = () => {
+          const found = output.match(pattern)?.[1];
+          if (found) resolve(found);
+        };
+        child.stderr?.on("data", look);
+        void done.then(() => reject(new Error(`ended without ${pattern}: ${output}`)));
+        look();
+      });
+    for (const stream of [child.stdout, child.stderr]) {
+      stream?.setEncoding("utf8");
+      stream?.prependListener("data", (text: string) => {
+        output += text;
+      });
+    }
+    return { said, done };
+  }
+
+  const keychain = { NODE_ENV: "test", HUSH_TEST_KEYCHAIN_FILE: join(home, "keychain.json") };
+
   return {
     home,
     /** The folder commands run in. */
@@ -47,8 +80,10 @@ export async function newComputer(apiUrl: string) {
     hushWithCache: (args: string[], options: RunOptions = {}) =>
       run("bun", [SOURCE, ...args], {
         ...options,
-        env: { NODE_ENV: "test", HUSH_TEST_KEYCHAIN_FILE: join(home, "keychain.json"), ...options.env },
+        env: { ...keychain, ...options.env },
       }),
+    /** `hush login`, waiting for an answer in the browser. */
+    login: () => start("bun", [SOURCE, "login"], keychain),
     remove: () => rm(home, { recursive: true, force: true }),
   };
 }

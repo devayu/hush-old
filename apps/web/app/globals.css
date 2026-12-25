@@ -10,10 +10,6 @@
 /* The same surface and ink tokens apply to both the workspace and portals. */
 :root {
   --cobalt: #1025df;
-  --radius-pane: 0px;
-  --radius-plate: 0px;
-  --radius-ctrl: 0px;
-  --radius: 0px;
   color-scheme: light;
   --background: #f5f6fc;
   --chrome: #f7f8ff;
@@ -23,7 +19,8 @@
   --hover: #e6ebfa;
   --selected: var(--cobalt);
   --line: #dee2f1;
-  --frame: #a5a5ae;
+  /* Outlines of controls: at least 3:1 on every reading surface. */
+  --frame: #878792;
   --frame-strong: #61616d;
   --dither: #686873;
   --shadow-ink: #08080b;
@@ -34,6 +31,8 @@
   --foreground-3: #62626c;
   --accent: var(--cobalt);
   --accent-text: var(--cobalt);
+  /* Bars, set squares and icons that stand on a reading surface without a label of their own. */
+  --mark: var(--cobalt);
   --primary: var(--cobalt);
   --primary-foreground: white;
   --destructive: #c02048;
@@ -46,6 +45,8 @@
   --secret: #e6ebfa;
   --revealed: #f5f5f6;
   --ring: var(--accent);
+  /* Opacity of a control that can't be used. Its label still has to be read. */
+  --disabled: 0.6;
 }
 
 .dark {
@@ -57,7 +58,7 @@
   --elevated: #202331;
   --hover: #282d40;
   --line: #303447;
-  --frame: #565d75;
+  --frame: #717995;
   --frame-strong: #9797a2;
   --dither: #acacb6;
   --shadow-pane: 0 3px 0 #0a0b12, 0 12px 32px -18px #0008;
@@ -65,10 +66,11 @@
   --foreground: #f6f6f7;
   --foreground-2: #d2d2d8;
   --foreground-3: #ababb5;
+  --mark: #5470ff;
   --accent: var(--foreground);
   --accent-text: var(--foreground);
-  --destructive: #be1742;
-  --destructive-hover: #a71236;
+  --destructive: #d62c54;
+  --destructive-hover: #be1742;
   --destructive-text: #ff9bae;
   --destructive-subtle: #451623;
   --warning: #ffc15f;
@@ -85,16 +87,10 @@
   --color-foreground: var(--foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-muted-foreground: var(--foreground-3);
   --color-border: var(--line);
-  --color-input: var(--frame);
-  --color-popover: var(--elevated);
-  --color-popover-foreground: var(--foreground);
-  --color-card: var(--surface);
-  --color-card-foreground: var(--foreground);
   --color-ring: var(--ring);
 
-  /* hush optical semantic tokens */
+  /* hush */
   --color-chrome: var(--chrome);
   --color-plate: var(--plate);
   --color-surface: var(--surface);
@@ -104,10 +100,10 @@
   --color-line: var(--line);
   --color-frame: var(--frame);
   --color-frame-strong: var(--frame-strong);
-  --color-dither: var(--dither);
   --color-shadow-ink: var(--shadow-ink);
   --color-foreground-2: var(--foreground-2);
   --color-foreground-3: var(--foreground-3);
+  --color-mark: var(--mark);
   --color-accent: var(--accent);
   --color-accent-text: var(--accent-text);
   --color-destructive: var(--destructive);
@@ -187,8 +183,7 @@
 }
 
 /*
- * Type roles. Departure Mono is locked strictly to exact integer multiples of 11px
- * (11px telemetry, 22px display/stats/wordmark, 33px page titles) so stems stay crisp.
+ * Type roles. Departure Mono only renders cleanly at multiples of 11px.
  */
 @utility type-pixel-33 {
   font-family: var(--font-pixel);
@@ -361,9 +356,9 @@
   }
 }
 
-/* Pixel face: smoothing off strictly on exact 11px-grid roles. */
+/* No smoothing for the pixel face. Only right at multiples of 11px. */
 @layer components {
-  :where(.font-pixel, .type-pixel-33, .type-pixel-22, .type-pixel-11) {
+  :where(.type-pixel-33, .type-pixel-22, .type-pixel-11) {
     -webkit-font-smoothing: none;
     -moz-osx-font-smoothing: auto;
     font-synthesis: none;
@@ -417,11 +412,9 @@
 }
 
 /*
- * Architectural Extended-Rule Drafting Frames (.draft-frame & .draft-btn) and Optical Layers.
- * Wrapped in @layer components so Tailwind v4 utility classes like `fixed` (dialogs) and
- * `sticky` (table headers, banners) always override `position: relative` cleanly.
- * IMPORTANT: Never apply overflow:hidden directly to an element with .draft-frame or .draft-btn;
- * clip inner content on a child wrapper instead.
+ * Frames whose hairlines extend past the corners, and the panes and floating layers built on them.
+ * In @layer components so that utilities like `fixed` (dialogs) and `sticky` (banners) win over `position: relative`.
+ * Never put overflow:hidden on .draft-frame, .draft-btn or .optical-pane: it cuts the hairlines off. Clip a child instead.
  */
 @layer components {
   .draft-frame {
@@ -471,13 +464,16 @@
     z-index: 1;
     transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
   }
+  /* Always drawn at the full 7px and clipped, so growing them does not lay out the page again. */
   .draft-btn::before {
-    inset: 0 calc(var(--draft-ext) * -1);
+    inset: 0 -7px;
+    clip-path: inset(0 calc(7px - var(--draft-ext)));
     border-top: 1px solid var(--draft-line);
     border-bottom: 1px solid var(--draft-line);
   }
   .draft-btn::after {
-    inset: calc(var(--draft-ext) * -1) 0;
+    inset: -7px 0;
+    clip-path: inset(calc(7px - var(--draft-ext)) 0);
     border-left: 1px solid var(--draft-line);
     border-right: 1px solid var(--draft-line);
   }
@@ -489,7 +485,7 @@
 
   .draft-btn-primary {
     font-weight: 600;
-    --draft-line: var(--primary);
+    --draft-line: var(--mark);
   }
   .draft-btn-inverse {
     font-weight: 600;
@@ -503,12 +499,11 @@
   }
 
   /*
-   * Outer workspace frames and tabs.
-   * Sharp 0px corners with protruding architectural drafting hairlines. Never nest blur inside.
+   * The frame around a block of the workspace.
    */
   .optical-pane {
     --draft-ext: 7px;
-    --draft-line: color-mix(in srgb, var(--frame) 45%, transparent);
+    --draft-line: color-mix(in srgb, var(--frame) 36%, transparent);
     position: relative;
     border-radius: 0;
     background-color: var(--plate);
@@ -601,6 +596,23 @@
   }
 }
 
+/* High contrast replaces every background, so what a fill says needs a line or a system colour. */
+@media (forced-colors: active) {
+  :is(a[aria-current="page"], [data-slot="toggle-group-item"][data-state="on"]) {
+    text-decoration: underline 2px;
+    text-underline-offset: 3px;
+  }
+  .bg-current {
+    background-color: CanvasText;
+  }
+  .bg-mark {
+    background-color: Highlight;
+  }
+  svg[class*="text-"] {
+    color: inherit;
+  }
+}
+
 /* White ink on cobalt. Dialogs and menus render in a portal, outside of it. */
 .masthead,
 .on-cobalt {
@@ -656,11 +668,15 @@
 .masthead .q-tab {
   color: #ffffffca;
 }
-.masthead .q-tab:is([aria-current="page"], :hover, :focus-visible) {
+.masthead .q-tab:is([data-shown], :hover, :focus-visible) {
   color: white;
 }
 .masthead .q-glide-indicator {
   z-index: 1;
+}
+/* Clear of the white line, which is already under the tab that was pressed. */
+.masthead .q-tab > [data-nav-pending] {
+  inset: auto 8px 10px;
 }
 
 /* Where the canvas can't draw, the cropped sides of the portrait fade out instead of breaking into blocks. */

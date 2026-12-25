@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LIMITS, RESERVED_KEY_PREFIX, RESERVED_PROJECT_SLUGS, SECRET_KEY_RE, SLUG_RE } from "./names";
+import { LIMITS, RESERVED_KEY_PREFIX, RESERVED_PROJECT_SLUGS, SECRET_KEY_RE, SHARED_PROJECT, SLUG_RE } from "./names";
 import { AUDIT_GROUPS } from "./types";
 
 // Zod tries `eval` for speed. The dashboard forbids it, and each attempt is reported as a policy violation.
@@ -11,7 +11,9 @@ export const displayNameSchema = z
   .string()
   .trim()
   .min(1, "Name is required.")
-  .max(120, "Name must be at most 120 characters.");
+  .max(120, "Name must be at most 120 characters.")
+  // Names end up in terminals, where these could move the cursor and hide a line.
+  .regex(/^[^\p{Cc}\p{Bidi_Control}]*$/u, "Name can't contain control characters.");
 
 export const secretKeySchema = z
   .string()
@@ -81,6 +83,40 @@ export const copySecretsSchema = z.object({
   overwrite: z.boolean().optional().default(false),
 });
 
+export const linkSecretsSchema = z.object({
+  links: z
+    .array(
+      z.object({
+        /** The name in this environment. */
+        key: secretKeySchema,
+        /** The shared key it takes its value from. */
+        shared: z.object({ key: secretKeySchema, env: slugSchema }),
+      }),
+    )
+    .min(1)
+    .max(100, "Link at most 100 keys at a time."),
+  /** Puts a link in the place of a value or another link. Without it such a key is a 409 and nothing changes. */
+  replace: z.boolean().optional().default(false),
+});
+
+export const askKeysSchema = z.object({
+  keys: z
+    .array(secretKeySchema)
+    .min(1, "Name at least one key.")
+    .max(LIMITS.keysPerRequest, `Ask for at most ${LIMITS.keysPerRequest} keys at a time.`)
+    .refine((keys) => new Set(keys).size === keys.length, "Name each key once."),
+});
+
+const requestSecretSchema = z.string().regex(/^[A-Za-z0-9_-]{32}$/);
+export const openKeyRequestSchema = z.object({ secret: requestSecretSchema });
+export const fillKeyRequestSchema = z.object({ secret: requestSecretSchema, sealed: z.string().min(1) });
+/** Inside the box. */
+export const keyRequestValuesSchema = z.object({
+  values: z
+    .record(secretKeySchema, secretValueSchema)
+    .refine((v) => Object.keys(v).length > 0, "Enter at least one value."),
+});
+
 export const tokenScopeSchema = z.enum(["read", "write"]);
 
 /** What a browser returns after someone uses a passkey. The API verifies every field it relies on. */
@@ -129,6 +165,16 @@ export const createTokenSchema = z
     }
   });
 
+/** What a computer sends to start signing in through the browser. `publicKey` is the key its token will be locked to. */
+export const startCliLoginSchema = z.object({
+  publicKey: z.string().regex(/^[A-Za-z0-9_-]{87}$/, "Invalid key."),
+  device: z.string().max(255),
+});
+
+export const pollCliLoginSchema = z.object({ secret: z.string().min(1).max(128) });
+
+export const approveCliLoginSchema = z.object({ scope: tokenScopeSchema, ...confirmSchema.shape });
+
 /** Turning alerts off needs proof of identity; turning them on does not. */
 export const updateTokenSchema = z.object({ alerts: z.boolean(), ...confirmSchema.shape });
 
@@ -162,7 +208,7 @@ export const auditGroupSchema = z.enum(AUDIT_GROUPS);
 
 export const auditQuerySchema = z.object({
   group: auditGroupSchema.optional(),
-  project: slugSchema.optional(),
+  project: slugSchema.or(z.literal(SHARED_PROJECT)).optional(),
   cursor: z.string().min(1).max(128).optional(),
   limit: z
     .string()

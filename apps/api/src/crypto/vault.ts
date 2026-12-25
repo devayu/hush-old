@@ -11,7 +11,7 @@ import type { MasterKeys } from "./master";
 import { openWithRecovery, sealForRecovery } from "./recovery";
 
 type EnvRef = { orgId: string; environmentId: string };
-export type EnvironmentKey = typeof environmentKeys.$inferSelect;
+type EnvironmentKey = typeof environmentKeys.$inferSelect;
 
 const CHECK_OK_MS = 60_000;
 const CHECK_FAILED_MS = 10_000;
@@ -83,10 +83,19 @@ export function createVault(db: Db, keys: MasterKeys, log: Logger = silentLogger
     }
   }
 
-  /** For opening values. */
-  async function read<T>(ref: EnvRef, fn: (kr: Keyring) => T | Promise<T>): Promise<T> {
-    const row = find(ref.environmentId);
-    return row ? using(row, fn) : fn({ primaryId: "", keys: keys.local.keys });
+  /** For opening values, of one environment or of several at once. */
+  async function read<T>(ref: EnvRef | EnvRef[], fn: (kr: Keyring) => T | Promise<T>): Promise<T> {
+    const rows = [ref].flat().flatMap((r) => find(r.environmentId) ?? []);
+    const opened = await Promise.allSettled(rows.map((row) => openEnvironmentKey(row, keys)));
+    const own = opened.flatMap((o) => (o.status === "fulfilled" ? [o.value] : []));
+    try {
+      const failed = opened.find((o) => o.status === "rejected");
+      if (failed) throw failed.reason;
+      const entries = rows.map((row, i): [string, Uint8Array] => [row.id, own[i] as Uint8Array]);
+      return await fn({ primaryId: "", keys: new Map([...keys.local.keys, ...entries]) });
+    } finally {
+      for (const key of own) key.fill(0);
+    }
   }
 
   /** For saving values. The environment's key is made on first use. */

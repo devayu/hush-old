@@ -1,5 +1,4 @@
 import type * as React from "react";
-import { cn } from "@/lib/utils";
 import { DitherBand } from "./dither";
 import { PixelHeading } from "./pixel-heading";
 import { PixelIcon } from "./pixel-icon";
@@ -17,10 +16,10 @@ type Props = {
 /** Keep the Bayer ramp below the action and clear of the copy. */
 export function EmptyState({ icon = "lock", title, body, action, caption, className }: Props) {
   return (
-    <ViewfinderFrame as="section" className={cn(className)}>
+    <ViewfinderFrame as="section" className={className}>
       <div className="overflow-hidden">
         <div className="flex flex-col items-center gap-4 px-5 pt-10 pb-7 text-center sm:pt-14 sm:pb-10">
-          <PixelIcon name={icon} className="mb-1 size-12 text-primary" />
+          <PixelIcon name={icon} className="mb-1 size-12 text-mark" />
           <PixelHeading
             size={22}
             as="h2"
@@ -32,7 +31,7 @@ export function EmptyState({ icon = "lock", title, body, action, caption, classN
           {action && <div className="mt-2">{action}</div>}
           {caption ? <p className="type-caption text-foreground-3 text-pretty">{caption}</p> : null}
         </div>
-        <DitherBand className="rotate-180 bg-primary opacity-50" />
+        <DitherBand className="rotate-180 bg-mark opacity-50" />
       </div>
     </ViewfinderFrame>
   );

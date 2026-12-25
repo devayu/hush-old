@@ -7,6 +7,7 @@ Real browser, real `hush` command, real API and the production build of the dash
 ```sh
 bun run e2e            # from the repo root: builds the dashboard, then runs everything
 bun run e2e outage     # one file
+HUSH_E2E_PORT=3250 bun run e2e   # while another run has ports 3210 and 3211
 ```
 
 First time only: `cd e2e && bun install && bun run browser`.
@@ -17,6 +18,7 @@ First time only: `cd e2e && bun install && bun run browser`.
 | ----------------------------------------------------------------------------- | ---------------- |
 | "API unreachable", slow or stuck pages, errors during an API deploy           | `outage`         |
 | cannot create an account, no code by mail, bot check                          | `sign-up`        |
+| `hush login` hangs, or its page won't connect the computer                    | `connect`        |
 | cannot sign in, signed out by itself, wrong page after sign-in                | `sign-in`        |
 | forgotten or changed password                                                 | `password`       |
 | authenticator codes, backup codes, lost phone                                 | `authenticator`  |
@@ -32,6 +34,7 @@ First time only: `cd e2e && bun install && bun run browser`.
 | who did what                                                                  | `audit`          |
 | the `hush` command, its exit codes, work without a connection, install script | `cli`            |
 | secrets not reaching Vercel, redeploy, connection lost                        | `vercel`         |
+| the first-load animation covers the page, plays again, or never plays         | `intro`          |
 | blocked scripts, sideways scrolling on a phone, dead links, theme             | `pages`          |
 
 ## When a test fails

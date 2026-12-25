@@ -64,6 +64,27 @@
       "when": 1798106586425,
       "tag": "0008_vercel_deploys",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1798177134308,
+      "tag": "0009_cli_login",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1798178415820,
+      "tag": "0010_shared_keys",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1798179843322,
+      "tag": "0011_key_requests",
+      "breakpoints": true
     }
   ]
 }

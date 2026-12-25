@@ -10,6 +10,7 @@ import { Page } from "@/components/q/page";
 import { PageHeader } from "@/components/q/page-header";
 import { Pane, PaneBar } from "@/components/q/pane";
 import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
+import { NavigationProgress } from "@/components/q/workspace-link";
 import { GuardedButton } from "@/components/q/write-guard";
 import { AddSecretForm } from "@/components/secrets/add-secret-row";
 import { AddValueDialog } from "@/components/secrets/add-value-dialog";
@@ -25,7 +26,7 @@ import { type CellTarget, DiffMatrix } from "./diff-matrix";
 
 type Named = { slug: string; name: string };
 
-/** `/[org]/[project]`: the comparison matrix (DESIGN §7). */
+/** `/[org]/[project]`: the comparison matrix. */
 export function MatrixView({
   org,
   project,
@@ -39,6 +40,7 @@ export function MatrixView({
   vercel?: React.ReactNode;
 }) {
   const router = useRouter();
+  const [opening, startOpening] = React.useTransition();
   const [sort, setSort] = React.useState<MatrixSort>("missing");
   const [focusedEnv, setFocusedEnv] = React.useState<string | null>(null);
   const [fillEnv, setFillEnv] = React.useState<string | null>(null);
@@ -69,6 +71,7 @@ export function MatrixView({
 
   const target = (env: string) => ({ org: org.slug, project: project.slug, env });
   const keysIn = (env: string) => matrix.keys.filter((k) => k.cells[env]).map((k) => k.key);
+  const linkedIn = (env: string) => matrix.keys.filter((k) => k.cells[env]?.shared).map((k) => k.key);
   const currentProject = {
     slug: project.slug,
     name: project.name,
@@ -124,7 +127,11 @@ export function MatrixView({
               closePanel();
               router.refresh();
             }}
-            onEditExisting={setEditKey}
+            onEditExisting={(key) => {
+              const shared = matrix.keys.find((row) => row.key === key)?.cells[addEnv]?.shared;
+              if (shared) router.push(`/${org.slug}/shared?key=${shared.key}`);
+              else setEditKey(key);
+            }}
           />
         </ViewfinderFrame>
       )}
@@ -144,10 +151,9 @@ export function MatrixView({
               matrix.keys.flatMap(({ key, cells }) => (cells[first] ? [[key, cells[first].version] as const] : [])),
             )
           }
+          linked={new Map(linkedIn(first).map((key) => [key, true]))}
           open
-          onOpenChange={(open) => {
-            if (!open) setPanel(null);
-          }}
+          onOpenChange={() => setPanel(null)}
         />
       )}
       {matrix.keys.length === 0 ? (
@@ -166,6 +172,7 @@ export function MatrixView({
         )
       ) : (
         <Pane as="section" aria-label="Matrix">
+          {opening ? <NavigationProgress className="top-0 bottom-auto z-20 text-accent-text" /> : null}
           <PaneBar>
             <MissingNudges items={nudges} onFill={setFillEnv} onCopyFrom={setCopyEnv} totalKeys={matrix.keys.length} />
             <ToggleGroup
@@ -233,7 +240,7 @@ export function MatrixView({
             rows={rows}
             totalKeys={matrix.keys.length}
             missingByEnv={matrix.missingByEnv}
-            onOpenSet={(t) => router.push(`${base}/${t.env}?key=${encodeURIComponent(t.key)}`)}
+            onOpenSet={(t) => startOpening(() => router.push(`${base}/${t.env}?key=${encodeURIComponent(t.key)}`))}
             onOpenMissing={setAdding}
           />
         </Pane>
@@ -243,17 +250,16 @@ export function MatrixView({
         <FillMissingSheet
           target={target(fillEnv)}
           keys={matrix.missingByEnv[fillEnv] ?? []}
-          open
-          onOpenChange={(o) => !o && setFillEnv(null)}
+          onClose={() => setFillEnv(null)}
         />
       ) : null}
       {copyEnv ? (
         <CopyFromDialog
           target={target(copyEnv)}
           targetKeys={keysIn(copyEnv)}
+          linkedKeys={linkedIn(copyEnv)}
           currentProject={currentProject}
-          open
-          onOpenChange={(o) => !o && setCopyEnv(null)}
+          onClose={() => setCopyEnv(null)}
         />
       ) : null}
       <AddValueDialog

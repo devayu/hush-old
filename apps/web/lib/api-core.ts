@@ -25,7 +25,7 @@ export class ApiError extends Error {
   }
 }
 
-export type ApiFetchDeps = {
+type ApiFetchDeps = {
   apiUrl: string;
   proxySecret: string;
   fetch: typeof fetch;
@@ -39,7 +39,7 @@ export type ApiFetchInit = {
   headers?: Record<string, string>;
 };
 
-export type ApiFetch = <T>(path: string, init?: ApiFetchInit) => Promise<T>;
+type ApiFetch = <T>(path: string, init?: ApiFetchInit) => Promise<T>;
 
 const unreachable = (message: string) =>
   new ApiError({ status: 503, code: "api_unreachable", message: `The hush API is not responding (${message}).` });

@@ -435,6 +435,32 @@ describe("sync", () => {
     expect(s.vercel.calls.length).toBe(before);
   });
 
+  test("a shared key reaches Vercel, and so does a link that replaces a value of the same version", async () => {
+    const s = await setup();
+    await s.connect();
+    await s.makeProject("web", { API_KEY: "mine" });
+    const site = s.vercel.addProject("site");
+    await s.link("web", site.id);
+    await s.sync.run();
+    const sent = () => site.env.map((e) => [e.key, e.value]);
+    expect(sent()).toEqual([["API_KEY", "mine"]]);
+
+    // Version 1 as well, so only the id of the secret tells them apart.
+    await s.put("@shared", "prod", { API_KEY: "shared" });
+    const links = { links: [{ key: "API_KEY", shared: { key: "API_KEY", env: "prod" } }], replace: true };
+    expect((await s.call("POST", `${s.org}/projects/web/envs/prod/links`, links)).status).toBe(200);
+    await s.sync.run();
+    expect(sent()).toEqual([["API_KEY", "shared"]]);
+
+    await s.put("@shared", "prod", { API_KEY: "newer" });
+    await s.sync.run();
+    expect(sent()).toEqual([["API_KEY", "newer"]]);
+    const row = (await s.audit()).find((e) => e.action === "vercel.sync");
+    expect(row?.metadata).toMatchObject({ sent: ["API_KEY"], shared: ["API_KEY"] });
+    const used = (await s.call("GET", `${s.org}/shared`)).body as { keys: { lastRead: Json }[] };
+    expect(used.keys[0]?.lastRead).toMatchObject({ project: "web", env: "prod", by: "Vercel sync" });
+  });
+
   test("a write through the API starts it", async () => {
     const s = await linked();
     await s.put("shop", "prod", { A: "new" });

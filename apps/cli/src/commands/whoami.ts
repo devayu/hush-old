@@ -1,5 +1,6 @@
 import { type CommonFlags, findProjectFile, nonEmpty, resolveApiUrl, resolveTokenInfo } from "../config";
 import { getMe } from "../http";
+import { printable } from "../text";
 
 /**
  * `hush whoami [--json]`.
@@ -8,7 +9,7 @@ import { getMe } from "../http";
 export async function whoami(opts: CommonFlags & { json?: boolean }): Promise<number> {
   const pf = findProjectFile()?.data;
   const apiUrl = resolveApiUrl(opts.api, pf);
-  const tokenInfo = resolveTokenInfo(apiUrl);
+  const tokenInfo = await resolveTokenInfo(apiUrl);
   const me = await getMe(apiUrl, tokenInfo.token);
 
   const org = nonEmpty(opts.org) ?? nonEmpty(process.env.HUSH_ORG) ?? nonEmpty(pf?.org) ?? me.orgs[0]?.slug ?? null;
@@ -37,7 +38,7 @@ export async function whoami(opts: CommonFlags & { json?: boolean }): Promise<nu
   const lines = [
     `Email:       ${me.user.email}`,
     `Org:         ${org ?? "(none)"}`,
-    `Token:       ${me.token ? `${me.token.name} (${me.token.scope}, ${restriction})` : "(session)"}`,
+    `Token:       ${me.token ? `${printable(me.token.name)} (${me.token.scope}, ${restriction})` : "(session)"}`,
     `API:         ${apiUrl}`,
     `Project:     ${project ?? "(none)"}`,
     `Environment: ${environment ?? "(none)"}`,

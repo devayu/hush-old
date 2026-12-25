@@ -8,29 +8,18 @@ import type {
   TokenCreateResponse,
   TokensRevokedResponse,
 } from "@hush/shared";
-import { SLUG_RE } from "@hush/shared";
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
-import { type ActionResult, toActionError } from "@/lib/action-result";
+import type { ActionResult } from "@/lib/action-result";
 import { apiFetch } from "@/lib/api";
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from "@/lib/passkey";
+import { apiSend, run, slug } from "@/lib/run-action";
 import { SETUP_COOKIE } from "@/lib/setup";
 
 /** What a signed-in user gives to confirm it is them. `useProof` collects it. */
 export type Proof = { password?: string; code?: string; passkey?: Record<string, unknown> };
 
-function orgPath(org: string): string {
-  if (!SLUG_RE.test(org)) throw new Error("invalid org");
-  return `/v1/orgs/${encodeURIComponent(org)}`;
-}
-
-async function run<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
-  try {
-    return { ok: true, data: await fn() };
-  } catch (e) {
-    return { ok: false, error: toActionError(e) };
-  }
-}
+const orgPath = (org: string) => `/v1/orgs/${slug(org)}`;
 
 export async function createProjectAction(
   org: string,
@@ -42,7 +31,7 @@ export async function createProjectAction(
       body: { slug: input.slug, name: input.name },
     }),
   );
-  // These writes navigate away instead of refreshing. Drop preloaded project and environment lists.
+  // The page navigates away instead of refreshing, so drop the project lists it preloaded.
   if (result.ok) revalidatePath(`/${org}`, "layout");
   return result;
 }
@@ -59,7 +48,7 @@ export async function closeSetupAction(org: string): Promise<void> {
   });
 }
 
-export type CreateTokenInput = {
+type CreateTokenInput = {
   name: string;
   scope: "read" | "write";
   project: string | null;
@@ -90,11 +79,23 @@ export async function createTokenAction(
   return run(() => apiFetch<TokenCreateResponse>(`${orgPath(org)}/tokens`, { method: "POST", body }));
 }
 
+/** Answers a computer that is waiting in `hush login`. Its token goes to that computer, sealed, and never through here. */
+export async function approveComputerAction(
+  org: string,
+  id: string,
+  input: { scope: "read" | "write" } & Proof,
+): Promise<ActionResult<null>> {
+  return run(() =>
+    apiSend(`${orgPath(org)}/cli-logins/${encodeURIComponent(id)}/approve`, { method: "POST", body: input }),
+  );
+}
+
+export async function refuseComputerAction(id: string): Promise<ActionResult<null>> {
+  return run(() => apiSend(`/v1/cli-logins/${encodeURIComponent(id)}/deny`, { method: "POST" }));
+}
+
 export async function revokeTokenAction(org: string, id: string): Promise<ActionResult<null>> {
-  return run(async () => {
-    await apiFetch<undefined>(`${orgPath(org)}/tokens/${encodeURIComponent(id)}`, { method: "DELETE" });
-    return null;
-  });
+  return run(() => apiSend(`${orgPath(org)}/tokens/${encodeURIComponent(id)}`, { method: "DELETE" }));
 }
 
 export async function setTokenAlertsAction(
@@ -103,21 +104,17 @@ export async function setTokenAlertsAction(
   alerts: boolean,
   proof: Proof = {},
 ): Promise<ActionResult<null>> {
-  return run(async () => {
-    await apiFetch<undefined>(`${orgPath(org)}/tokens/${encodeURIComponent(id)}`, {
+  return run(() =>
+    apiSend(`${orgPath(org)}/tokens/${encodeURIComponent(id)}`, {
       method: "PATCH",
       body: { ...proof, alerts },
-    });
-    return null;
-  });
+    }),
+  );
 }
 
 /** Lets this session open more secrets for a while. */
 export async function confirmRevealsAction(proof: Proof): Promise<ActionResult<null>> {
-  return run(async () => {
-    await apiFetch<undefined>("/v1/me/confirm-reveals", { method: "POST", body: proof });
-    return null;
-  });
+  return run(() => apiSend("/v1/me/confirm-reveals", { method: "POST", body: proof }));
 }
 
 /** Revokes every active token the signed-in user owns, in all orgs. */
@@ -127,17 +124,11 @@ export async function revokeMyTokensAction(): Promise<ActionResult<TokensRevoked
 
 /** Emails a confirmation code to a user who has neither a password nor an authenticator. */
 export async function sendConfirmCodeAction(): Promise<ActionResult<null>> {
-  return run(async () => {
-    await apiFetch<undefined>("/v1/me/confirm-code", { method: "POST" });
-    return null;
-  });
+  return run(() => apiSend("/v1/me/confirm-code", { method: "POST" }));
 }
 
 export async function disconnectGithubAction(proof: Proof): Promise<ActionResult<null>> {
-  return run(async () => {
-    await apiFetch<undefined>("/v1/me/github/disconnect", { method: "POST", body: proof });
-    return null;
-  });
+  return run(() => apiSend("/v1/me/github/disconnect", { method: "POST", body: proof }));
 }
 
 export async function listPasskeysAction(): Promise<ActionResult<PasskeyListResponse>> {
@@ -160,28 +151,19 @@ export async function passkeyAddOptionsAction(
 }
 
 export async function addPasskeyAction(response: Record<string, unknown>): Promise<ActionResult<null>> {
-  return run(async () => {
-    await apiFetch<undefined>("/v1/me/passkeys", { method: "POST", body: { response } });
-    return null;
-  });
+  return run(() => apiSend("/v1/me/passkeys", { method: "POST", body: { response } }));
 }
 
 export async function removePasskeyAction(id: string, proof: Proof): Promise<ActionResult<null>> {
-  return run(async () => {
-    await apiFetch<undefined>(`/v1/me/passkeys/${encodeURIComponent(id)}/remove`, { method: "POST", body: proof });
-    return null;
-  });
+  return run(() => apiSend(`/v1/me/passkeys/${encodeURIComponent(id)}/remove`, { method: "POST", body: proof }));
 }
 
 /** The account, its projects and secrets are gone when this resolves. */
 export async function deleteAccountAction(proof: Proof): Promise<ActionResult<null>> {
-  return run(async () => {
-    await apiFetch<undefined>("/v1/me/delete", { method: "POST", body: proof });
-    return null;
-  });
+  return run(() => apiSend("/v1/me/delete", { method: "POST", body: proof }));
 }
 
-export type AuditQueryInput = {
+type AuditQueryInput = {
   project?: string | null;
   group?: AuditGroup | null;
   cursor?: string | null;

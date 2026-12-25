@@ -2,12 +2,14 @@ import {
   batchSecretsSchema,
   copySecretsSchema,
   LIMITS,
+  linkSecretsSchema,
   putSecretSchema,
   restoreSecretSchema,
   SEAL_BATCH,
   SEAL_HEADER,
   type SealedRevealResponse,
   type SecretRevealResponse,
+  SHARED_PROJECT,
   sealContext,
   sealedBodySchema,
   sealValue,
@@ -30,15 +32,31 @@ import {
   batchSecrets,
   copySecrets,
   deleteSecret,
+  linkSecrets,
   listSecretVersions,
   type OpenSecretFn,
   putSecret,
   resolveActor,
   restoreSecret,
   revealSecret,
+  unlinkSecret,
 } from "../services/secrets";
+import { readEnvironment } from "../services/shared-keys";
 import { listEnvironmentSecrets } from "../services/stats";
 import { parseBody, parseJson, parseValue } from "./validate";
+
+const reached = (out: { reached: string[] }) => (out.reached.length > 0 ? { reached: out.reached } : {});
+
+/** Whether the caller may use every shared key of the org. */
+function canReach(c: Context<AppEnv>): boolean {
+  const org = c.get("org");
+  try {
+    authorize(c.get("principal"), "secret.read", { orgId: org.id, projectId: SHARED_PROJECT }, org.role);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const badSealKey = () => new HttpError(400, "validation_failed", "This page is out of date. Reload it and try again.");
 
@@ -91,7 +109,12 @@ export function secretRoutes(db: Db, vault: Vault, reads: Reads, sealKeys: SealK
           ...ref,
           projectSlug: project.slug,
           environmentSlug: env.slug,
-          metadata: { created: out.created, updated: out.updated, deleted: out.deleted },
+          metadata: {
+            created: out.created,
+            updated: out.updated,
+            deleted: out.deleted,
+            ...reached(out),
+          },
         });
       }),
     );
@@ -141,9 +164,12 @@ export function secretRoutes(db: Db, vault: Vault, reads: Reads, sealKeys: SealK
     const dstRef = { orgId: org.id, projectId: project.id, environmentId: env.id };
     const actor = resolveActor(db, principal);
 
+    // Linking gives lasting access to a shared key, so it takes more than a token for one project.
+    const mayLink = canReach(c);
     const copy = (from: Keyring, to: Keyring) =>
       copySecrets(db, from, to, srcRef, dstRef, input.overwrite, actor, {
         openSecretFn,
+        mayLink,
         onTx: (tx, out) => {
           audit(tx, c, "secrets.copy", {
             ...dstRef,
@@ -154,11 +180,12 @@ export function secretRoutes(db: Db, vault: Vault, reads: Reads, sealKeys: SealK
               fromEnv: srcEnv.slug,
               copied: out.copied,
               skipped: out.skipped,
+              ...(out.linked.length > 0 ? { linked: out.linked } : {}),
             },
           });
         },
       });
-    const result = await vault.write(dstRef, (to) => vault.read(srcRef, (from) => copy(from, to)));
+    const result = await vault.write(dstRef, (to) => readEnvironment(db, vault, srcRef, (from) => copy(from, to)));
     return c.json(result);
   });
 
@@ -178,9 +205,10 @@ export function secretRoutes(db: Db, vault: Vault, reads: Reads, sealKeys: SealK
     if (session && !sealKey) throw badSealKey();
     reads.requireConfirmed(c);
     const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
-    const { value, ...rest } = await vault.read(ref, (kr) =>
+    const { secret, shared } = await readEnvironment(db, vault, ref, (kr) =>
       revealSecret(db, kr, ref, c.req.param("key"), openSecretFn),
     );
+    const { value, ...rest } = secret;
     const context = sealContext({ org: org.slug, project: project.slug, env: env.slug, key: rest.key });
     const sealed = sealKey
       ? await sealValue(value, sealKey, context).catch(() => {
@@ -189,12 +217,15 @@ export function secretRoutes(db: Db, vault: Vault, reads: Reads, sealKeys: SealK
       : null;
     const body: SecretRevealResponse | SealedRevealResponse = sealed ? { ...rest, sealed } : { ...rest, value };
     reads.reveal(c, env.id, rest.key);
-    audit(db, c, "secret.reveal", {
-      ...ref,
-      projectSlug: project.slug,
-      environmentSlug: env.slug,
-      secretKey: rest.key,
-    });
+    db.transaction((tx) =>
+      audit(tx, c, "secret.reveal", {
+        ...ref,
+        projectSlug: project.slug,
+        environmentSlug: env.slug,
+        secretKey: rest.key,
+        shared,
+      }),
+    );
     c.header("Cache-Control", "private, no-store");
     return c.json(body);
   });
@@ -220,7 +251,7 @@ export function secretRoutes(db: Db, vault: Vault, reads: Reads, sealKeys: SealK
             projectSlug: project.slug,
             environmentSlug: env.slug,
             secretKey: out.key,
-            metadata: { version: out.version },
+            metadata: { version: out.version, ...reached(out) },
           });
         },
       }),
@@ -240,7 +271,7 @@ export function secretRoutes(db: Db, vault: Vault, reads: Reads, sealKeys: SealK
     );
     const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
     deleteSecret(db, ref, c.req.param("key"), (tx, info) => {
-      audit(tx, c, "secret.delete", {
+      audit(tx, c, info.unlinked ? "secret.unlink" : "secret.delete", {
         ...ref,
         projectSlug: project.slug,
         environmentSlug: env.slug,
@@ -283,10 +314,62 @@ export function secretRoutes(db: Db, vault: Vault, reads: Reads, sealKeys: SealK
             projectSlug: project.slug,
             environmentSlug: env.slug,
             secretKey: info.key,
-            metadata: { fromVersion: info.fromVersion, version: info.version },
+            metadata: { fromVersion: info.fromVersion, version: info.version, ...reached(info) },
           });
         },
       }),
+    );
+    return c.json(result);
+  });
+
+  app.post("/links", async (c) => {
+    const org = c.get("org");
+    const project = c.get("project");
+    const env = c.get("environment");
+    const principal = c.get("principal");
+    authorize(principal, "secret.write", { orgId: org.id, projectId: project.id, environmentId: env.id }, org.role);
+    authorize(principal, "secret.read", { orgId: org.id, projectId: SHARED_PROJECT }, org.role);
+    const input = await parseJson(c, linkSecretsSchema);
+    const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
+    const result = linkSecrets(db, ref, input, resolveActor(db, principal), (tx, out) => {
+      for (const { key, shared, replaced } of out.made) {
+        audit(tx, c, "secret.link", {
+          ...ref,
+          projectSlug: project.slug,
+          environmentSlug: env.slug,
+          secretKey: key,
+          metadata: { shared: shared.key, sharedEnv: shared.env, replaced },
+        });
+      }
+    });
+    return c.json(result);
+  });
+
+  app.delete("/links/:key", async (c) => {
+    const org = c.get("org");
+    const project = c.get("project");
+    const env = c.get("environment");
+    const principal = c.get("principal");
+    const where = { orgId: org.id, projectId: project.id, environmentId: env.id };
+    authorize(principal, "secret.write", where, org.role);
+    authorize(principal, "secret.read", where, org.role);
+    const actor = resolveActor(db, principal);
+    const result = await vault.write(where, (to) =>
+      readEnvironment(db, vault, where, (from) =>
+        unlinkSecret(db, from, to, where, c.req.param("key"), actor, {
+          openSecretFn,
+          onTx: (tx, info) => {
+            audit(tx, c, "secret.unlink", {
+              ...where,
+              projectSlug: project.slug,
+              environmentSlug: env.slug,
+              secretKey: info.key,
+              metadata: { shared: info.source.key, sharedEnv: info.source.env, version: info.version },
+              shared: info.shared,
+            });
+          },
+        }),
+      ),
     );
     return c.json(result);
   });

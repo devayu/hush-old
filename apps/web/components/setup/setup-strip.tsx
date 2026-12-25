@@ -9,9 +9,8 @@ import { Button } from "@/components/ui/button";
 import { SETUP_STEPS, type SetupStep } from "@/lib/setup";
 
 export const STEP_TITLES: Record<SetupStep, string> = {
-  project: "Create a project",
-  secrets: "Add your secrets",
   computer: "Connect your computer",
+  keys: "Bring in your keys",
   run: "Run your app",
 };
 

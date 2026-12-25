@@ -86,7 +86,7 @@ describe("D2 resolution precedence", () => {
     }
   });
 
-  test("Token: HUSH_TOKEN > credentials for resolved API URL; missing -> exit 3", () => {
+  test("Token: HUSH_TOKEN > credentials for resolved API URL; missing -> exit 3", async () => {
     const cfgDir = makeTemp();
     const env = { HUSH_CONFIG_DIR: cfgDir } as NodeJS.ProcessEnv;
     writeCredentials(
@@ -97,17 +97,17 @@ describe("D2 resolution precedence", () => {
       env,
     );
 
-    const fromEnv = resolveTokenInfo("https://a.example.com", { ...env, HUSH_TOKEN: "hush_env" });
+    const fromEnv = await resolveTokenInfo("https://a.example.com", { ...env, HUSH_TOKEN: "hush_env" });
     expect(fromEnv.token).toBe("hush_env");
     expect(fromEnv.fromEnv).toBe(true);
 
-    const fromCreds = resolveTokenInfo("https://a.example.com", env);
+    const fromCreds = await resolveTokenInfo("https://a.example.com", env);
     expect(fromCreds.token).toBe("hush_stored");
     expect(fromCreds.tokenId).toBe("tid-1");
     expect(fromCreds.fromEnv).toBe(false);
 
     try {
-      resolveTokenInfo("https://other.example.com", env);
+      await resolveTokenInfo("https://other.example.com", env);
       expect.unreachable();
     } catch (e) {
       expect(e).toBeInstanceOf(CliError);

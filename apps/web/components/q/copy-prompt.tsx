@@ -1,18 +1,13 @@
 "use client";
 
 import { CheckIcon, CopyIcon } from "lucide-react";
-import * as React from "react";
 import { toast } from "sonner";
 import { Button, type ButtonProps } from "@/components/ui/button";
+import { useCopied } from "./use-copied";
 
 /** Both labels share one grid cell, so the button keeps its width. */
 export function CopyPrompt({ text, ...props }: { text: string } & Pick<ButtonProps, "variant" | "size">) {
-  const [copied, setCopied] = React.useState(false);
-  React.useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(timer);
-  }, [copied]);
+  const [copied, setCopied] = useCopied();
 
   async function copy() {
     try {

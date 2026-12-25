@@ -11,7 +11,8 @@ import {
   importPreview,
   isAlreadyExists,
   KEY_MESSAGES,
-  missingSentence,
+  keyNames,
+  projectsUsing,
   sortMatrixRows,
   spokenAge,
   takenKeys,
@@ -60,21 +61,6 @@ describe("validateValue", () => {
     expect(validateValue("a".repeat(65_536))).toBeUndefined();
     expect(validateValue("a".repeat(65_537))).toBe(VALUE_TOO_LARGE);
     expect(validateValue("é".repeat(32_769))).toBe(VALUE_TOO_LARGE);
-  });
-});
-
-describe("missingSentence", () => {
-  test("lists up to five keys", () => {
-    expect(missingSentence("staging", ["SENTRY_DSN", "RESEND_API_KEY"])).toBe(
-      "staging is missing 2 keys that other environments have: SENTRY_DSN and RESEND_API_KEY.",
-    );
-    expect(missingSentence("prod", ["A"])).toBe("prod is missing 1 key that other environments have: A.");
-  });
-  test("above five keys: three then a count", () => {
-    const keys = Array.from({ length: 12 }, (_, i) => `K${i}`);
-    expect(missingSentence("dev", keys)).toBe(
-      "dev is missing 12 keys that other environments have: K0, K1, K2 and 9 more.",
-    );
   });
 });
 
@@ -175,10 +161,27 @@ describe("create-only wiring", () => {
   });
 });
 
+test("an import leaves keys that come from a shared key alone, also when it overwrites", () => {
+  const existing = new Map([
+    ["OWN", 1],
+    ["SHARED", 4],
+  ]);
+  const p = importPreview("OWN=a\nSHARED=b\nNEW=c", existing, true, "dev", new Map([["SHARED", {}]]));
+  expect(p.upsert).toEqual({ OWN: "a", NEW: "c" });
+  expect(p.rows.find((r) => r.key === "SHARED")).toMatchObject({ status: "skipped", linked: true });
+});
+
+test("a project that uses a shared key twice counts once", () => {
+  const use = (project: string, env: string) => ({ project, env, key: "K", sharedEnv: "dev" });
+  expect(projectsUsing([use("a", "dev"), use("a", "staging"), use("b", "dev")])).toEqual(["a", "b"]);
+});
+
 describe("copyPreview and helpers", () => {
   test("copies only new keys unless overwriting", () => {
     expect(copyPreview(["A", "B", "C"], ["B"], false)).toEqual({ copy: ["A", "C"], existing: ["B"] });
     expect(copyPreview(["A", "B"], ["B"], true)).toEqual({ copy: ["A", "B"], existing: ["B"] });
+    // A linked key stays linked.
+    expect(copyPreview(["A", "B"], ["B"], true, ["B"])).toEqual({ copy: ["A"], existing: ["B"] });
   });
   test("filterKeys is case-insensitive", () => {
     expect(filterKeys([{ key: "STRIPE_KEY" }, { key: "DB_URL" }], "stripe").map((k) => k.key)).toEqual(["STRIPE_KEY"]);
@@ -186,5 +189,17 @@ describe("copyPreview and helpers", () => {
   test("valueLines", () => {
     expect(valueLines("a\nb\nc\nd")).toEqual({ first: "a", more: 3 });
     expect(valueLines("one")).toEqual({ first: "one", more: 0 });
+  });
+});
+
+describe("the keys to ask someone for", () => {
+  test("can be typed or pasted in any shape, without their values", () => {
+    expect(keyNames("stripe_key\nSENTRY_DSN, RESEND_KEY\n\nSTRIPE_KEY")).toEqual([
+      "STRIPE_KEY",
+      "SENTRY_DSN",
+      "RESEND_KEY",
+    ]);
+    expect(keyNames("export A_KEY=secret one\r\nB_KEY = two")).toEqual(["A_KEY", "B_KEY"]);
+    expect(keyNames(" \n , ")).toEqual([]);
   });
 });

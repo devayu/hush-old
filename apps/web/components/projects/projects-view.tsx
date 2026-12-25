@@ -34,7 +34,7 @@ function ProjectCard({ org, project }: { org: string; project: ProjectListItem }
           href={`/${org}/${project.slug}`}
           className="project-link group flex min-w-0 flex-1 items-center gap-3 outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
         >
-          <svg aria-hidden="true" viewBox="0 0 32 28" shapeRendering="crispEdges" className="w-8 shrink-0 text-primary">
+          <svg aria-hidden="true" viewBox="0 0 32 28" shapeRendering="crispEdges" className="w-8 shrink-0 text-mark">
             <path fill="currentColor" d="M1 2h11v1h2v2h16v2h1v18H1z" />
             <path fill="var(--plate)" d="M3 7h25v10H3z" />
             <path fill="var(--primary-foreground)" d="M4 8h23v10H4z" />

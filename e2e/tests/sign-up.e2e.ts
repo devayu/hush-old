@@ -23,7 +23,7 @@ test.describe("sign-up", () => {
     await screen.getByRole("button", "Confirm email").tap();
 
     await expect(screen.getByRole("heading", "Set up hush")).toBeVisible();
-    await expect(screen.getByRole("button", "Create project")).toBeVisible();
+    await expect(screen.getByRole("heading", "Connect your computer")).toBeVisible();
   });
 
   test("a wrong code is refused and the right one still works", async ({ app, browser, screen, services }) => {

@@ -4,7 +4,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { formatTimestamp, relativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-/** `<time>` with a relative caption and the full timestamp (plus optional extra lines) in a Tooltip. */
+/**
+ * Above the link that covers a card, below sticky headers. `<time>` with a relative caption and the full timestamp (plus optional extra lines) in a Tooltip.
+ */
 export function RelativeTime({ iso, extra, className }: { iso: string; extra?: string; className?: string }) {
   const full = formatTimestamp(iso);
   return (
@@ -12,7 +14,7 @@ export function RelativeTime({ iso, extra, className }: { iso: string; extra?: s
       <TooltipTrigger asChild>
         <time
           dateTime={iso}
-          className={cn("relative z-10 type-caption tabular-nums text-foreground-3", className)}
+          className={cn("relative z-1 type-caption tabular-nums text-foreground-3", className)}
           suppressHydrationWarning
         >
           {relativeTime(iso)}

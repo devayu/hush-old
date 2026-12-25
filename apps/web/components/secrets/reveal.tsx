@@ -1,9 +1,13 @@
 "use client";
 
-import { createSealOpener, sealContext } from "@hush/shared";
+import { createSealOpener, LIMITS, sealContext } from "@hush/shared";
 import * as React from "react";
 import { type EnvTarget, revealSecretAction } from "@/app/(app)/[org]/[project]/actions";
+import { confirmRevealsAction } from "@/app/(app)/[org]/actions";
 import { useHealth } from "@/components/q/health-provider";
+import { layerOpen } from "@/components/q/use-shortcut";
+import { LEAVING } from "@/components/q/workspace-link";
+import { ProofDialog } from "@/components/shell/proof-dialog";
 import { isUnreachable } from "@/lib/action-result";
 
 const REVEAL_MS = 30_000;
@@ -19,8 +23,7 @@ export type RevealState =
   | { s: "revealed"; value: string; hidesAt: number }
   | { s: "error" };
 
-type WorkspaceCtx = {
-  target: EnvTarget;
+type RevealScope = {
   /** Polite live region; never pass a value. */
   announce: (msg: string) => void;
   /** Bumped by Esc, Shift+R and tab-hidden: every row re-masks. */
@@ -28,6 +31,8 @@ type WorkspaceCtx = {
   /** Asks the user to confirm it is them. False when they cancel. */
   confirm: () => Promise<boolean>;
 };
+
+type WorkspaceCtx = RevealScope & { target: EnvTarget };
 
 /** The user closed the confirm dialog. Not an error. */
 export class RevealCancelled extends Error {}
@@ -38,6 +43,68 @@ export function useWorkspace(): WorkspaceCtx {
   const ctx = React.useContext(WorkspaceContext);
   if (!ctx) throw new Error("WorkspaceContext missing");
   return ctx;
+}
+
+/**
+ * What the values on one page share: one confirm dialog, one live region, and hiding together. They hide on Esc, when
+ * the tab is hidden, and as soon as another page is asked for, since this one stays until that is ready.
+ */
+export function useRevealScope(): RevealScope & { hideAll: () => void; node: React.ReactNode } {
+  const [hideSignal, setHideSignal] = React.useState(0);
+  const [message, setMessage] = React.useState("");
+  const [confirming, setConfirming] = React.useState(false);
+  const waiting = React.useRef<((ok: boolean) => void)[]>([]);
+
+  const announce = React.useCallback((msg: string) => {
+    setMessage("");
+    requestAnimationFrame(() => setMessage(msg));
+  }, []);
+  const hideAll = React.useCallback(() => setHideSignal((n) => n + 1), []);
+  // Rows that hit the limit together share one dialog.
+  const confirm = React.useCallback(() => {
+    setConfirming(true);
+    return new Promise<boolean>((resolve) => waiting.current.push(resolve));
+  }, []);
+
+  React.useEffect(() => {
+    const onVis = () => document.visibilityState === "hidden" && hideAll();
+    // Not while a dialog or an edit takes the key for itself.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented && !layerOpen()) hideAll();
+    };
+    document.addEventListener("visibilitychange", onVis);
+    document.addEventListener("keydown", onKey);
+    document.addEventListener(LEAVING, hideAll);
+    window.addEventListener("popstate", hideAll);
+    return () => {
+      document.removeEventListener("visibilitychange", onVis);
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener(LEAVING, hideAll);
+      window.removeEventListener("popstate", hideAll);
+    };
+  }, [hideAll]);
+
+  const node = (
+    <>
+      <p aria-live="polite" className="sr-only">
+        {message}
+      </p>
+      {confirming ? (
+        <ProofDialog
+          title="Confirm it's you"
+          description={`You can then open secrets for ${LIMITS.revealMinutes} minutes in this browser.`}
+          action="Confirm"
+          busy="Checking…"
+          submit={confirmRevealsAction}
+          onClose={(ok) => {
+            setConfirming(false);
+            for (const resolve of waiting.current.splice(0)) resolve(ok);
+          }}
+        />
+      ) : null}
+    </>
+  );
+  return { announce, hideSignal, confirm, hideAll, node };
 }
 
 function prefersReducedMotion(): boolean {

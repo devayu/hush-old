@@ -1,4 +1,4 @@
-import type { AuditListResponse, ProjectsListResponse } from "@hush/shared";
+import { type AuditListResponse, type ProjectsListResponse, SHARED_PROJECT } from "@hush/shared";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AuditView } from "@/components/audit/audit-view";
@@ -38,7 +38,10 @@ export default async function AuditPage({ params }: { params: Promise<{ org: str
     throw e;
   }
 
-  const projectOptions = projects.value.projects.map((p) => ({ slug: p.slug, name: p.name }));
+  const projectOptions = [
+    ...projects.value.projects.map((p) => ({ slug: p.slug, name: p.name })),
+    { slug: SHARED_PROJECT, name: "Shared keys" },
+  ];
 
   return <AuditView org={{ slug: org.slug, name: org.name }} initial={audit.value} projects={projectOptions} />;
 }

@@ -177,9 +177,7 @@ describe("CLI run and commands", () => {
 
     const script = [
       'const fs = require("node:fs");',
-      `process.on("SIGTERM", () => { fs.writeFileSync(${JSON.stringify(sigFile)}, "yes"); process.kill(process.pid, "SIGTERM"); });`,
-      // Remove handler before re-sending so default SIGTERM termination kills child with signal SIGTERM
-      `process.removeAllListeners("SIGTERM");`,
+      // The handler removes itself before it sends the signal again, so the child dies of SIGTERM.
       `process.on("SIGTERM", () => { fs.writeFileSync(${JSON.stringify(sigFile)}, "yes"); process.removeAllListeners("SIGTERM"); process.kill(process.pid, "SIGTERM"); });`,
       `fs.writeFileSync(${JSON.stringify(readyFile)}, "ready");`,
       "setInterval(() => {}, 1000);",
@@ -287,21 +285,20 @@ describe("CLI run and commands", () => {
     const initBadEnv = await execCli(["init", "-p", "demo", "-e", "nonexistent", "--force"], { cwd: initDir, env });
     expect(initBadEnv.exitCode).toBe(1);
 
-    // set KEY via stdin (strips one trailing newline) and masks output
+    // set KEY via stdin (strips one trailing newline) and prints nothing of the value
     const setStdin = await execCli(["set", "NEW_SECRET", "-p", "demo", "-e", "dev"], {
       cwd: dir,
       env,
       stdin: "sk-abcdefgh1234567890\n",
     });
     expect(setStdin.exitCode).toBe(0);
-    expect(setStdin.stderr).toContain("Set NEW_SECRET (v1) = sk-a...(21)");
-    expect(setStdin.stderr).not.toContain("sk-abcdefgh1234567890");
+    expect(setStdin.stderr).toBe("Set NEW_SECRET (v1)\n");
 
     // set KEY=VALUE warns about shell history & ps
     const setInline = await execCli(["set", "SHORT_SECRET=abc", "-p", "demo", "-e", "dev"], { cwd: dir, env });
     expect(setInline.exitCode).toBe(0);
     expect(setInline.stderr).toContain("shell history");
-    expect(setInline.stderr).toContain("Set SHORT_SECRET (v1) = ****(3)");
+    expect(setInline.stderr).toEndWith("Set SHORT_SECRET (v1)\n");
 
     // get KEY (non-TTY -> no trailing newline)
     const got = await execCli(["get", "NEW_SECRET", "-p", "demo", "-e", "dev"], { cwd: dir, env });

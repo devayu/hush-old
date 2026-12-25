@@ -2,6 +2,7 @@
 
 import { CopyIcon, EyeIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import * as React from "react";
+import { BlockLoader } from "@/components/q/block-loader";
 import { Command } from "@/components/q/command";
 import { EmptyState } from "@/components/q/empty-state";
 import { CoverageBar } from "@/components/q/env-strip";
@@ -14,13 +15,17 @@ import { Pane, PaneBar, PaneFoot, PaneScroll } from "@/components/q/pane";
 import { PendingLabel } from "@/components/q/pending-label";
 import { PixelIcon } from "@/components/q/pixel-icon";
 import { SearchField } from "@/components/q/search-field";
+import { SharedMark } from "@/components/q/shared-mark";
+import { Skeleton } from "@/components/q/skeleton";
 import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
+import { NavigationProgress } from "@/components/q/workspace-link";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { playIntro } from "@/lib/intro";
 import { cn } from "@/lib/utils";
 
 const SECTIONS = [
@@ -31,6 +36,7 @@ const SECTIONS = [
   ["buttons", "Buttons"],
   ["fields", "Fields"],
   ["status", "Status"],
+  ["loading", "Loading"],
   ["secrets", "Secrets"],
   ["empty", "Empty states"],
   ["motion", "Motion"],
@@ -101,12 +107,22 @@ const SCALE = [
 ] as const;
 
 const MOTION = [
-  ["Press a button", "150ms", "scale 0.98"],
+  ["Press a button", "150ms", "scale 0.98, corner lines pull in"],
   ["Hover a row or control", "150ms", "background only"],
+  ["Hover a framed button", "200ms", "corner lines reach out from 4 to 7px"],
+  ["Tick a box", "180ms", "check grows from 0.72, leaves at once"],
   ["Selected tab or segment", "255ms", "slides to its new place"],
+  ["Next page is slow", "after 120ms", "blocks fill in 900ms, then blink"],
+  ["Project title between pages", "250ms", "moves to its new place"],
+  ["Open a part of a page", "240ms", "unrolls, closes at once"],
+  ["Open a menu", "200ms", "grows from its button, fades in 120ms"],
+  ["Open a dialog or sheet", "280ms", "rises or slides in, leaves in 160ms"],
+  ["New or changed row", "1600ms", "cobalt rail draws, stays, leaves"],
+  ["Deleted row", "160ms", "fades to 40% until the list is new"],
   ["Hide a value", "180ms", "dissolves in six steps"],
-  ["Copied", "1600ms", "label stays, then returns"],
+  ["Copied", "1600ms", "check lands in 180ms, then returns"],
   ["Switch theme", "560ms", "spreads from the button"],
+  ["First load of a session", "1260ms", "noise goes quiet, locks, opens the page"],
 ] as const;
 
 /** Everything here is the shipped component, so this page cannot drift from the app. */
@@ -162,13 +178,14 @@ export function DesignView() {
                 ["foreground-3", "Metadata"],
                 ["accent-text", "Links"],
                 ["line", "Between rows"],
-                ["frame", "Around controls"],
+                ["frame", "Around controls, 3:1"],
               ]}
             />
             <Swatches
               title="Meaning"
               tokens={[
-                ["primary", "Main action, set"],
+                ["primary", "Main action, white text"],
+                ["mark", "Set, coverage, icons"],
                 ["warning", "Missing, expired"],
                 ["warning-text", "Warning text"],
                 ["destructive", "Delete, revoke"],
@@ -339,6 +356,10 @@ export function DesignView() {
               <li className="flex items-center gap-2 text-warning-text">
                 <Mark kind="hollow-warning" /> Expired
               </li>
+              <li className="flex items-center gap-2">
+                <span className="font-mono type-body">OPENAI_API_KEY</span>
+                <SharedMark name="OPENAI_API_KEY" source={{ key: "OPENAI_API_KEY", env: "prod" }} />
+              </li>
             </ul>
             <ul className="grid max-w-md gap-4">
               {(
@@ -356,6 +377,35 @@ export function DesignView() {
                 </li>
               ))}
             </ul>
+          </Section>
+
+          <Section
+            id="loading"
+            rule="A fast answer shows no loader. A skeleton takes the place of the real lines, with the same number and widths for everyone, so it says nothing about the vault. A page that is already open stays until the next one is ready."
+          >
+            <div className="grid max-w-2xl gap-6 sm:grid-cols-3">
+              <div className="flex flex-col gap-3">
+                <div aria-hidden="true" className="flex h-row items-center gap-6">
+                  <Skeleton className="w-28" />
+                  <Skeleton className="ml-auto w-12" />
+                </div>
+                <span className="type-caption text-foreground-3">First load, after 400ms</span>
+              </div>
+              <div className="flex flex-col gap-3">
+                <span className="relative flex h-row w-24 items-center justify-center type-body">
+                  staging
+                  <NavigationProgress />
+                </span>
+                <span className="type-caption text-foreground-3">Next page, after 120ms</span>
+              </div>
+              <div className="flex flex-col gap-3">
+                <span className="flex h-row items-center gap-2 type-caption text-foreground-3">
+                  <BlockLoader />
+                  Updating audit ledger…
+                </span>
+                <span className="type-caption text-foreground-3">New data for this page</span>
+              </div>
+            </div>
           </Section>
 
           <Section
@@ -391,7 +441,7 @@ export function DesignView() {
               action={<Button variant="primary">Create token</Button>}
               className="max-w-2xl"
             />
-            <div className="flex flex-wrap gap-6 text-primary">
+            <div className="flex flex-wrap gap-6 text-mark">
               {(["lock", "folder", "key", "log", "spark"] as const).map((name) => (
                 <span key={name} className="flex items-center gap-2">
                   <PixelIcon name={name} className="size-6" />
@@ -403,14 +453,14 @@ export function DesignView() {
 
           <Section
             id="motion"
-            rule="Motion answers an action or shows where something went. Typing and keyboard moves never wait for it. Reduced motion leaves the end state only."
+            rule="Motion answers an action or shows where something went. Typing, filters and keyboard moves never wait for it. Reduced motion leaves the end state only."
           >
             <ViewfinderFrame className="max-w-2xl">
               <ul className="reading-plate">
                 {MOTION.map(([what, time, how]) => (
                   <li
                     key={what}
-                    className="grid min-h-row grid-cols-[minmax(0,1fr)_4.5rem_minmax(0,1fr)] items-center gap-3 border-line border-b px-pane py-2 type-body last:border-0"
+                    className="grid min-h-row grid-cols-[minmax(0,1fr)_5.5rem_minmax(0,1.3fr)] items-center gap-3 border-line border-b px-pane py-2 type-body last:border-0"
                   >
                     <span>{what}</span>
                     <span className="type-mono-sm tabular-nums">{time}</span>
@@ -419,6 +469,12 @@ export function DesignView() {
                 ))}
               </ul>
             </ViewfinderFrame>
+            <div className="flex flex-wrap items-center gap-4">
+              <Button onClick={() => playIntro()}>Replay the first load</Button>
+              <span className="type-caption text-foreground-3">
+                Any key, click, tap or scroll ends it. It does not play with reduced motion or high contrast.
+              </span>
+            </div>
           </Section>
         </div>
       </div>

@@ -10,7 +10,7 @@ import {
 
 export type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON };
 
-export type PasskeyResult<T> = { ok: true; response: T } | { ok: false; message: string };
+type PasskeyResult<T> = { ok: true; response: T } | { ok: false; message: string };
 
 const UNSUPPORTED = "This browser can't use passkeys.";
 

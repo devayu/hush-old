@@ -152,6 +152,10 @@ export const projects = sqliteTable(
       .references(() => orgs.id),
     slug: text("slug").notNull(),
     name: text("name").notNull(),
+    /** `shared` is the hidden project with the shared keys of an org. See `services/shared-keys.ts`. */
+    kind: text("kind", { enum: ["project", "shared"] })
+      .notNull()
+      .default("project"),
     createdBy: text("created_by").notNull(),
     createdAt: ts("created_at").notNull(),
     updatedAt: ts("updated_at").notNull(),
@@ -230,6 +234,72 @@ export const secrets = sqliteTable(
   ],
 );
 
+/** Links that ask someone without an account for keys. See `services/key-requests.ts`. */
+export const keyRequests = sqliteTable(
+  "key_requests",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => orgs.id, { onDelete: "cascade" }),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    environmentId: text("environment_id")
+      .notNull()
+      .references(() => environments.id, { onDelete: "cascade" }),
+    createdBy: text("created_by")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Of the secret in the address. */
+    secretHash: text("secret_hash").notNull(),
+    keys: text("keys", { mode: "json" }).$type<string[]>().notNull(),
+    status: text("status", { enum: ["open", "filled", "cancelled", "reported"] })
+      .notNull()
+      .default("open"),
+    createdAt: ts("created_at").notNull(),
+    expiresAt: ts("expires_at").notNull(),
+    openedAt: ts("opened_at"),
+    closedAt: ts("closed_at"),
+  },
+  (t) => [
+    uniqueIndex("key_requests_secret_idx").on(t.secretHash),
+    index("key_requests_env_idx").on(t.environmentId, t.status),
+    index("key_requests_user_idx").on(t.createdBy, t.createdAt),
+    check("key_requests_status_check", sql`${t.status} in ('open','filled','cancelled','reported')`),
+  ],
+);
+
+/**
+ * A key of an environment that takes its value from a shared key. Triggers in drizzle/0010 make sure that both ends
+ * belong to one org, that the source is a shared key, and that a key is never a value and a link at the same time.
+ */
+export const secretLinks = sqliteTable(
+  "secret_links",
+  {
+    id: text("id").primaryKey(),
+    orgId: text("org_id").notNull(),
+    projectId: text("project_id").notNull(),
+    environmentId: text("environment_id")
+      .notNull()
+      .references(() => environments.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    /** Without a cascade: a shared key can't go while something links to it. */
+    sourceSecretId: text("source_secret_id")
+      .notNull()
+      .references(() => secrets.id),
+    createdByType: actorType("created_by_type").notNull(),
+    createdById: text("created_by_id"),
+    createdByName: text("created_by_name").notNull(),
+    createdAt: ts("created_at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("secret_links_env_key_idx").on(t.environmentId, t.key),
+    index("secret_links_source_idx").on(t.sourceSecretId),
+    index("secret_links_stats_idx").on(t.orgId, t.projectId, t.environmentId, t.key),
+  ],
+);
+
 /** One key per environment, locked by the master key and, separately, by the offline recovery key. */
 export const environmentKeys = sqliteTable("environment_keys", {
   id: text("id").primaryKey(),
@@ -294,6 +364,10 @@ export const apiTokens = sqliteTable(
     lastUsedAt: ts("last_used_at"),
     lastUsedIp: text("last_used_ip"),
     alerts: integer("alerts", { mode: "boolean" }).notNull().default(true),
+    /** Made by `hush login` in the browser. It cannot make more tokens. */
+    login: integer("login", { mode: "boolean" }).notNull().default(false),
+    /** The token that made this one. Revoking that one in the dashboard revokes this one too. */
+    parentId: text("parent_id"),
     createdAt: ts("created_at").notNull(),
     revokedAt: ts("revoked_at"),
   },
@@ -343,6 +417,22 @@ export const auditLog = sqliteTable(
   ],
 );
 
+/** Which shared keys a read in the audit log handed out. As append-only as the log itself. */
+export const auditSharedKeys = sqliteTable(
+  "audit_shared_keys",
+  {
+    auditId: text("audit_id")
+      .notNull()
+      .references(() => auditLog.id, { onDelete: "cascade" }),
+    sourceSecretId: text("source_secret_id").notNull(),
+    version: integer("version").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.auditId, t.sourceSecretId] }),
+    index("audit_shared_keys_source_idx").on(t.sourceSecretId, sql`${t.auditId} desc`),
+  ],
+);
+
 export const kekCanary = sqliteTable("kek_canary", {
   kekId: text("kek_id").primaryKey(),
   ciphertext: bin("ciphertext").notNull(),
@@ -368,7 +458,7 @@ export const vercelConnections = sqliteTable("vercel_connections", {
   /** Create a hush project for each new Vercel project. */
   addNew: integer("add_new", { mode: "boolean" }).notNull().default(true),
   createdAt: ts("created_at").notNull(),
-  /** Vercel no longer lets hush in. */
+  /** Vercel no longer lets hush in, or a password reset paused it. */
   brokenAt: ts("broken_at"),
 });
 
@@ -426,6 +516,8 @@ export const vercelVars = sqliteTable(
     key: text("key").notNull(),
     /** Version of the secret that was sent. 0 means send it again, and so does its negative: the same value, once more. */
     version: integer("version").notNull(),
+    /** Which secret was sent. A link to version 4 is something else than a value at version 4. */
+    secretId: text("secret_id"),
   },
   (t) => [
     primaryKey({ columns: [t.projectId, t.target, t.key] }),

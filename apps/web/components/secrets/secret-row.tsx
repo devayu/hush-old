@@ -7,7 +7,9 @@ import { toast } from "sonner";
 import { BlockLoader } from "@/components/q/block-loader";
 import { useDelayedFlag } from "@/components/q/pending-label";
 import { RelativeTime } from "@/components/q/relative-time";
+import { SharedMark } from "@/components/q/shared-mark";
 import { TruncatedText } from "@/components/q/truncated-text";
+import { useCopied } from "@/components/q/use-copied";
 import { useWritesBlocked } from "@/components/q/write-guard";
 import { Button } from "@/components/ui/button";
 import {
@@ -129,9 +131,90 @@ function MaskedValue({
   );
 }
 
+/** The hidden value of one key with its Show and Copy buttons. The caller places both. */
+export function useSecretValue(secretKey: string) {
+  const { announce } = useWorkspace();
+  const reveal = useReveal(secretKey);
+  const [copied, setCopied] = useCopied(COPIED_MS);
+  const [copying, setCopying] = React.useState(false);
+  const loading = reveal.state.s === "loading";
+  const showLoader = useDelayedFlag(loading);
+  const pressed = reveal.state.s === "revealed" || reveal.state.s === "dissolving";
+  const { toggle } = reveal;
+
+  const copyValue = React.useCallback(async () => {
+    if (copying) return;
+    setCopying(true);
+    setCopied(false);
+    try {
+      await copyToClipboard(reveal.getValue);
+      setCopied(true);
+      announce(`Copied ${secretKey}`);
+    } catch (e) {
+      if (e instanceof RevealCancelled) return;
+      toast(`Couldn't copy ${secretKey}. Show the value and copy it by hand.`);
+    } finally {
+      setCopying(false);
+    }
+  }, [reveal.getValue, announce, secretKey, copying, setCopied]);
+  const copy = React.useCallback(() => void copyValue(), [copyValue]);
+
+  const value = (
+    <MaskedValue
+      secretKey={secretKey}
+      state={reveal.state}
+      secondsLeft={reveal.secondsLeft}
+      onDissolved={reveal.onDissolved}
+      onRetry={() => void reveal.reveal()}
+    />
+  );
+  const buttons = (
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="max-md:size-11"
+        data-action="reveal"
+        aria-pressed={pressed}
+        aria-label={`${pressed ? "Hide" : "Show"} value of ${secretKey}`}
+        aria-keyshortcuts="r"
+        aria-busy={loading || undefined}
+        onClick={toggle}
+      >
+        {showLoader ? (
+          <BlockLoader />
+        ) : pressed ? (
+          <EyeOffIcon strokeWidth={1.5} aria-hidden="true" />
+        ) : (
+          <EyeIcon strokeWidth={1.5} aria-hidden="true" />
+        )}
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="max-md:size-11"
+        aria-label={copied ? `Copied ${secretKey}` : `Copy value of ${secretKey}`}
+        aria-keyshortcuts="c"
+        aria-busy={copying || undefined}
+        disabled={copying}
+        onClick={copy}
+      >
+        {copying ? (
+          <BlockLoader />
+        ) : copied ? (
+          <CheckIcon strokeWidth={1.5} aria-hidden="true" className="q-check text-accent-text" />
+        ) : (
+          <CopyIcon strokeWidth={1.5} aria-hidden="true" />
+        )}
+      </Button>
+    </>
+  );
+  return { value, buttons, toggle, copy };
+}
+
 function ByCell({ item }: { item: SecretMetaItem }) {
   const a = item.updatedBy;
-  if (a.type === "system") return <span className="type-caption text-foreground-3">system</span>;
+  if (a.type === "system") return <TruncatedText text={actorName(a)} className="type-caption text-foreground-3" />;
   return (
     <span className="flex min-w-0 items-center gap-2">
       <TruncatedText text={a.name} className="type-caption text-foreground-2" />
@@ -148,75 +231,52 @@ function ByCell({ item }: { item: SecretMetaItem }) {
 export const SecretRow = React.memo(function SecretRow({
   item,
   desktop,
+  arrived,
+  leaving,
   register,
   onEdit,
   onHistory,
   onDelete,
+  onUnlink,
 }: {
   item: SecretMetaItem;
   desktop: boolean;
+  /** Added or changed just now. */
+  arrived: boolean;
+  /** Deleted; the list without it is on its way. */
+  leaving: boolean;
   register: (key: string, api: RowApi | null) => void;
   onEdit: (key: string) => void;
   onHistory: (key: string) => void;
   onDelete: (key: string) => void;
+  onUnlink: (key: string) => void;
 }) {
-  const { announce } = useWorkspace();
   const blocked = useWritesBlocked();
-  const reveal = useReveal(item.key);
-  const [copied, setCopied] = React.useState(false);
-  const [copying, setCopying] = React.useState(false);
-  const loading = reveal.state.s === "loading";
-  const showLoader = useDelayedFlag(loading);
-  const pressed = reveal.state.s === "revealed" || reveal.state.s === "dissolving";
+  const { value, buttons, toggle, copy } = useSecretValue(item.key);
 
   React.useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), COPIED_MS);
-    return () => clearTimeout(t);
-  }, [copied]);
-
-  const copy = React.useCallback(async () => {
-    if (copying) return;
-    setCopying(true);
-    setCopied(false);
-    try {
-      await copyToClipboard(reveal.getValue);
-      setCopied(true);
-      announce(`Copied ${item.key}`);
-    } catch (e) {
-      if (e instanceof RevealCancelled) return;
-      toast(`Couldn't copy ${item.key}. Show the value and copy it by hand.`);
-    } finally {
-      setCopying(false);
-    }
-  }, [reveal.getValue, announce, item.key, copying]);
-
-  const { toggle } = reveal;
-  React.useEffect(() => {
-    register(item.key, { toggle, copy: () => void copy() });
+    register(item.key, { toggle, copy });
     return () => register(item.key, null);
   }, [register, item.key, toggle, copy]);
 
-  const value = (
-    <MaskedValue
-      secretKey={item.key}
-      state={reveal.state}
-      secondsLeft={reveal.secondsLeft}
-      onDissolved={reveal.onDissolved}
-      onRetry={() => void reveal.reveal()}
-    />
-  );
-
   return (
-    <tr data-secret-key={item.key} className="draft-row group h-row">
+    <tr
+      data-secret-key={item.key}
+      data-arrived={arrived || undefined}
+      data-leaving={leaving || undefined}
+      className="draft-row group h-row"
+    >
       <th
         scope="row"
         className="max-w-0 border-line border-b px-pane py-1 text-left max-md:py-2 max-md:pr-1 align-middle font-normal transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover"
       >
-        <TruncatedText
-          text={item.key}
-          className="type-mono font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere]"
-        />
+        <span className="flex min-w-0 items-center gap-2">
+          <TruncatedText
+            text={item.key}
+            className="type-mono font-medium text-foreground max-sm:line-clamp-2 max-sm:whitespace-normal max-sm:[overflow-wrap:anywhere]"
+          />
+          {item.shared ? <SharedMark name={item.key} source={item.shared} /> : null}
+        </span>
         {desktop ? null : (
           <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 has-[.bg-revealed]:grid has-[.bg-revealed]:grid-cols-[minmax(0,1fr)]">
             {value}
@@ -249,43 +309,7 @@ export const SecretRow = React.memo(function SecretRow({
       </td>
       <td className="border-line border-b px-1 align-middle transition-colors duration-150 group-last:border-b-0 group-hover:bg-hover max-md:w-px">
         <div className="flex items-center justify-end gap-0.5 sm:gap-1">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="max-md:size-11"
-            data-action="reveal"
-            aria-pressed={pressed}
-            aria-label={`${pressed ? "Hide" : "Show"} value of ${item.key}`}
-            aria-keyshortcuts="r"
-            aria-busy={loading || undefined}
-            onClick={toggle}
-          >
-            {showLoader ? (
-              <BlockLoader />
-            ) : pressed ? (
-              <EyeOffIcon strokeWidth={1.5} aria-hidden="true" />
-            ) : (
-              <EyeIcon strokeWidth={1.5} aria-hidden="true" />
-            )}
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="max-md:size-11"
-            aria-label={copied ? `Copied ${item.key}` : `Copy value of ${item.key}`}
-            aria-keyshortcuts="c"
-            aria-busy={copying || undefined}
-            disabled={copying}
-            onClick={() => void copy()}
-          >
-            {copying ? (
-              <BlockLoader />
-            ) : copied ? (
-              <CheckIcon strokeWidth={1.5} aria-hidden="true" className="q-check text-accent-text" />
-            ) : (
-              <CopyIcon strokeWidth={1.5} aria-hidden="true" />
-            )}
-          </Button>
+          {buttons}
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -298,10 +322,21 @@ export const SecretRow = React.memo(function SecretRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem disabled={blocked} onSelect={() => onEdit(item.key)}>
-                Edit value
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => onHistory(item.key)}>Version history</DropdownMenuItem>
+              {item.shared ? (
+                <>
+                  <DropdownMenuItem onSelect={() => onEdit(item.key)}>Open shared key</DropdownMenuItem>
+                  <DropdownMenuItem disabled={blocked} onSelect={() => onUnlink(item.key)}>
+                    Unlink, keep the value
+                  </DropdownMenuItem>
+                </>
+              ) : (
+                <>
+                  <DropdownMenuItem disabled={blocked} onSelect={() => onEdit(item.key)}>
+                    Edit value
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => onHistory(item.key)}>Version history</DropdownMenuItem>
+                </>
+              )}
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" disabled={blocked} onSelect={() => onDelete(item.key)}>
                 Delete

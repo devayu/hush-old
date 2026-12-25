@@ -1,5 +1,4 @@
 import type { ErrorCode, ErrorDetail } from "@hush/shared";
-import { ApiError } from "./api-core";
 
 /** Serializable error returned from server actions (ApiError can't cross the boundary as a class). */
 export type ActionError = {
@@ -11,19 +10,6 @@ export type ActionError = {
 };
 
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: ActionError };
-
-export function toActionError(e: unknown): ActionError {
-  if (e instanceof ApiError) {
-    return {
-      status: e.status,
-      code: e.code,
-      message: e.message,
-      details: e.details,
-      retryAfterSeconds: e.retryAfterSeconds,
-    };
-  }
-  return { status: 500, code: "internal", message: "Something went wrong." };
-}
 
 /** True for failures that mean "the API is not there": nothing was changed. */
 export function isUnreachable(e: ActionError): boolean {

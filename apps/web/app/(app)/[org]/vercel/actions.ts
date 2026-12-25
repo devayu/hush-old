@@ -1,43 +1,26 @@
 "use server";
 
-import {
-  SLUG_RE,
-  type VercelDeployResponse,
-  type VercelImportResponse,
-  type VercelLinkState,
-  type VercelPlanResponse,
-  type VercelProjectsResponse,
-  type VercelTarget,
+import type {
+  VercelDeployResponse,
+  VercelImportResponse,
+  VercelLinkState,
+  VercelPlanResponse,
+  VercelProjectsResponse,
+  VercelTarget,
 } from "@hush/shared";
 import { revalidatePath } from "next/cache";
 import type { Proof } from "@/app/(app)/[org]/actions";
-import { type ActionResult, toActionError } from "@/lib/action-result";
+import type { ActionResult } from "@/lib/action-result";
 import { apiFetch } from "@/lib/api";
+import { apiSend, run, slug } from "@/lib/run-action";
 
 /** The API waits for Vercel in these calls, more than once in some. */
 const VERCEL_MS = 40_000;
 
-function slug(s: string): string {
-  if (!SLUG_RE.test(s)) throw new Error("invalid slug");
-  return encodeURIComponent(s);
-}
-
 const orgPath = (org: string) => `/v1/orgs/${slug(org)}/vercel`;
 const projectPath = (org: string, project: string) => `/v1/orgs/${slug(org)}/projects/${slug(project)}/vercel`;
 
-async function run<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
-  try {
-    return { ok: true, data: await fn() };
-  } catch (e) {
-    return { ok: false, error: toActionError(e) };
-  }
-}
-
-const send = (path: string, method: string, body?: unknown) =>
-  run(async () => {
-    await apiFetch<undefined>(path, { method, body });
-    return null;
-  });
+const send = (path: string, method: string, body?: unknown) => run(() => apiSend(path, { method, body }));
 
 /** Answers with the address on vercel.com where the person approves hush. */
 export async function connectVercelAction(org: string, proof: Proof): Promise<ActionResult<{ url: string }>> {

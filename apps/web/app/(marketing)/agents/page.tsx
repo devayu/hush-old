@@ -8,7 +8,8 @@ import { Article, Facts, Part } from "../article";
 
 export const metadata: Metadata = {
   title: "Set up hush with a coding agent · hush",
-  description: "One prompt that has your coding agent install hush, connect your project and start your app with it.",
+  description:
+    "One prompt that has your coding agent install hush, bring in your .env files and start your app with them.",
 };
 
 const link = "text-accent-text underline underline-offset-4";
@@ -17,7 +18,7 @@ export default function AgentsPage() {
   return (
     <Article
       title="Let your agent set it up"
-      intro="Paste one prompt into your coding agent. It installs hush, connects your project and starts your app with it. You add the secrets yourself, so they stay out of the chat."
+      intro="Paste one prompt into your coding agent. It installs hush, brings in your .env files and starts your app. You approve the sign-in, and no value reaches the chat."
       action={<CopyPrompt text={prompt} variant="inverse" size="hero" />}
     >
       <Part
@@ -45,19 +46,16 @@ export default function AgentsPage() {
         <Facts
           items={[
             [
-              "Add your secrets",
-              "Create a project in hush and add the values to its dev environment. Import .env adds a whole file at once.",
+              "Approve the sign-in",
+              "Your browser opens a page with a code. Approve it when your agent tells you the same code. The sign-in goes straight to your computer, never into the chat.",
             ],
             [
-              "Create a token",
-              "Choose Read only and limit it to this project and dev. Then a mistake can't change a secret or reach production.",
+              "Say yes to the list",
+              "Your agent shows which .env files it found and how many keys they hold. Nothing is saved in hush before you agree, and your files stay where they are.",
             ],
             [
-              "Sign in from your own terminal",
-              <>
-                Run <code className="type-mono-lg text-foreground">hush login</code> and paste the token there. It isn't
-                shown as you paste.
-              </>,
+              "Add what is missing",
+              "It names the keys your code reads that hush doesn't have. You add those in the dashboard.",
             ],
           ]}
         />
@@ -66,10 +64,12 @@ export default function AgentsPage() {
       <Part title="What your agent can still see">
         <p>
           The prompt tells your agent not to read values. It can't stop it. An agent that can start your app can also
-          read what your app gets, so give it development values you could replace.
+          read what your app gets, so give it development values you could replace. If it should only read from now on,
+          run <code className="type-mono-lg text-foreground">hush login</code> again when it is done and choose Read
+          only.
         </p>
         <p>
-          The audit log shows each time the token fetched your secrets from hush, and you can revoke the token at any
+          The audit log shows each time your computer fetched secrets from hush, and you can revoke its sign-in at any
           time. More on that in{" "}
           <Link href="/security" className={link}>
             how hush secures things

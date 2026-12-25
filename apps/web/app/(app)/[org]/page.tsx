@@ -9,7 +9,7 @@ import { getAuthConfig } from "@/lib/auth-config";
 import { serverEnv } from "@/lib/env";
 import { load } from "@/lib/project";
 import { loadOrgPage } from "@/lib/session";
-import { defaultProject, SETUP_COOKIE, setupProgress, setupProject, usableTokens } from "@/lib/setup";
+import { SETUP_COOKIE, setupProgress, setupProject, usableTokens } from "@/lib/setup";
 
 type Props = { params: Promise<{ org: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> };
 
@@ -50,10 +50,7 @@ export default async function ProjectsPage({ params, searchParams }: Props) {
     redirect(`/${org.slug}?setup${answer.size ? `&${answer}` : ""}`);
   }
 
-  const progress =
-    offer && tokens
-      ? setupProgress(defaultProject(data.projects.map(setupProject)), usableTokens(tokens.tokens))
-      : null;
+  const progress = offer && tokens ? setupProgress(data.projects.map(setupProject), usableTokens(tokens.tokens)) : null;
   return (
     <ProjectsView
       org={{ slug: org.slug, name: org.name }}

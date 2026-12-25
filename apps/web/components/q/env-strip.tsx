@@ -10,7 +10,7 @@ export function CoverageBar({ set, missing, className }: { set: number; missing:
   const total = set + missing;
   return (
     <span aria-hidden="true" className={cn("flex h-1.5 bg-surface", className)}>
-      <span className="coverage-fill bg-primary" style={{ width: total ? `${(set / total) * 100}%` : 0 }} />
+      <span className="coverage-fill bg-mark" style={{ width: total ? `${(set / total) * 100}%` : 0 }} />
       {missing > 0 && <span className="dither-50 dither-ink-muted flex-1" />}
     </span>
   );

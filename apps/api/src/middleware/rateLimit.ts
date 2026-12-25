@@ -2,7 +2,7 @@ import { createMiddleware } from "hono/factory";
 import type { AppEnv } from "../context";
 import { HttpError } from "../errors";
 
-export type RateLimitResult = { allowed: boolean; retryAfterSeconds: number };
+type RateLimitResult = { allowed: boolean; retryAfterSeconds: number };
 
 const PRUNE_THRESHOLD = 10_000;
 

@@ -5,7 +5,6 @@ import { Dialog as DialogPrimitive } from "radix-ui";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
-/** Rises 8px over 200ms, exits in 120ms (app/motion.css). Solid elevated surface, 1px frame, hard shadow. */
 const Dialog = DialogPrimitive.Root;
 const DialogClose = DialogPrimitive.Close;
 const DialogPortal = DialogPrimitive.Portal;
@@ -20,12 +19,7 @@ function DialogOverlay({ className, ...props }: React.ComponentProps<typeof Dial
   );
 }
 
-function DialogContent({
-  className,
-  children,
-  showClose = true,
-  ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & { showClose?: boolean }) {
+function DialogContent({ className, children, ...props }: React.ComponentProps<typeof DialogPrimitive.Content>) {
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -38,12 +32,10 @@ function DialogContent({
         {...props}
       >
         {children}
-        {showClose ? (
-          <DialogPrimitive.Close className="absolute top-3 right-3 inline-flex size-8 items-center justify-center rounded-none text-foreground-2 transition-[background-color,color] duration-150 hover:bg-hover hover:text-foreground">
-            <XIcon className="size-4" />
-            <span className="sr-only">Close</span>
-          </DialogPrimitive.Close>
-        ) : null}
+        <DialogPrimitive.Close className="absolute top-3 right-3 inline-flex size-8 items-center justify-center rounded-none text-foreground-2 transition-[background-color,color,transform] duration-150 hover:bg-hover hover:text-foreground active:bg-hover motion-safe:active:scale-[0.98]">
+          <XIcon className="size-4" />
+          <span className="sr-only">Close</span>
+        </DialogPrimitive.Close>
       </DialogPrimitive.Content>
     </DialogPortal>
   );

@@ -68,34 +68,18 @@ function TargetDisplay({ parts, className }: { parts: TargetSegment[]; className
   );
 }
 
-function FieldRow({
-  label,
-  value,
-  mono = true,
-  spanFull = false,
-}: {
-  label: string;
-  value: string | null;
-  mono?: boolean;
-  spanFull?: boolean;
-}) {
+function FieldRow({ label, value, spanFull = false }: { label: string; value: string | null; spanFull?: boolean }) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-0.5", spanFull && "md:col-span-2")}>
       <dt className="type-mono-sm text-foreground-3">{label}</dt>
-      <dd
-        className={cn(
-          "min-w-0 break-words",
-          mono ? "type-mono-sm" : "type-body",
-          value === null ? "text-foreground-3" : "text-foreground",
-        )}
-      >
+      <dd className={cn("min-w-0 break-words type-mono-sm", value === null ? "text-foreground-3" : "text-foreground")}>
         {value ?? "null"}
       </dd>
     </div>
   );
 }
 
-export type AuditRowProps = {
+type AuditRowProps = {
   event: AuditEvent;
   tz: TimezoneMode;
   expanded: boolean;
@@ -134,8 +118,8 @@ export function AuditRow({
   const timeHMS = formatTimeHMS(event.at, tz);
   const panelId = `audit-inspector-${event.id}`;
 
-  const isFilteredByThisRequest =
-    Boolean(event.requestId) && activeQuickFilter.trim().toLowerCase() === (event.requestId ?? "").toLowerCase();
+  const { requestId } = event;
+  const isFilteredByThisRequest = !!requestId && activeQuickFilter.trim().toLowerCase() === requestId.toLowerCase();
 
   const copyText = async (field: "requestId" | "json", text: string, successMessage: string) => {
     try {
@@ -148,17 +132,6 @@ export function AuditRow({
       toast("Could not copy to clipboard.");
     }
   };
-
-  const formattedMetadata = React.useMemo(() => {
-    if (event.metadata === null) return "null";
-    try {
-      return JSON.stringify(event.metadata, null, 2);
-    } catch {
-      return String(event.metadata);
-    }
-  }, [event.metadata]);
-
-  const tokenPrefixDisplay = normalizeTokenPrefix(event.actorTokenPrefix);
 
   return (
     <div
@@ -328,23 +301,16 @@ export function AuditRow({
               <dt className="type-mono-sm text-foreground-3">requestId</dt>
               <dd className="flex flex-wrap items-center gap-2">
                 <span
-                  className={cn(
-                    "min-w-0 break-all type-mono-sm",
-                    event.requestId ? "text-foreground" : "text-foreground-3",
-                  )}
+                  className={cn("min-w-0 break-all type-mono-sm", requestId ? "text-foreground" : "text-foreground-3")}
                 >
-                  {event.requestId ?? "null"}
+                  {requestId ?? "null"}
                 </span>
-                {event.requestId ? (
+                {requestId ? (
                   <span className="flex flex-wrap items-center gap-3">
                     <Button
                       variant="secondary"
                       size="default"
-                      onClick={() => {
-                        if (event.requestId) {
-                          void copyText("requestId", event.requestId, "Copied requestId.");
-                        }
-                      }}
+                      onClick={() => void copyText("requestId", requestId, "Copied requestId.")}
                     >
                       {copiedField === "requestId" ? (
                         <CheckIcon
@@ -360,11 +326,7 @@ export function AuditRow({
                     <Button
                       variant={isFilteredByThisRequest ? "primary" : "secondary"}
                       size="default"
-                      onClick={() => {
-                        if (event.requestId) {
-                          onFilterRequestId(isFilteredByThisRequest ? "" : event.requestId);
-                        }
-                      }}
+                      onClick={() => onFilterRequestId(isFilteredByThisRequest ? "" : requestId)}
                     >
                       <FilterIcon className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
                       <span>{isFilteredByThisRequest ? "Filtered" : "Filter"}</span>
@@ -380,7 +342,7 @@ export function AuditRow({
             <FieldRow label="group" value={event.group} />
             <FieldRow label="actorType" value={event.actorType} />
             <FieldRow label="actorName" value={event.actorName} />
-            <FieldRow label="actorTokenPrefix" value={tokenPrefixDisplay} />
+            <FieldRow label="actorTokenPrefix" value={normalizeTokenPrefix(event.actorTokenPrefix)} />
             <FieldRow label="ip" value={event.ip} />
             <FieldRow label="projectSlug" value={event.projectSlug} />
             <FieldRow label="environmentSlug" value={event.environmentSlug} />
@@ -391,7 +353,7 @@ export function AuditRow({
               <dt className="type-mono-sm text-foreground-3">metadata</dt>
               <dd className="min-w-0">
                 <pre className="max-h-64 overflow-auto bg-secret p-3 type-mono-sm text-foreground">
-                  {formattedMetadata}
+                  {JSON.stringify(event.metadata, null, 2)}
                 </pre>
               </dd>
             </div>

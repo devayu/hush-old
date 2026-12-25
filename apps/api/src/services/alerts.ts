@@ -133,6 +133,10 @@ export function createAlerts(db: Db, mailer?: Mailer) {
       email("vercel_connected", userId, userId, { team, ip: c.get("clientIp"), at: new Date() });
     },
 
+    keysArrived(c: Context<AppEnv>, userId: string, requestId: string, d: { project: string; count: number }) {
+      email("keys_arrived", userId, requestId, { ...d, ip: c.get("clientIp"), at: new Date() });
+    },
+
     vercelLost(userId: string, connectionId: string, team: string) {
       email("vercel_lost", userId, connectionId, { team });
     },

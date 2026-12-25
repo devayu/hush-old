@@ -117,6 +117,7 @@ export function startMockApi(opts: { orgSlug?: string } = {}): MockApiServer {
       createdAt: "2026-01-01T00:00:00.000Z",
       revokedAt: null,
       alerts: true,
+      parentId: null,
     },
   });
 
@@ -200,6 +201,7 @@ export function startMockApi(opts: { orgSlug?: string } = {}): MockApiServer {
           createdAt: new Date().toISOString(),
           revokedAt: null,
           alerts: true,
+          parentId: tok.meta.id,
         };
         tokens.set(raw, { token: raw, meta });
         const body: TokenCreateResponse = { token: raw, meta };
@@ -436,6 +438,7 @@ export async function execCli(
   const cleanEnv: Record<string, string> = {
     PATH: process.env.PATH ?? "",
     NODE_ENV: "test",
+    HUSH_NO_BROWSER: "1",
   };
   for (const [k, v] of Object.entries(opts.env)) {
     if (v !== undefined) cleanEnv[k] = v;

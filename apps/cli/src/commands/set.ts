@@ -3,7 +3,6 @@ import { invalidateEntry } from "../cache";
 import { type CommonFlags, configDir, resolveTarget } from "../config";
 import { CliError, EXIT } from "../errors";
 import { envPath, requestJson } from "../http";
-import { mask } from "../mask";
 import { readHidden } from "../prompt";
 
 /**
@@ -48,6 +47,6 @@ export async function set(opts: CommonFlags, arg: string | undefined): Promise<n
     env: target.env,
   });
 
-  process.stderr.write(`Set ${res.key} (v${res.version}) = ${mask(value)}\n`);
+  process.stderr.write(`Set ${res.key} (v${res.version})\n`);
   return 0;
 }

@@ -8,6 +8,7 @@ import { encode } from "uqr";
 import { FieldError } from "@/components/q/field-error";
 import { PendingLabel } from "@/components/q/pending-label";
 import { RetryAfterMessage, useRetryAfter } from "@/components/q/retry-after";
+import { useCopied } from "@/components/q/use-copied";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -53,13 +54,8 @@ function QrCode({ uri }: { uri: string }) {
   );
 }
 
-function useCopied() {
-  const [copied, setCopied] = React.useState(false);
-  React.useEffect(() => {
-    if (!copied) return;
-    const t = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(t);
-  }, [copied]);
+function useCopy() {
+  const [copied, setCopied] = useCopied();
   async function copy(text: string): Promise<boolean> {
     try {
       await navigator.clipboard.writeText(text);
@@ -285,7 +281,7 @@ function ScanStep({
   const [error, setError] = React.useState<string | null>(null);
   const { message, retry, run, pending } = useDialogRequest(onPending);
   const key = new URL(uri).searchParams.get("secret") ?? "";
-  const { copied, copy } = useCopied();
+  const { copied, copy } = useCopy();
   React.useEffect(() => ref.current?.focus(), []);
 
   function reject(text: string) {
@@ -384,7 +380,7 @@ function CodesStep({
   onDone: () => void;
 }) {
   const copyRef = React.useRef<HTMLButtonElement>(null);
-  const { copied, copy } = useCopied();
+  const { copied, copy } = useCopy();
   React.useEffect(() => copyRef.current?.focus(), []);
 
   function download() {

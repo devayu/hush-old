@@ -77,7 +77,7 @@ export function ProjectDirectory({ org, projects }: { org: string; projects: Pro
               aria-current={item.slug === project ? "page" : undefined}
               className={cn(
                 "relative flex min-h-9 max-lg:min-h-11 shrink-0 items-center gap-2.5 px-3 type-body-strong focus-visible:-outline-offset-2",
-                item.slug === project ? "text-primary-foreground" : "text-foreground-2 hover:bg-hover",
+                item.slug === project ? "text-primary-foreground outline-white" : "text-foreground-2 hover:bg-hover",
               )}
             >
               {item.slug === project ? (

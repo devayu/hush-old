@@ -115,6 +115,17 @@ describe("sign-in with an authenticator", () => {
     expect(row[0]?.metadata).toContain("authenticator");
   });
 
+  test("a session can't be used to try codes", async () => {
+    const { b, secret, backupCodes } = await withAuthenticator();
+    for (const code of [await wrongTotp(secret), await totp(secret)]) {
+      const res = await b.post("/api/auth/two-factor/verify-totp", { code });
+      expect(res).toMatchObject({ status: 409, body: { code: "conflict" } });
+    }
+    const backup = await b.post("/api/auth/two-factor/verify-backup-code", { code: backupCodes[0] });
+    expect(backup.status).toBe(409);
+    expect(await b.signedIn()).toBe(true);
+  });
+
   test("a wrong password never reaches the code step", async () => {
     const { t } = await withAuthenticator();
     const res = await browser(t).signIn("wrong-password-123");

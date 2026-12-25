@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { ProjectListItem, TokenMeta } from "@hush/shared";
-import { defaultProject, setupProgress, setupProject, setupToken, usableTokens } from "../lib/setup";
+import { connectedAs, defaultProject, setupProgress, setupProject, usableTokens } from "../lib/setup";
 
 const project = (slug: string, counts: Record<string, number>): ProjectListItem => ({
   id: slug,
@@ -28,6 +28,7 @@ const token = (id: string, over: Partial<TokenMeta> = {}): TokenMeta => ({
   lastUsedIp: null,
   createdAt: "2026-12-01T00:00:00.000Z",
   revokedAt: null,
+  parentId: null,
   alerts: true,
   ...over,
 });
@@ -36,11 +37,15 @@ const USED = { lastUsedAt: "2026-12-02T00:00:00.000Z" };
 describe("setup project", () => {
   test("works in the first environment by position, or the first that holds secrets", () => {
     expect(setupProject(project("a", { dev: 0, staging: 0, prod: 0 })).env).toBe("dev");
-    expect(setupProject(project("a", { dev: 0, staging: 0, prod: 4 }))).toMatchObject({ env: "prod", secretCount: 4 });
+    expect(setupProject(project("a", { dev: 0, staging: 0, prod: 4 }))).toMatchObject({ env: "prod", total: 4 });
+  });
+
+  test("counts the keys of every environment", () => {
+    expect(setupProject(project("a", { dev: 3, staging: 0, prod: 4 }))).toMatchObject({ env: "dev", total: 7 });
   });
 
   test("survives a project with no environments", () => {
-    expect(setupProject(project("a", {}))).toMatchObject({ env: "dev", secretCount: 0 });
+    expect(setupProject(project("a", {}))).toMatchObject({ env: "dev", total: 0 });
   });
 
   test("picks a project with secrets over an empty one", () => {
@@ -50,10 +55,8 @@ describe("setup project", () => {
   });
 });
 
-describe("setup tokens", () => {
-  const app = setupProject(project("app", { dev: 1 }));
-
-  test("ignores revoked and expired tokens", () => {
+describe("the computer that signed in", () => {
+  test("ignores revoked and expired sign-ins", () => {
     const list = [
       token("revoked", { ...USED, revokedAt: "2026-12-03T00:00:00.000Z" }),
       token("expired", { ...USED, expiresAt: "2026-12-03T00:00:00.000Z" }),
@@ -61,39 +64,35 @@ describe("setup tokens", () => {
     expect(usableTokens(list, Date.parse("2026-12-04T00:00:00.000Z"))).toEqual([]);
   });
 
-  test("a token for another project or environment does not count", () => {
+  test("is the newest one that was used", () => {
     const list = usableTokens([
-      token("other", { ...USED, projectSlug: "other" }),
-      token("prod", { ...USED, projectSlug: "app", envSlug: "prod" }),
+      token("old", USED),
+      token("new", { ...USED, createdAt: "2026-12-05T00:00:00.000Z" }),
+      token("unused", { createdAt: "2026-12-06T00:00:00.000Z" }),
     ]);
-    expect(setupToken(list, app)).toEqual({ used: null, waiting: null });
-  });
-
-  test("waits on the newest unused token", () => {
-    const list = usableTokens([token("old"), token("new", { createdAt: "2026-12-05T00:00:00.000Z" })]);
-    expect(setupToken(list, app).waiting?.id).toBe("new");
+    expect(connectedAs(list)?.id).toBe("new");
+    expect(connectedAs(list, new Set(["new"]))?.id).toBe("old");
+    expect(connectedAs(list, new Set(["new", "old"]))).toBeNull();
   });
 });
 
 describe("setup progress", () => {
-  test("a new account starts at the project", () => {
-    expect(setupProgress(null, [])).toMatchObject({ next: "project", count: 0 });
-  });
+  const empty = setupProject(project("app", { dev: 0 }));
+  const filled = setupProject(project("app", { dev: 0, prod: 3 }));
+  const signedIn = usableTokens([token("t", USED)]);
 
-  test("a used token without a project does not skip ahead", () => {
-    expect(setupProgress(null, usableTokens([token("t", USED)]))).toMatchObject({ next: "project", count: 0 });
+  test("a new account starts at the computer, and a token nobody used changes nothing", () => {
+    expect(setupProgress([], [])).toMatchObject({ next: "computer", count: 0 });
+    expect(setupProgress([], usableTokens([token("t")]))).toMatchObject({ next: "computer", count: 0 });
   });
 
   test("moves on as the data appears", () => {
-    const empty = setupProject(project("app", { dev: 0 }));
-    const filled = setupProject(project("app", { dev: 3 }));
-    expect(setupProgress(empty, []).next).toBe("secrets");
-    expect(setupProgress(filled, usableTokens([token("t")])).next).toBe("computer");
-    expect(setupProgress(filled, usableTokens([token("t", USED)]))).toMatchObject({ next: "run", count: 3 });
+    expect(setupProgress([], signedIn)).toMatchObject({ next: "keys", count: 1 });
+    expect(setupProgress([empty], signedIn)).toMatchObject({ next: "keys", count: 1 });
+    expect(setupProgress([empty, filled], signedIn)).toMatchObject({ next: "run", count: 2 });
   });
 
-  test("a computer connected before any secrets still asks for the secrets", () => {
-    const empty = setupProject(project("app", { dev: 0 }));
-    expect(setupProgress(empty, usableTokens([token("t", USED)]))).toMatchObject({ next: "secrets", count: 2 });
+  test("keys brought in from the browser still need a computer", () => {
+    expect(setupProgress([filled], [])).toMatchObject({ next: "computer", count: 1 });
   });
 });

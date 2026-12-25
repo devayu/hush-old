@@ -20,15 +20,19 @@ import { resolveEnv, resolveOrg, resolveProject } from "./middleware/resolve";
 import { secureHeaders } from "./middleware/secureHeaders";
 import { auditRoutes } from "./routes/audit";
 import { authConfigRoutes } from "./routes/auth-config";
+import { cliLoginRoutes, startCliLoginRoutes } from "./routes/cli-login";
 import { envRoutes } from "./routes/envs";
 import { exportRoutes } from "./routes/export";
 import { healthRoutes } from "./routes/health";
+import { keyRequestRoutes, publicKeyRequestRoutes } from "./routes/key-requests";
 import { matrixRoutes } from "./routes/matrix";
 import { meRoutes } from "./routes/me";
 import { projectRoutes } from "./routes/projects";
 import { secretRoutes } from "./routes/secrets";
+import { sharedRoutes } from "./routes/shared";
 import { tokenRoutes } from "./routes/tokens";
 import { projectVercelRoutes, vercelCompleteRoutes, vercelRoutes, vercelWebhookRoutes } from "./routes/vercel";
+import { createCliLogins } from "./services/cli-logins";
 import { createReads } from "./services/reads";
 import { createSealKeys } from "./services/seal-keys";
 import type { OpenSecretFn } from "./services/secrets";
@@ -145,6 +149,13 @@ export function createApp({
 
   app.route("/", authConfigRoutes(db, config));
   if (vercel) app.route("/", vercelWebhookRoutes(db, vercel, log));
+  const cliLogins = createCliLogins();
+  app.route("/cli-login", startCliLoginRoutes(cliLogins, config));
+  const sealKeys = createSealKeys();
+  app.route(
+    "/key-requests",
+    publicKeyRequestRoutes({ db, vault, sealKeys, alerts: auth.alerts, log, onFilled: (id) => vercel?.sync.wake(id) }),
+  );
 
   const authBody = bodyLimit({
     maxSize: 65_536,
@@ -157,7 +168,6 @@ export function createApp({
   });
 
   const reads = createReads(auth.alerts);
-  const sealKeys = createSealKeys();
   const v1 = new Hono<AppEnv>();
   const v1Body = (maxSize: number) =>
     bodyLimit({
@@ -172,12 +182,16 @@ export function createApp({
   v1.route("/", meRoutes(db, auth, reads));
   v1.get("/seal-key", async (c) => c.json({ publicKey: await sealKeys.publicKey() } satisfies SealKeyResponse));
   v1.use("/orgs/:org/*", resolveOrg(db));
+  v1.route("/", cliLoginRoutes(db, auth, cliLogins));
   v1.use("/orgs/:org/projects/:project/*", resolveProject(db));
   v1.use("/orgs/:org/projects/:project/envs/:env/*", resolveEnv(db));
   if (vercel) {
     v1.use("/orgs/:org/projects/:project/envs/*", async (c, next) => {
       await next();
-      if (c.req.method !== "GET" && c.res.ok) vercel.sync.wake(c.get("project").id);
+      if (c.req.method === "GET" || !c.res.ok) return;
+      const { id, kind } = c.get("project");
+      // A shared key can reach any project of the org.
+      vercel.sync.wake(kind === "shared" ? undefined : id);
     });
     v1.route("/", vercelCompleteRoutes(db, auth, vercel, `${config.uiOrigin}/vercel/callback`));
     v1.route("/orgs/:org/vercel", vercelRoutes(db, auth, vercel));
@@ -188,6 +202,8 @@ export function createApp({
   v1.route("/orgs/:org/projects/:project/envs", envRoutes(db));
   v1.route("/orgs/:org/projects/:project/envs/:env", secretRoutes(db, vault, reads, sealKeys, openSecret));
   v1.route("/orgs/:org/projects/:project/envs/:env", exportRoutes(db, vault, reads, openSecret));
+  v1.route("/orgs/:org/projects/:project/envs/:env/key-requests", keyRequestRoutes(db, config));
+  v1.route("/orgs/:org/shared", sharedRoutes(db));
   v1.route("/orgs/:org/tokens", tokenRoutes(db, auth));
   v1.route("/orgs/:org/audit", auditRoutes(db));
   app.route("/v1", v1);

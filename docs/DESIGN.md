@@ -51,7 +51,7 @@ The main navigation shares a centered, 1296px content column with the workspace.
 
 ## Color
 
-The root palette in `apps/web/app/globals.css` also styles portal content. The masthead uses white ink on cobalt in both themes. Keep its inverse colors local to the header. Use a single cobalt token for the masthead, artwork, folder icons, primary actions, selected project and coverage bars. Use white ink on cobalt. On reading surfaces, `text-accent-text` uses cobalt in light mode and near-white in dark mode for contrast. Light is the initial theme. Saved light, dark and system preferences take precedence.
+The root palette in `apps/web/app/globals.css` also styles portal content. The masthead uses white ink on cobalt in both themes. Keep its inverse colors local to the header. Use a single cobalt token for the masthead, artwork, primary actions and the selected project: everything that carries white ink. Coverage bars, set squares, folder icons and empty-state icons use `mark`, which is cobalt in light mode and a brighter blue in dark mode, where cobalt is only 1.9:1 against a panel. Use white ink on cobalt. On reading surfaces, `text-accent-text` uses cobalt in light mode and near-white in dark mode for contrast. Light is the initial theme. Saved light, dark and system preferences take precedence.
 
 | Role | Light | Dark |
 |---|---|---|
@@ -63,10 +63,29 @@ The root palette in `apps/web/app/globals.css` also styles portal content. The m
 | Secondary text | `#42424b` | `#d2d2d8` |
 | Muted text | `#62626c` | `#ababb5` |
 | Primary action on panels | `#1025df` | `#1025df` |
+| Set squares, coverage bars, icons (`mark`) | `#1025df` | `#5470ff` |
+| Outlines of controls (`frame`) | `#878792` | `#717995` |
+| Destructive action | `#c02048` | `#d62c54` |
 | Warning text | `#903900` | `#ffd185` |
 | Destructive text | `#b31540` | `#ff9bae` |
 | Masked secret well | `#e6ebfa` | `#2c3043` |
 | Revealed value | `#f5f5f6` | `#26262b` |
+
+Measure every new pair in both themes. The lowest shipped ratios:
+
+| Pair | Needs | Light | Dark |
+|---|---|---|---|
+| Muted text on `hover` | 4.5 | 5.06 | 5.99 |
+| Warning text on `hover` | 4.5 | 6.36 | 9.55 |
+| Destructive text on `hover` | 4.5 | 5.69 | 6.85 |
+| White on primary / on destructive | 4.5 | 8.93 / 5.93 | 8.93 / 4.83 |
+| `frame` on `surface` | 3 | 3.15 | 3.48 |
+| `mark` on `hover` | 3 | 7.49 | 3.34 |
+| `destructive` outline on `elevated` | 3 | 5.93 | 3.23 |
+| Focus ring on `hover` | 3 | 7.49 | 12.63 |
+
+- A control that can't be used fades to `--disabled` (0.6), so its label can still be read. Say why it is off where people can't guess it.
+- The focus ring is white on anything filled with cobalt, also when it is drawn inside the control.
 
 ## Typography
 
@@ -80,9 +99,28 @@ The root palette in `apps/web/app/globals.css` also styles portal content. The m
 - Reuse the portrait's moving square blocks and fine grid in opposite corners of the full cobalt masthead. Draw its light blocks and grid in a brighter blue, never white, which fades the cobalt. Keep navigation tabs transparent. Brighten the label on hover and use the sliding white underline for the current page. Primary and secondary drafting buttons continuously show a smaller version of the field in their corners, even on touchscreens. Keep labels clear and destructive actions in their warning colors.
 - Pause decorative canvases offscreen and in hidden tabs. High contrast and forced colors hide the pixel field. Reduced motion leaves the portrait and field still and switches themes immediately.
 - Theme changes use a 560ms full-screen View Transition. The new theme spreads from the triggering control with a stepped pixel edge. Switch immediately if a password, secret, newly issued token or backup code is visible.
+- The loader is a row of 4px blocks, never a round spinner: `BlockLoader` in place, `PendingLabel` in a button, `NavigationProgress` on the link that was pressed.
+- Do not add a `loading.tsx`. Its boundary is new on every route change, so each click would swap the open workspace for a skeleton, break the shared View Transitions and answer 200 before a 404 or a redirect is known. The dashboard layout holds the only page skeleton. It waits 400ms for what the page reads, then shows `PageSkeleton`; a faster page is sent whole. Inside dialogs, sheets and panels, skeletons use `q-delayed` (150ms, then a 200ms fade).
+- A skeleton has the size and position of the real thing, so nothing moves when it arrives. It always draws the same number of lines at the same widths, and never a name, a count or a length from the vault.
 - Use shared View Transitions for project titles, the selected environment and the directory marker. Reposition project cards when filtering by status. Keep typing immediate and never cross-fade a previous vault into the next one.
 - Navigation, environment tabs and segmented controls share `useSlidingIndicator`. The active plate glides for 255ms. Keep the current workspace visible during route changes. Inline forms, sheets and dialogs animate separately.
+- The main underline goes to the pressed tab at once, and blocks fill under its label when the page takes longer than 120ms. An environment tab only shows the blocks: "prod" must not look selected above the values of dev. Keys 1 to 9 move the plate without a slide.
+- Open values hide the moment another page is asked for, not when it arrives. Navigate with `WorkspaceLink`, or call `announceLeaving` before `router.push`.
+- Back and forward return to the same rows and the same link (`ReturnPoint`). A link opens its page at the top.
+- Animate transform, opacity and clip-path only. Keep feedback between 100 and 255ms, leave faster than you enter, and drop a motion that does not say what happened or where something went. `/_design` in development lists every duration.
+- A secret or token that was just added or changed wears a cobalt rail on its row for 1.6s (`useArrivals`), since it lands in the alphabet and not where it was typed. Filtering never marks a row. A deleted row fades to 40% until the new list is there. Reduced motion shows the rail without drawing it.
+- What opens inside a page uses `q-panel-in` and closes at once. An open secret value appears without it.
 - Masked values dissolve in six steps over 180ms. The 30s timer stays visible while a value is revealed. Reduced motion replaces the dissolve with a short fade.
+
+### First load
+
+The first page load of a browser session plays one animation, on `/` and in the dashboard: a pixel sound wave goes quiet, its flat line gathers into the pixel lock, the lock shuts, and the keyhole opens onto the page. It is the only one of its kind. Do not add a second splash, and do not use it as a loading state.
+
+- It takes 1260ms and never holds anyone up. The page loads underneath. Any key, click, tap or scroll ends it and still reaches the page. CSS hides it after 1.4 seconds if the script stops.
+- It does not play on later loads, on navigation inside hush, in a tab opened from hush, after a page that took 3 seconds to arrive, or with reduced motion, high contrast or forced colors.
+- `INTRO_PAGES` in `lib/intro.ts` lists where it may play. Keep out pages where someone is in the middle of something: sign-in, `/connect`, `/send`, `/vercel/callback` and the legal pages.
+- `playIntro` runs from an inline script with the nonce of the page, so it can use nothing from outside itself. It draws on one small canvas, a pixel for each block, in cobalt, `#2f55ff` and white. It never draws characters, so nothing in it looks like a secret.
+- Replay it with the button under Motion on `/_design`.
 
 ## Landing page
 
@@ -92,8 +130,10 @@ The root palette in `apps/web/app/globals.css` also styles portal content. The m
 - Mark text over a scene with `data-calm` (two per section) to keep stars off it.
 - Marketing headlines use `type-pixel-hero`: Departure Mono at 33, 44, 55 or 66px. White ink on cobalt uses `on-cobalt`, and its one filled action is the `inverse` button.
 - The action follows the API: "Create an account" only when sign-up is open, otherwise "Sign in" and a note.
-- Below the hero: the project grid, Vercel (only when the API has it turned on), then running an app, tokens, signing in and the audit log. A new feature people would choose hush for gets a place here in the commit that ships it.
-- The pictures come from the real dashboard with demo data. When the project page or the Vercel page looks different, take them again: `bun run --cwd apps/web build && bun run --cwd e2e shots` (needs `cwebp`).
+- Between the hero and the footer, `features.tsx` lists what hush does in the order someone meets it: bring in, compare, share, ask, run, check, Vercel (only when the API has it turned on), protect. Each has a heading, one or two sentences, proof, and short facts. Proof is a picture of the real dashboard or what a command really prints; never a drawing of either. A new feature people would choose hush for gets a place here in the commit that ships it.
+- `FeatureIndex` names every feature. From 80rem it stays beside the text, and the square of the one you read is filled. Below that it is a plain list above them.
+- Wide proof stands under its text with the facts in three columns. Narrow proof (`beside`) stands on the right from 64rem. Don't put more than two of the same kind in a row.
+- The pictures come from the real dashboard with demo data. When a page in them looks different, take them again: `bun run --cwd apps/web build && bun run --cwd e2e shots` (needs `cwebp`). Phones show a part of each, so what matters belongs at the left.
 - `/agents` shows the whole setup prompt for coding agents, so people can read it before they paste it. `/agents.md` serves the same text. The Tokens page copies it with the new token's project and environment added. All come from `lib/agent-prompt.ts`; change it when a CLI command it names changes.
 - The public pages have no roadmap. While sign-up is closed they describe hush as it will be at launch, including parts that are not built. When sign-up opens they show only what is `live` in `app/(marketing)/site.ts`, so turn each one on in the commit that ships it. The operator, contact address and date for the legal pages are in `app/(marketing)/site.ts`.
 
@@ -105,15 +145,20 @@ The root palette in `apps/web/app/globals.css` also styles portal content. The m
 - `ProofFields` in `components/shell/account.tsx` is the only place that asks a signed-in user to confirm who they are. Reuse it for new sensitive actions. It offers a passkey under the field when the user has one. `ProofDialog` wraps it for a single step: opening many secrets, turning token alerts off. `ProofForm` is its body, for a dialog that needs more than one step.
 - Delete account is the last item in the account menu and the only red one. Its dialog says what goes and that it can't be undone, asks for proof, and then confirms and says how long backups keep a copy.
 - The bot check on `/login/sign-up` takes no space unless Cloudflare wants a click. If it can't load, the form says so and offers a retry.
-- `/[org]?setup` is the guided setup. It lives on `/[org]` because any `/[org]/<name>` could be a project. Four steps: create a project, add secrets, connect a computer, run the app. An account with no projects lands here. The steps are read from real data in `lib/setup.ts`, so closing the tab loses nothing. Steps sit in a cobalt rail on desktop and in a row on phones; the current one has `aria-current="step"` and a filled number, a done one has a check. Every step after the first can be opened or skipped. Each step has one primary action.
-- The computer step makes a read only, 90 day token for one environment, then reads the page again every 2.5 seconds for up to ten minutes until that token is used. It never puts the token in a command.
+- `/[org]?setup` is the guided setup. It lives on `/[org]` because any `/[org]/<name>` could be a project. Three steps: connect a computer, bring in keys, run the app. An account with no projects lands here. The steps are read from real data in `lib/setup.ts`, so closing the tab loses nothing. Steps sit in a cobalt rail on desktop and in a row on phones; the current one has `aria-current="step"` and a filled number, a done one has a check. Run is locked until there is a project. Each step has one primary action.
+- The first two steps show a command and read the page again every 2.5 seconds, for up to ten minutes, until the computer has signed in and the keys have arrived. They never show or ask for a token. Keys has three ways: One project (`hush up`), All of them (`hush scan`) and In the browser, which is chosen when no computer is connected.
 - Finish and Skip set the `setup-done` cookie on `/[org]` for a year. Until then, a half-finished setup shows as one line above the project list. Tokens always links back to it.
 - `/[org]` shows a project grid with key counts and clickable environment coverage bars. A card is one line of name and status over one row of environments. With multiple projects, show search and a missing-values filter. Keep a searchable project directory beside the comparison and secrets views on desktop and behind Switch project on small screens. Each environment shows the number of keys set over the number of distinct project keys. Solid ink marks present keys, muted dither marks missing keys and a blank bar indicates an empty project.
 - `/[org]/[project]` places a single expandable missing-value count and sort control above the comparison grid. Expand the count for per-environment fill and copy actions. On phones, keep three environment columns visible by hiding the age and stacking column labels above counts. Keep arrow-key navigation, sticky columns and the sticky header row.
 - `/[org]/[project]/[env]` keeps import and add actions at the same place as Overview, with the environment menu before them. The pane bar holds the key count, the missing count with Fill missing, and the key filter. A key that other environments have and this one lacks is a table row marked Missing with Add value. The empty state shows only when there are no such keys either. Shortcut hints stay in the pane foot, and phones hide them. On phones a row is the key, then the veil and its version on one line; a revealed value takes the full line.
-- `/[org]/tokens` is one full-width list. Create token opens the form above it. Set up a computer opens a sheet that shows one way at a time: With an agent or By hand. New tokens start masked in a one-time copy panel, which also shows `hush login` to run next. No command ever holds a credential. The bell on each token shows whether email alerts are on; it appears only when the API can send email.
+- `/[org]/shared` is one full-width list: name, a mark for each environment that has a value, the number of projects, and when it was last read. A key opens a sheet with one value per environment, then where it is used. Editing or deleting one names every environment it changes. The first visit shows an empty state with one action.
+- `SharedMark` stands beside a key that comes from a shared key, in tables and lists. In the comparison grid a small link takes the place of the square. Such a row offers Open shared key and Unlink instead of Edit.
+- `/[org]/tokens` is one full-width list. Create token opens the form above it. Set up a computer opens a sheet that shows one way at a time: With an agent or By hand. New tokens start masked in a one-time copy panel, which says where it goes: `HUSH_TOKEN` on a server, or `hush login --token`. No command ever holds a credential. The bell on each token shows whether email alerts are on; it appears only when the API can send email.
 - `/[org]/vercel` has three states: an empty state with one action, connected, and cut off by Vercel. Connected names the team in the status line, with Send everything again and Disconnect in the page menu, then two columns with counts. A linked project shows one line for each target; keys that were not sent are a count that opens to the reason and the names. Edit link and Unlink are in the row menu. A Vercel project without a link has one Link button, which offers a new hush project or one the user has; a shared name goes straight to its twin. More than eight get a search field. A new link is made in a dialog with two steps: choose, then see which keys are added or replaced. The page reads itself again while something is being sent. `DeployNote` appears under production, here and in `VercelLine`, only while the live site is older than the values, and offers Redeploy to owners and admins. `/vercel/callback` finishes a connection and explains a failure in place.
 - `VercelLine` is the status line of a project page. It is one line that links to the Vercel page and shows only the target that needs the most attention, so its height never changes above 365px. The full story is on the Vercel page.
+- `/connect` is where `hush login` sends the browser. The code from the terminal is the largest thing on it, with the warning to refuse a page someone else sent directly below. Then the computer, address, time and account, what it may do (read and write, or read only), `ProofFields`, and Connect computer beside Refuse. Every outcome replaces the form with one title and one line.
+- `/send` is for someone who may never have heard of hush. It says who asks, by email address, for which project and environment, and warns to go on only when they expected it. Then one field per key, Send with the count, and Report this link. Every outcome replaces the form with one title and one line, and takes the focus.
+- Ask someone for a key is in the environment menu, and in the add form as a hint. Its dialog starts with the keys this environment lacks. The link shows once. `OpenLinks` puts one line for each open link above the table: the keys, whether it was opened, until when, and Cancel link.
 - `/[org]/audit` groups events by day under sticky column and day headers. Load older events stays in the pane foot. Keep category, project and text filters above the log, with local or UTC timestamps and NDJSON export.
 
 ## Secret safety and accessibility

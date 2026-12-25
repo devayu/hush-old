@@ -1,26 +1,17 @@
 import { invalidateToken } from "../cache";
-import {
-  configDir,
-  findProjectFile,
-  nonEmpty,
-  readCredentials,
-  resolveApiUrl,
-  resolveTokenInfo,
-  writeCredentials,
-} from "../config";
+import { configDir, findProjectFile, forgetLogin, nonEmpty, resolveApiUrl, resolveTokenInfo } from "../config";
 import { CliError, EXIT } from "../errors";
 import { ensureOk, getMe, HttpFailure, orgPath, request, toCliError } from "../http";
 
 /**
  * `hush logout [--keep-token]`.
  * Self-revokes the current token on the server (unless `--keep-token`),
- * deletes its cache directory, then removes the host entry from credentials.
+ * deletes its cache directory, then removes the host entry from credentials and the keychain.
  */
 export async function logout(opts: { api?: string; org?: string; keepToken?: boolean }): Promise<number> {
   const pf = findProjectFile()?.data;
   const apiUrl = resolveApiUrl(opts.api, pf);
-  const creds = readCredentials();
-  const tokenInfo = resolveTokenInfo(apiUrl);
+  const tokenInfo = await resolveTokenInfo(apiUrl);
 
   if (!opts.keepToken) {
     let org = nonEmpty(opts.org) ?? nonEmpty(process.env.HUSH_ORG) ?? nonEmpty(pf?.org);
@@ -52,11 +43,7 @@ export async function logout(opts: { api?: string; org?: string; keepToken?: boo
   }
 
   invalidateToken(configDir(), tokenInfo.token);
-
-  if (apiUrl in creds.hosts) {
-    delete creds.hosts[apiUrl];
-    writeCredentials(creds);
-  }
+  await forgetLogin(apiUrl);
 
   process.stderr.write(`Logged out of ${apiUrl}.\n`);
   return 0;

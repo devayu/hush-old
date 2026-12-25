@@ -20,13 +20,11 @@ import { ValueField } from "./value-field";
 export function FillMissingSheet({
   target,
   keys,
-  open,
-  onOpenChange,
+  onClose,
 }: {
   target: EnvTarget;
   keys: string[];
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
 }) {
   const router = useRouter();
   const fail = useActionFailure();
@@ -35,14 +33,6 @@ export function FillMissingSheet({
   const [errors, setErrors] = React.useState<Record<string, string | undefined>>({});
   const [formError, setFormError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
-
-  React.useEffect(() => {
-    if (open) return;
-    setValues({});
-    setErrors({});
-    setFormError(null);
-    setPending(false);
-  }, [open]);
 
   const filled = keys.filter((k) => (values[k] ?? "") !== "");
   const env = target.env;
@@ -72,7 +62,7 @@ export function FillMissingSheet({
     }
     if (result.ok) {
       toast(fillResultMessage(env, result.data));
-      onOpenChange(false);
+      onClose();
       router.refresh();
       return;
     }
@@ -93,7 +83,7 @@ export function FillMissingSheet({
   }
 
   return (
-    <Sheet open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
+    <Sheet open onOpenChange={(open) => !open && !pending && onClose()}>
       <SheetContent className="w-[560px] max-w-full max-sm:w-full">
         <form onSubmit={onSubmit} noValidate className="flex min-h-0 flex-1 flex-col">
           <div className="flex flex-col gap-1.5 border-line border-b p-6 pr-12">
@@ -139,7 +129,7 @@ export function FillMissingSheet({
               </p>
             ) : null}
             <div className="flex gap-2 max-sm:flex-col-reverse sm:justify-end">
-              <Button variant="ghost" size="form" onClick={() => onOpenChange(false)} disabled={pending}>
+              <Button variant="ghost" size="form" onClick={onClose} disabled={pending}>
                 Cancel
               </Button>
               <GuardedButton

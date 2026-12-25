@@ -3,6 +3,7 @@ import { invalidateTokenById } from "../cache";
 import { configDir, resolveOrgContext } from "../config";
 import { CliError, EXIT } from "../errors";
 import { orgPath, requestJson, requestNoContent } from "../http";
+import { printable } from "../text";
 
 export type TokenCreateOpts = {
   api?: string;
@@ -116,7 +117,7 @@ export async function tokenLs(opts: { api?: string; org?: string; json?: boolean
   const rows = res.tokens.map((t) => {
     const restriction = t.projectSlug ? (t.envSlug ? `${t.projectSlug}/${t.envSlug}` : `${t.projectSlug}/*`) : "*";
     const status = t.revokedAt ? "revoked" : t.expiresAt ? `exp ${t.expiresAt}` : "active";
-    return [t.id, `hush_${t.displayPrefix}`, t.name, t.scope, restriction, t.lastUsedAt ?? "-", status];
+    return [t.id, `hush_${t.displayPrefix}`, printable(t.name), t.scope, restriction, t.lastUsedAt ?? "-", status];
   });
   const widths = [0, 1, 2, 3, 4, 5].map((col) => Math.max(...rows.map((r) => (r[col] ?? "").length)));
   for (const r of rows) {

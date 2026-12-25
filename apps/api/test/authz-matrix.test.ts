@@ -56,6 +56,9 @@ describe("authz matrix over app.routes", () => {
         r.path === "/healthz" ||
         r.path === "/auth-config" ||
         r.path === "/vercel/webhook" ||
+        r.path === "/cli-login" ||
+        r.path === "/cli-login/:id/poll" ||
+        r.path.startsWith("/key-requests/") ||
         r.path.startsWith("/api/auth/")
       )
         continue;

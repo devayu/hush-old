@@ -4,13 +4,9 @@ import type * as React from "react";
 import { PixelField } from "@/components/q/pixel-field";
 import { cn } from "@/lib/utils";
 
-/**
- * Sharp 0px architectural buttons. Primary, secondary, and destructive buttons wear
- * protruding 1px drafting hairlines (.draft-btn) that extend past all four corners;
- * ghost and inline icon actions stay clean so dense rows remain uncluttered.
- */
+/** Filled buttons have hairlines that extend past the corners (.draft-btn). Ghost and icon buttons do not, so dense rows stay quiet. */
 const buttonVariants = cva(
-  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-none type-body-strong transition-[background-color,border-color,color,transform] duration-150 motion-safe:active:not-disabled:not-aria-disabled:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:cursor-not-allowed aria-disabled:opacity-40 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "inline-flex shrink-0 select-none items-center justify-center gap-2 whitespace-nowrap rounded-none type-body-strong transition-[background-color,border-color,color,transform] duration-150 motion-safe:active:not-disabled:not-aria-disabled:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-(--disabled) aria-disabled:cursor-not-allowed aria-disabled:opacity-(--disabled) [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {

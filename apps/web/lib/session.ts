@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { ApiError, apiFetch } from "./api";
 
-export type MeResult =
+type MeResult =
   | { ok: true; me: MeResponse }
   | { ok: false; reason: "unauthenticated" }
   | { ok: false; reason: "down" | "degraded"; requestId?: string };
@@ -26,6 +26,9 @@ export const getMe = cache(async (): Promise<MeResult> => {
 });
 
 type Org = MeResponse["orgs"][number];
+
+/** What the page of this request reads, so the shell can tell a slow page from a fast one. */
+export const pageReads = cache((): Promise<unknown>[] => []);
 
 /**
  * Resolves the `[org]` segment for a page: 401 -> /login, API down -> throw
@@ -49,7 +52,9 @@ async function requireOrg(slug: string): Promise<{ me: MeResponse; org: Org }> {
  */
 export async function loadOrgPage<T>(slug: string, read: (org: string) => Promise<T>): Promise<[Org, T]> {
   if (!SLUG_RE.test(slug)) notFound();
-  const [session, data] = await Promise.allSettled([requireOrg(slug), read(slug)]);
+  const reading = read(slug);
+  pageReads().push(reading);
+  const [session, data] = await Promise.allSettled([requireOrg(slug), reading]);
   if (session.status === "rejected") throw session.reason;
   if (data.status === "rejected") throw data.reason;
   return [session.value.org, data.value];

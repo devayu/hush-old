@@ -184,15 +184,15 @@ test.describe("Vercel", () => {
     };
     expect(await send("a-guess")).toBe(401);
     await browser.reload();
-    await expect(screen.getByText("Vercel no longer lets hush in.", { exact: false })).toHaveCount(0);
+    await expect(screen.getByText("hush stopped sending to Vercel", { exact: false })).toHaveCount(0);
     expect(await send()).toBe(204);
     await browser.reload();
-    await expect(screen.getByText("Vercel no longer lets hush in.", { exact: false })).toBeVisible();
+    await expect(screen.getByText("hush stopped sending to Vercel", { exact: false })).toBeVisible();
     await screen.getByRole("button", "Connect again").tap();
     await screen.getByLabel("Your password").fill(me.password);
     await screen.getByRole("button", "Continue to Vercel").tap();
     await screen.getByRole("heading", /^Linked/).waitFor();
-    await expect(screen.getByText("Vercel no longer lets hush in.", { exact: false })).toHaveCount(0);
+    await expect(screen.getByText("hush stopped sending to Vercel", { exact: false })).toHaveCount(0);
   });
 
   test("a link to finish connecting that hush did not start is refused", async ({ app, me, screen }) => {

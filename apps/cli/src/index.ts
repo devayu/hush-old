@@ -1,5 +1,6 @@
 import { type ParseArgsConfig, parseArgs } from "node:util";
 import { cacheClear } from "./commands/cache";
+import { check } from "./commands/check";
 import { get } from "./commands/get";
 import { importSecrets } from "./commands/import";
 import { init } from "./commands/init";
@@ -10,8 +11,10 @@ import { pull } from "./commands/pull";
 import { PUSH_USAGE, pushVercel } from "./commands/push";
 import { rm } from "./commands/rm";
 import { run } from "./commands/run";
+import { scan } from "./commands/scan";
 import { set } from "./commands/set";
 import { tokenCreate, tokenLs, tokenRevoke } from "./commands/token";
+import { up } from "./commands/up";
 import { whoami } from "./commands/whoami";
 import { CliError, EXIT } from "./errors";
 import { VERSION } from "./http";
@@ -19,11 +22,14 @@ import { VERSION } from "./http";
 const HELP = `hush ${VERSION} - developer secrets
 
 usage:
-  hush login [--api URL]                                      store an API token
+  hush up [-p NAME] [-y] [--overwrite]                        set up the project in this folder and import its env files
+  hush scan [FOLDER] [--dry-run] [-y] [--no-shared]           find every project in a folder and import the ones you choose
+  hush login [--token] [--api URL]                            sign in through the browser, or with an API token
   hush logout [--keep-token]                                  revoke current token, clear its cache and host entry
   hush whoami [--json]                                        show current user, org, token and resolved target
   hush init [-p P] [-e E] [--org O] [--force]                 write .hush.json (interactive picker without -p)
   hush run [options] -- <cmd> [args...]                       run <cmd> with secrets injected
+  hush check [-p P] [-e E] [--names-only]                     find keys the code needs and an environment lacks
   hush pull [-p P] [-e E] [--format dotenv|shell|json] [-o F] export secrets to file or pipe (never cached)
   hush push vercel [-p P] [-e E] [--dry-run] [-y]             copy secrets to a Vercel project's env settings
   hush ls [-p P] [-e E] [--reveal] [--json]                   list secrets
@@ -160,13 +166,45 @@ async function main(argv: string[]): Promise<number> {
 
   switch (cmd) {
     case "login": {
-      const { values, positionals } = parseCommand(own, BASE_OPTIONS);
+      const { values, positionals } = parseCommand(own, { ...BASE_OPTIONS, token: { type: "boolean" } });
       if (values.help) {
         process.stdout.write(HELP);
         return 0;
       }
-      if (positionals.length > 1) throw new CliError("usage: hush login [--api URL]", EXIT.usage);
-      return await login({ api: values.api });
+      if (positionals.length > 1) throw new CliError("usage: hush login [--token] [--api URL]", EXIT.usage);
+      return await login({ api: values.api, token: values.token });
+    }
+
+    case "up": {
+      const { values, positionals } = parseCommand(own, {
+        ...BASE_OPTIONS,
+        project: { type: "string", short: "p" },
+        yes: { type: "boolean", short: "y" },
+        overwrite: { type: "boolean" },
+      });
+      if (values.help) {
+        process.stdout.write(HELP);
+        return 0;
+      }
+      if (positionals.length > 1) throw new CliError("usage: hush up [-p NAME] [-y] [--overwrite]", EXIT.usage);
+      return await up(values);
+    }
+
+    case "scan": {
+      const { values, positionals } = parseCommand(own, {
+        ...BASE_OPTIONS,
+        yes: { type: "boolean", short: "y" },
+        "dry-run": { type: "boolean" },
+        "no-shared": { type: "boolean" },
+      });
+      if (values.help) {
+        process.stdout.write(HELP);
+        return 0;
+      }
+      if (positionals.length > 2) {
+        throw new CliError("usage: hush scan [FOLDER] [--dry-run] [-y] [--no-shared]", EXIT.usage);
+      }
+      return await scan({ ...values, dryRun: values["dry-run"], noShared: values["no-shared"] }, positionals[1]);
     }
 
     case "logout": {
@@ -261,6 +299,18 @@ async function main(argv: string[]): Promise<number> {
         },
         child,
       );
+    }
+
+    case "check": {
+      const { values, positionals } = parseCommand(own, { ...TARGET_OPTIONS, "names-only": { type: "boolean" } });
+      if (values.help) {
+        process.stdout.write(HELP);
+        return 0;
+      }
+      if (positionals.length > 1) {
+        throw new CliError("usage: hush check [-p project] [-e env] [--names-only]", EXIT.usage);
+      }
+      return await check({ ...values, namesOnly: values["names-only"] });
     }
 
     case "pull": {

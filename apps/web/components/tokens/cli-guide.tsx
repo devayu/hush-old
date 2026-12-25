@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_API_URL, SITE_URL, type TokenMeta } from "@hush/shared";
+import { DEFAULT_API_URL, SITE_URL } from "@hush/shared";
 import { ChevronDownIcon } from "lucide-react";
 import { Accordion } from "radix-ui";
 import * as React from "react";
@@ -74,7 +74,7 @@ function Step({
           />
         </Accordion.Trigger>
       </Accordion.Header>
-      <Accordion.Content className="cli-step overflow-hidden">
+      <Accordion.Content className="q-panel-in">
         <div className="flex flex-col gap-2.5 pb-4 type-body text-foreground-2 sm:pl-9 [&_p_code]:type-mono [&_p_code]:text-foreground [&_p_code]:[overflow-wrap:anywhere]">
           {children}
         </div>
@@ -88,7 +88,6 @@ export type GuideWay = "agent" | "terminal";
 type GuideProps = {
   org: string;
   apiUrl: string;
-  target: Pick<TokenMeta, "projectSlug" | "envSlug"> | null;
   step: string;
   onStep: (step: string) => void;
   way: GuideWay;
@@ -99,15 +98,7 @@ type GuideProps = {
 /** The CLI already talks to hosted hush. Any other copy has to be named. */
 export const apiFlag = (apiUrl: string) => (apiUrl === DEFAULT_API_URL ? "" : ` --api ${apiUrl}`);
 
-export function AgentPrompt({
-  apiUrl,
-  project,
-  env,
-}: {
-  apiUrl: string;
-  project?: string | null;
-  env?: string | null;
-}) {
+export function AgentPrompt({ apiUrl, project, env }: { apiUrl: string; project?: string; env?: string }) {
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
       <CopyPrompt size="form" text={promptFor({ apiUrl, project, env })} />
@@ -131,7 +122,6 @@ export function CliGuide({
   onOpenChange,
   org,
   apiUrl,
-  target,
   step,
   onStep,
   way,
@@ -169,10 +159,10 @@ export function CliGuide({
           {way === "agent" ? (
             <div className="flex flex-col items-start gap-4">
               <p className="max-w-prose type-body text-pretty text-foreground-2">
-                Paste this prompt into Claude Code, Codex or Cursor. It installs hush, connects your project and starts
-                your app. You sign in yourself, so your token stays out of the chat.
+                Paste this prompt into Claude Code, Codex or Cursor. It installs hush, brings in your keys and starts
+                your app. You approve the sign-in yourself, and no value reaches the chat.
               </p>
-              <AgentPrompt apiUrl={apiUrl} project={target?.projectSlug} env={target?.envSlug} />
+              <AgentPrompt apiUrl={apiUrl} />
               {showingToken ? null : (
                 <p className="type-body text-foreground-2">
                   First time?{" "}
@@ -187,14 +177,7 @@ export function CliGuide({
               )}
             </div>
           ) : (
-            <CliSteps
-              org={org}
-              apiUrl={apiUrl}
-              target={target}
-              step={step}
-              onStep={onStep}
-              showingToken={showingToken}
-            />
+            <CliSteps apiUrl={apiUrl} step={step} onStep={onStep} showingToken={showingToken} />
           )}
         </div>
       </SheetContent>
@@ -202,12 +185,11 @@ export function CliGuide({
   );
 }
 
-function CliSteps({ org, apiUrl, target, step, onStep, showingToken }: Omit<GuideProps, "way" | "onWay">) {
-  const init = target?.projectSlug ? `hush init -p ${target.projectSlug} -e ${target.envSlug ?? "dev"}` : "hush init";
+function CliSteps({ apiUrl, step, onStep, showingToken }: Omit<GuideProps, "org" | "way" | "onWay">) {
   const api = apiFlag(apiUrl);
   return (
     <Accordion.Root type="single" collapsible value={step} onValueChange={onStep} className="border-t border-line">
-      <Step id="install" number="01" title="Set up the CLI">
+      <Step id="install" number="01" title="Install hush">
         <p>
           Paste this into your terminal. It works on macOS and Linux, and needs{" "}
           <a
@@ -225,70 +207,51 @@ function CliSteps({ org, apiUrl, target, step, onStep, showingToken }: Omit<Guid
         <Command>hush --version</Command>
         <p>To update hush later, run the first command again.</p>
       </Step>
-      <Step id="project" number="02" title="Add your secrets">
+      <Step id="login" number="02" title="Sign in">
         <p>
-          Open{" "}
-          {showingToken ? (
-            "Projects"
-          ) : (
-            <WorkspaceLink
-              className="relative font-medium text-accent-text underline underline-offset-4"
-              href={`/${org}`}
-            >
-              Projects
-            </WorkspaceLink>
-          )}{" "}
-          and create or select your app. Choose the <code>dev</code> environment, then use <strong>Add secret</strong>{" "}
-          or <strong>Import .env</strong>.
+          Your browser opens a page with a code. Check that your terminal shows the same one, choose what this computer
+          may do, and approve.
         </p>
-        <p>
-          Use a separate project for each app. Keep production values in <code>prod</code>.
-        </p>
-      </Step>
-      <Step id="token" number="03" title="Create a token">
-        <p>
-          Choose <strong>Create token</strong> and name it after your device. Select your project and environment, set
-          an expiry and choose <strong>Read only</strong> to run your app.
-        </p>
-        <p>
-          For a one-off job, choose <strong>1 hour</strong>. Use read and write access only to make changes from the
-          CLI. Keep the new token panel open until you sign in.
-        </p>
-      </Step>
-      <Step id="login" number="04" title="Sign in from your terminal">
-        <p>Run this first. When the hidden prompt appears, copy your token, paste it and press Enter.</p>
         <Command>{`hush login${api}`}</Command>
-        <p>Check which account and permissions you’re using.</p>
-        <Command>{`hush whoami${api}`}</Command>
-      </Step>
-      <Step id="link" number="05" title="Connect your project">
-        <p>In your app’s root folder, run this once{target?.projectSlug ? "." : " and choose your project."}</p>
-        <Command>{`${init}${api}`}</Command>
         <p>
-          Hush saves the target in <code>.hush.json</code>. It contains no secrets. The default environment is{" "}
-          <code>dev</code>. Use <code>-e staging</code> for staging if your token allows it.
+          The computer then shows up on this page, and you can revoke it here. It has to sign in again after 90 days.
         </p>
-        <p>Verify the key names without printing values.</p>
-        <Command>hush ls</Command>
       </Step>
-      <Step id="run" number="06" title="Run your app">
+      <Step id="keys" number="03" title="Bring in your keys">
+        <p>In the folder of one app. It finds the .env files, asks, and saves the keys in hush.</p>
+        <Command>hush up</Command>
+        <p>Or every project at once. You tick the ones you want, and nothing is sent before that.</p>
+        <Command>hush scan ~/code</Command>
+        <p>
+          Both write <code>.hush.json</code>, which holds no secrets. Commit it, and on your next computer the folder
+          already knows its project.
+        </p>
+      </Step>
+      <Step id="run" number="04" title="Run your app">
         <RunApp />
       </Step>
-      <Step id="manage" number="07" title="Manage keys and access">
-        <p>
-          With write access, set a value at a hidden prompt or import a file. Existing keys are skipped during import.
-        </p>
+      <Step id="manage" number="05" title="Change and check keys">
+        <p>Set a value at a hidden prompt, and see which keys the code reads that hush doesn’t have.</p>
         <Command>hush set DATABASE_URL</Command>
-        <Command>hush import .env</Command>
+        <Command>hush check</Command>
         <p>
           If a tool needs a file, export a local copy. This writes plaintext and adds the file to .gitignore if needed.
         </p>
         <Command>hush pull -o .env.local --add-gitignore</Command>
+        <p>To disconnect this computer and clear its cache:</p>
+        <Command>{`hush logout${api}`}</Command>
+      </Step>
+      <Step id="token" number="06" title="Servers and CI">
         <p>
-          To disconnect this machine and clear its cache, run the command below. To retire a token or replace an exposed
-          one, choose <strong>Revoke</strong> on this page.
+          Nobody can approve a sign-in there, so use a token. Choose <strong>Create token</strong>, limit it to one
+          project and environment, and choose <strong>Read only</strong>. For a one-off job, choose{" "}
+          <strong>1 hour</strong>.
         </p>
-        <Command>{`hush logout --keep-token${api}`}</Command>
+        <p>
+          Save it as <code>HUSH_TOKEN</code> in the secret settings of that server or CI, then put hush in front of the
+          command.{showingToken ? " Keep the new token panel open until you have copied it." : null}
+        </p>
+        <Command>{`hush run${api} -p my-app -e prod -- node server.js`}</Command>
       </Step>
     </Accordion.Root>
   );

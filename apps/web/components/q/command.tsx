@@ -1,18 +1,13 @@
 "use client";
 
 import { CheckIcon, CopyIcon } from "lucide-react";
-import * as React from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useCopied } from "./use-copied";
 
 /** A command to run in a terminal, with a copy button. Never holds a credential. */
 export function Command({ children: command }: { children: string }) {
-  const [copied, setCopied] = React.useState(false);
-  React.useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1600);
-    return () => clearTimeout(timer);
-  }, [copied]);
+  const [copied, setCopied] = useCopied();
 
   async function copy() {
     try {

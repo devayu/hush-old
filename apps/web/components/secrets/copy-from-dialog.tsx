@@ -37,15 +37,15 @@ type SourceKeys = { status: "idle" | "loading" | "error" } | { status: "ready"; 
 export function CopyFromDialog({
   target,
   targetKeys,
+  linkedKeys,
   currentProject,
-  open,
-  onOpenChange,
+  onClose,
 }: {
   target: EnvTarget;
   targetKeys: string[];
+  linkedKeys: string[];
   currentProject: ProjectOption;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onClose: () => void;
 }) {
   const router = useRouter();
   const fail = useActionFailure();
@@ -64,17 +64,7 @@ export function CopyFromDialog({
     .sort((a, b) => a.position - b.position)
     .filter((e) => !(project.slug === target.project && e.slug === target.env));
 
-  // Reset on close; on open load other projects and pick the first other env.
   React.useEffect(() => {
-    if (!open) {
-      setSrcProject(currentProject.slug);
-      setSrcEnv("");
-      setOverwrite(false);
-      setSource({ status: "idle" });
-      setError(null);
-      setPending(false);
-      return;
-    }
     let live = true;
     void listProjectsAction(target.org)
       .then((r) => {
@@ -91,17 +81,16 @@ export function CopyFromDialog({
     return () => {
       live = false;
     };
-  }, [open, target.org, currentProject.slug]);
+  }, [target.org]);
 
   // Default (or repair) the source env whenever the project changes.
   React.useEffect(() => {
-    if (!open) return;
     if (!envOptions.some((e) => e.slug === srcEnv)) setSrcEnv(envOptions[0]?.slug ?? "");
-  }, [open, envOptions, srcEnv]);
+  }, [envOptions, srcEnv]);
 
   // Source key list (metadata only).
   React.useEffect(() => {
-    if (!open || !srcEnv) {
+    if (!srcEnv) {
       setSource({ status: "idle" });
       return;
     }
@@ -116,9 +105,9 @@ export function CopyFromDialog({
     return () => {
       live = false;
     };
-  }, [open, target.org, srcProject, srcEnv]);
+  }, [target.org, srcProject, srcEnv]);
 
-  const preview = source.status === "ready" ? copyPreview(source.keys, targetKeys, overwrite) : null;
+  const preview = source.status === "ready" ? copyPreview(source.keys, targetKeys, overwrite, linkedKeys) : null;
   const count = preview?.copy.length ?? 0;
   const from = srcProject === target.project ? srcEnv : `${srcProject} · ${srcEnv}`;
   const fromEnvLabel = srcEnv || "source";
@@ -142,7 +131,7 @@ export function CopyFromDialog({
         ? ` Skipped ${skipped.length} that already ${skipped.length === 1 ? "exists" : "exist"}.`
         : "";
       toast(`Copied ${plural(copied.length, "secret", "secrets")} from ${from} to ${target.env}.${tail}`);
-      onOpenChange(false);
+      onClose();
       router.refresh();
       return;
     }
@@ -152,7 +141,7 @@ export function CopyFromDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !pending && onOpenChange(o)}>
+    <Dialog open onOpenChange={(open) => !open && !pending && onClose()}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Copy secrets into {target.env}</DialogTitle>
@@ -218,7 +207,7 @@ export function CopyFromDialog({
                 {count} to copy
                 {preview.existing.length > 0
                   ? overwrite
-                    ? ` · ${preview.existing.length} will be overwritten`
+                    ? ` · ${preview.existing.filter((k) => !linkedKeys.includes(k)).length} will be overwritten`
                     : ` · ${preview.existing.length} already exist`
                   : ""}
               </p>
@@ -237,7 +226,7 @@ export function CopyFromDialog({
           ) : null}
 
           <DialogFooter>
-            <Button variant="ghost" size="form" onClick={() => onOpenChange(false)} disabled={pending}>
+            <Button variant="ghost" size="form" onClick={onClose} disabled={pending}>
               Cancel
             </Button>
             <GuardedButton

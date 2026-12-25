@@ -2,11 +2,14 @@
 
 import * as React from "react";
 
-function isEditable(target: EventTarget | null): boolean {
+export function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  const tag = target.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
+  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
+}
+
+/** A dialog, sheet or menu is on top of the page and gets the keys. */
+export function layerOpen(): boolean {
+  return document.querySelector("[role=dialog],[role=alertdialog],[role=menu]") !== null;
 }
 
 /**
@@ -20,8 +23,7 @@ export function useShortcut(key: string, handler: (e: KeyboardEvent) => void, en
     if (!enabled) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== key || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (isEditable(e.target)) return;
-      if (document.querySelector("[role=dialog],[role=alertdialog],[role=menu]")) return;
+      if (isTyping(e.target) || layerOpen()) return;
       e.preventDefault();
       ref.current(e);
     };

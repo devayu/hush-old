@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { count, eq } from "drizzle-orm";
 import { createDb } from "../src/db/client";
 import * as schema from "../src/db/schema";
+import { writeAuditRow } from "../src/services/audit";
 import { eraseOldProjects } from "../src/services/erase";
 import { browser, fakeMailer, makeTestApp, seedUser, TEST_PASSWORD, type TestApp } from "./helpers";
 
@@ -89,7 +90,8 @@ test("the log of an org that exists still cannot be deleted", async () => {
   const { t, me } = await people();
   const wipe = (orgId: string) => t.db.delete(schema.auditLog).where(eq(schema.auditLog.orgId, orgId)).run();
   expect(() => wipe(me.orgId)).toThrow();
-  await browser(t).signIn("nobody@x.dev");
+  // Rows that belong to no org, such as a refused token.
+  writeAuditRow(t.db, { orgId: "-", actorType: "system", action: "token.auth_failed" });
   expect(() => wipe("-")).toThrow();
 });
 

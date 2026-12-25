@@ -37,7 +37,7 @@ Client IP (`middleware/clientIp.ts`): if `X-Hush-Proxy-Secret` matches (constant
 
 Browser to dashboard data:
 1. Browser hits the dashboard origin. `apps/web/proxy.ts` only checks that a `hush` session cookie exists and redirects to `/login` if not. Real checks happen on the API.
-2. Server code calls `apiFetch` (`lib/api.ts` over `lib/api-core.ts`): `${HUSH_API_URL}/v1/...`, `cache: "no-store"`, 5 s timeout, forwarding only cookies named `hush.*` / `__Secure-hush.*`, the proxy secret, the first `X-Forwarded-For` entry as client IP, and a request id.
+2. Server code calls `apiFetch` (`lib/api.ts` over `lib/api-core.ts`): `${HUSH_API_URL}/v1/...`, `cache: "no-store"`, 8 s timeout, forwarding only cookies named `hush.*` / `__Secure-hush.*`, the proxy secret, the first `X-Forwarded-For` entry as client IP, and a request id.
 3. Network error, timeout, or a 502/503/504 without the API's JSON error body becomes `ApiError { status: 503, code: "api_unreachable" }`. The shell polls `/api/health` and shows a banner.
 
 Sign-in (auth proxy, `lib/auth-proxy.ts`): forwards method, body, query and `cookie`, `origin`, `content-type`, `user-agent`, `accept`. Drops incoming `x-hush-*`, adds the proxy secret and client IP. `redirect: "manual"`, 10 s timeout. Copies every `Set-Cookie`, `location`, `retry-after`, `x-retry-after` back with `Cache-Control: no-store`. On the API, `proxyGate` returns 404 for `/api/auth/*` without a valid proxy secret, so signing in directly against the API is impossible.
@@ -64,6 +64,9 @@ Schema: `apps/api/src/db/schema.ts`. IDs are UUIDv7 text. Timestamps are epoch m
 | `projects` | unique (`org_id`, `slug`) where not deleted | `org_id` -> orgs | `secrets_updated_at` bumped by every secret write; `updated_at` only on rename. Soft delete. |
 | `environments` | unique (`project_id`, `slug`), `revision` | `project_id` -> projects, cascade | `revision` +1 in the same transaction as any secret write; drives the export ETag. |
 | `secrets` | unique (`environment_id`, `key`), `version`, `kek_id` | `environment_id` -> environments, cascade | One live row per key. Covering index `secrets_stats_idx (org_id, project_id, environment_id, key)`. |
+| `secret_links` | unique (`environment_id`, `key`), `source_secret_id` | environment, cascade; source secret | A key that takes its value from a shared key. Nothing is copied. |
+| `key_requests` | `secret_hash` unique, `keys`, `status`, `expires_at` | org, project, environment, user, cascade | A link that asks for keys. Only a hash of its secret is kept. |
+| `audit_shared_keys` | `audit_id`, `source_secret_id`, `version` | audit row, cascade | Which shared keys a reveal or export held, for "Last read". |
 | `secret_versions` | (`environment_id`, `key`, `version`), `deleted` | `environment_id` cascade; `secret_id` has no FK | Old row copied here before every update or delete; 10 newest kept per (env, key). |
 | `api_tokens` | `token_hash` unique, `display_prefix`, `scope` | org, user, optional project and environment, all cascade | `last_used_at`/`last_used_ip` written at most once per 60 s. |
 | `token_networks` | PK (`token_id`, `network`) | token cascade | Networks a token was used from, for alerts. |
@@ -95,7 +98,7 @@ Code: `apps/api/src/crypto/`, cipher XChaCha20-Poly1305 from `@noble/ciphers`, 2
 | environment key | `environment_keys.wrapped_key`, one per environment, made on the first write | the data keys of that environment |
 | master key | Google Cloud KMS in production; `HUSH_MASTER_KEYS` for development and self-hosting | the environment keys |
 
-One call to KMS unlocks an environment key, so a full export costs the same as one reveal. `vault.read(ref, fn)` and `vault.write(ref, fn)` (`crypto/vault.ts`) are the only way to get a key: it exists while `fn` runs and is then overwritten. `fn` is synchronous database work, so no transaction waits on the network.
+One call to KMS unlocks an environment key, so a full export costs the same as one reveal. `vault.read(ref, fn)` and `vault.write(ref, fn)` (`crypto/vault.ts`) are the only way to get a key: it exists while `fn` runs and is then overwritten. `fn` is database work. Copying is the one case that opens a second environment inside it, before its transaction starts, so no transaction waits on the network.
 
 | field | content |
 |---|---|
@@ -142,6 +145,7 @@ Better Auth (`auth/better-auth.ts`), mounted in the API process:
 - Authenticator (optional per account, `twoFactor` plugin): after the password or GitHub, `/two-factor/verify-totp` or `/verify-backup-code` creates the session. The only other path that can create one for an account with an authenticator is a passkey. "Trust this device" lasts 30 days and ends when the password changes or the authenticator is turned off. Turning it on signs out every other session.
 - Passkeys (`auth/passkeys.ts`): the relying party is the `HUSH_UI_ORIGIN` host, so they stop working if that host changes. Every use needs the fingerprint, face or PIN, so a passkey counts as both factors. Signing in uses Better Auth's plugin; adding, listing and removing go through `/v1/me/passkeys`, because the plugin's own routes ask for no proof of identity. A challenge works once and for 5 minutes.
 - Confirming identity (`auth/confirm.ts`): changing the password, setting up the authenticator, connecting or disconnecting GitHub and creating a token ask again. A passkey always works. Without one the method is the authenticator or a backup code if one is set up, else the password, else an emailed code. Turning the authenticator off and replacing backup codes need the password and a code or passkey. Opening secrets asks once per session, then again after 30 minutes, see below.
+- Browser sign-in for the command line (`routes/cli-login.ts`, `services/cli-logins.ts`): `POST /v1/cli-login` takes a one-time P-256 public key and the computer's name, and answers an id, a secret for polling, a code and the address `/connect?request=<id>`. The page shows the code, computer and IP, and only a session that proves who it is can approve. Approving makes a token (`login`, 90 days, chosen scope) and seals it for the public key, so it is in no page, log or table. Requests are in memory, last 10 minutes and are answered once. A login token can't make other tokens: that needs the browser.
 - GitHub links only from a signed-in session. A GitHub sign-in whose email matches an existing account is refused, not merged.
 - Email (`services/mailer.ts`, Resend): codes last 10 minutes and are never logged. Sending runs in the background and never fails a request. Account changes send a notice. Codes: an address gets at most 5 an hour and 10 a day for sign-up and password reset, and a user at most 3 per 10 minutes and 20 a day for confirming changes.
 - Alerts (`services/alerts.ts`) email the account owner and never block a request:
@@ -154,7 +158,7 @@ Better Auth (`auth/better-auth.ts`), mounted in the API process:
 - Sealed reveals (`packages/shared/src/seal.ts`): the tab makes a one-time P-256 key it cannot export and sends the public half in `x-hush-seal-key`. The API answers `sealed`, never `value`: ECDH, HKDF-SHA256, AES-256-GCM, bound to org, project, environment and key, padded to 256 bytes. The web server and anything that reads its traffic or logs see only the box. It does not stop someone who can change the page's code. A session without the header gets 400.
 - Sealed saves (`services/seal-keys.ts`, `apps/web/lib/save-secrets.ts`): before each save the tab asks `GET /v1/seal-key` and sends `{sealed}`, the usual JSON body locked to that key. A session that sends a plain value gets 400; tokens and the CLI send plain bodies over HTTPS as before. The API's key is in memory only, changes every hour and opens boxes for at most one more hour, so recorded traffic stays closed even to someone who later gets into the API. A restart in the middle of a save gives 400 "Nothing was saved. Try again." A new API token shown in the dashboard and passwords at sign-in are not sealed.
 - Password guesses are also counted per account, whether or not the address exists, and across all IPs. A browser that has signed in to the account before is not counted, so a stranger cannot lock the owner out.
-- Password reset by email signs out every session, revokes the user's API tokens and removes their passkeys. `admin set-password` does the same. It does not turn the authenticator off.
+- Password reset by email (`services/recover.ts`) signs out every session, revokes the user's API tokens, removes their passkeys, disconnects GitHub and pauses their Vercel connections until someone connects Vercel again. `admin set-password` does the same. It does not turn the authenticator off. A browser that has signed in to the account before has its own limit on reset emails, so a stranger who uses up the limit can't stop the owner.
 - Deleting an account (`services/erase.ts`): `POST /v1/me/delete` or `admin purge-user` removes the user, their org, projects, secrets, tokens and audit rows in one transaction. One `user.delete` row stays, with the user id and no name or email. `secure_delete` overwrites the freed pages and the WAL is truncated. Backups keep a copy for up to 14 days. A deleted project is only hidden at first; a job at boot and once a day erases projects deleted more than 30 days ago.
 - A lost authenticator with no backup codes: `admin reset-2fa --email`.
 - The audit plugin (last in the list, so it sees the final response) writes the `auth.*` rows.
@@ -209,9 +213,9 @@ Policy (`auth/policy.ts`): effective permission = role grants intersected with t
 | token `read` | yes | yes | no | no | no | no | no |
 | token `write` | yes | yes | yes | unrestricted only | unrestricted only | unrestricted only | unrestricted only |
 
-Token restrictions: a different project or env = 404. Restricted tokens cannot create projects (403). Env-restricted tokens cannot do env-wide or project-wide writes (403). Any token may revoke itself. New tokens cannot exceed the creator's scope or restriction (403).
+Token restrictions: a different project or env = 404. Restricted tokens cannot create projects (403). Env-restricted tokens cannot do env-wide or project-wide writes (403). Any token may revoke itself. New tokens cannot exceed the creator's scope or restriction (403), and end no later than the token that made them. Revoking a token in the dashboard also revokes the tokens it made (`api_tokens.parent_id`); a token that revokes itself leaves them.
 
-**404 vs 403.** Missing, soft-deleted, other-org and outside-restriction resources are 404, so slugs and ids cannot be enumerated. 403 means you can see the resource but your role or scope cannot do the action.
+**404 vs 403.** Missing, soft-deleted and other-org resources, and values outside a token's restriction, are 404. A token limited to one environment still sees the names, key counts and revisions of the other environments in its project. 403 means you can see the resource but your role or scope cannot do the action.
 
 ## 6. API surface
 
@@ -248,7 +252,15 @@ Common to every `/v1/*` route: 401 `unauthenticated`, 404 `not_found` (org, proj
 | | `POST E/secrets/:key/restore` | S, Tw | secret.write | new version |
 | | `POST E/secrets/batch` | S, Tw | secret.write | one transaction, max 500 keys; 409 with `createOnly` and an existing key |
 | | `POST E/secrets/copy` | S, Tw | secret.write + secret.read on source | 400 same env, 404 source missing |
-| export | `GET E/export` | S, T | secret.export | 304 on `If-None-Match`; `ETag: W/"<envId>:<revision>"` |
+| sign-in from a computer | `POST /v1/cli-login`, `POST /v1/cli-login/:id/poll` | none | | limited per IP; the poll needs the secret from the first answer |
+| | `GET /v1/cli-logins/:id`, `POST /v1/orgs/:org/cli-logins/:id/approve`, `POST /v1/cli-logins/:id/deny` | S | token.manage | 404 unknown or expired, 409 already answered; approving sends `scope` and `password` or `code` |
+| export | `GET E/export` | T | secret.export | 304 on `If-None-Match`; `ETag: W/"<envId>:<revision>"` |
+| shared keys | `GET /v1/orgs/:org/shared` | S, T | secret.list | names, versions, who uses each and when it was last read; 404 for a token with a restriction. Values go through `E/secrets*` with the project `@shared` |
+| | `POST E/links` | S, Tw | secret.write + secret.read on `@shared` | `{links: [{key, shared: {key, env}}], replace}`; all or nothing; 409 when a key exists, without `replace` |
+| | `DELETE E/links/:key` | S, Tw | secret.write + secret.read | the key keeps the value as its own |
+| ask for a key | `GET E/key-requests` | S, T | secret.list | links that still work, without their secret |
+| | `POST E/key-requests`, `DELETE E/key-requests/:id` | S | secret.write | `{keys}`, 1 to 20; answers the link once; 409 when a key exists; 403 after two reports in 30 days |
+| | `POST /v1/key-requests/open`, `/fill`, `/report` | the secret in the link, through the web server only | - | 60 opens and 20 answers per address in 10 minutes; one 404 for used, cancelled, expired and unknown; `fill` takes a sealed box and never replaces a value |
 | tokens | `GET /v1/orgs/:org/tokens` | S, Twu | token.read | |
 | | `POST /v1/orgs/:org/tokens` | S, Twu | token.manage | 403 broader scope, 404 unknown project/env; sessions send `password` or `code`: 400 missing, 403 `invalid_password` / `invalid_code` |
 | | `PATCH /v1/orgs/:org/tokens/:id` | S | token.manage | `{alerts, password?, code?}`; proof only to turn alerts off; 403 for someone else's token |
@@ -268,9 +280,30 @@ Public pages, static: `/`, `/security`, `/privacy`, `/terms`. `proxy.ts` sends `
 
 Visits: on the live Vercel deployment (`VERCEL_ENV=production`) the public and sign-in layouts load Vercel Web Analytics (`components/visits.tsx`). `visitUrl` in `lib/public-pages.ts` drops every dashboard address and every query except `utm_*`. The dashboard never loads it, and other copies of hush count nothing.
 
-Dashboard routes at HEAD: `/login`, `/login/code`, `/login/sign-up`, `/login/reset`, `/`, `/[org]`, `/[org]/[project]`, `/[org]/[project]/[env]`, `/[org]/tokens`, `/[org]/vercel`, `/[org]/audit`, `/vercel/callback`. `RESERVED_PROJECT_SLUGS` keeps projects off the pages of an org.
+Dashboard routes at HEAD: `/login`, `/login/code`, `/login/sign-up`, `/login/reset`, `/`, `/[org]`, `/[org]/[project]`, `/[org]/[project]/[env]`, `/[org]/shared`, `/[org]/tokens`, `/[org]/vercel`, `/[org]/audit`, `/vercel/callback`, `/connect`, `/send`. `RESERVED_PROJECT_SLUGS` keeps projects off the pages of an org.
 
-### 6.1 Vercel (`apps/api/src/vercel/`)
+### 6.1 Shared keys (`apps/api/src/services/shared-keys.ts`)
+
+One value for many projects. Shared keys live in a hidden project of the org (`projects.kind = "shared"`, slug `@shared`), made on the first write, so encryption, versions and restoring work as for any other secret.
+
+- An environment holds a link, not a copy. Reading it opens the shared key with the key of the environment it lives in, on the spot.
+- A write to a shared key raises the `revision` of every environment that links to it, in the same transaction. That refreshes the CLI cache and makes Vercel targets due.
+- Writing to a linked key is a 409 that says where to change it. Unlinking keeps the value. A shared key that something links to can't be deleted.
+- Triggers in the database refuse a link to another org, a link to a key that is not shared, and a link beside a value of the same name.
+- A token for one project reads the shared keys that project links to, and nothing else in `@shared`. Only `E/secrets*` works there (`SHARED_PATHS` in `middleware/resolve.ts`), so it can't be exported whole, renamed or deleted.
+
+### 6.2 Asking for a key (`apps/api/src/services/key-requests.ts`)
+
+A link for someone without an account, who then sends keys straight into one environment.
+
+- The link is `/send#<secret>`. A browser doesn't send the part after `#`, so it reaches no server log. The page passes it on in a request body, and the API keeps a hash.
+- A link can add the keys it names and nothing else. It never shows a value, never replaces one, works once and ends after 7 days.
+- It stops working when the project or org is deleted, or the person who made it is disabled or leaves the org.
+- Values are sealed in the browser for the key of the API (`keyRequestContext` in `packages/shared/src/seal.ts`), so the web server sees only the box.
+- The page names the email address of whoever made the link, not a name they chose, and offers to report it. A report closes the link and logs `key_request_reported` as a warning. After two in 30 days that person can't make links.
+- Making, opening, sending, cancelling and reporting are in the audit log, and an email says when keys arrived.
+
+### 6.3 Vercel (`apps/api/src/vercel/`)
 
 Off unless `VERCEL_INTEGRATION_SLUG`, `VERCEL_CLIENT_ID` and `VERCEL_CLIENT_SECRET` are set.
 
@@ -294,11 +327,15 @@ Arguments: (`node:util` `parseArgs`, `strict: true`). Every target command takes
 
 | command | own flags | notes |
 |---|---|---|
-| `login` | `--api` | Token from a hidden prompt, or all of stdin when not a TTY. The prompt names the API host. Without a host anywhere it signs in to hosted hush. Piped input is refused when only `.hush.json` names another host. Validated with `GET /v1/me`. |
+| `login` | `--api`, `--token` | Signs in through the browser, see section 5. `--token` asks for an API token at a hidden prompt, and all of stdin is read as one when it is not a TTY. The prompt names the API host. Without a host anywhere it signs in to hosted hush. A host that only `.hush.json` names has to be confirmed on a TTY and is refused otherwise. Tokens are checked with `GET /v1/me`. An API too old for browser sign-in gets the token prompt. |
 | `logout` | `--keep-token` | Self-revokes the token on the server unless `--keep-token`, deletes its cache dir and host entry. |
 | `whoami` | `--json` | |
+| `up` | `-p`, `-y`, `--overwrite` | Signs in if needed, finds the project (`.hush.json`, else a name from the git remote, `package.json` or the folder), maps env files to environments (`env-files.ts`), saves what is missing with `createOnly`, reads it back and compares, writes `.hush.json`, and checks git. Replaces values only after a yes or `--overwrite`. Offers to delete a file only when hush holds everything in it, and never with `-y`. Without a terminal it needs `-y`. |
+| `scan [FOLDER]` | `--dry-run`, `-y`, `--no-shared` | Finds folders with env files (`find-projects.ts`), without `node_modules`, build folders, hidden folders and links. Compares values on this computer only. Sends nothing before the user chose. Saves what is missing with `createOnly`, never replaces, and links equal values to one shared key. Writes `.hush.json` right after it made a project, so a scan that stopped goes on there. A `.hush.json` can only match the API and org of the sign-in, and `-y` leaves out a project whose env file came with the repo. Exit 1 when something was left out. |
 | `init` | `--force` | Writes `.hush.json` in cwd (`api`, `org`, `project`, `environment`). Interactive picker without `-p`; env defaults to `dev`. |
 | `run` | `--preserve-env[=K1,K2]`, `--command`, `--no-cache`, `--refresh`, `--no-stale` | Section 7.2. |
+| `push vercel` | `--target`, `--vercel-project`, `--vercel-team`, `--only`, `--dry-run`, `-y` | Copies secrets to a Vercel project from this computer, with a Vercel token from `VERCEL_TOKEN` or a hidden prompt. |
+| `check` | `--names-only` | Finds the variables the code reads (`code-uses.ts`, JavaScript and TypeScript) and compares them with an environment. Exit 1 when one is missing. Unused and suspect keys only warn. Reads the export, so the log shows it; `--names-only` lists names instead and skips most suspect checks. The code never leaves the computer. |
 | `pull` | `--format dotenv\|shell\|json`, `-o/--out`, `--add-gitignore`, `--force` | Never uses the cache. |
 | `ls` | `--reveal`, `--json` | `--reveal` reads export (audited `secrets.export`). |
 | `get KEY` | | Audited `secret.reveal`. |
@@ -310,21 +347,23 @@ Arguments: (`node:util` `parseArgs`, `strict: true`). Every target command takes
 | `token revoke ID` | | Also deletes local cache dirs tagged with that id. |
 | `cache clear` | | Deletes `<configDir>/cache/` and the keychain item. |
 
+`up`, `scan`, `check` and `pull` look into folders that other people made. `git.ts` therefore runs git without what a repo's own settings can start: monitor, hooks, signature checks, fetching, and repos hidden in a clone as plain files. Nothing is written through a link that a repo brings (`.gitignore`, `.hush.json`). `test/hostile-repo.test.ts` holds the attacks.
+
 ### 7.1 Config precedence
 
 | value | order (first wins) |
 |---|---|
 | API URL | `--api` > `HUSH_API_URL` > `.hush.json api` > the only host in credentials (two or more = exit 2) > hosted hush (`DEFAULT_API_URL`). With `HUSH_TOKEN` set, a host that only `.hush.json` names and that has no credentials entry is refused, exit 2 |
-| token | `HUSH_TOKEN` > credentials entry for the resolved API URL. There is no `--token` flag. |
+| token | `HUSH_TOKEN` > the sign-in kept for the resolved API URL (keychain, else the credentials file). `--token` on `login` only asks for one; no flag takes a token as its value. |
 | org | `--org` > `HUSH_ORG` > `.hush.json org` > credentials `orgSlug` > first org from `GET /v1/me` |
 | project | `-p/--project` > `HUSH_PROJECT` > `.hush.json project` > exit 2 |
 | env | `-e/--env` > `HUSH_ENV` > `.hush.json environment` > exit 2 |
 
-`.hush.json` is found by walking up from cwd, stopping at a directory that contains `.git`. Credentials: `${HUSH_CONFIG_DIR:-${XDG_CONFIG_HOME:-~/.config}/hush}/credentials.json`, mode 0600 in a 0700 dir, refused (exit 2) if group- or world-readable. One entry per API URL: `{token, tokenId, orgSlug}`.
+`.hush.json` is found by walking up from cwd, stopping at a directory that contains `.git`. Credentials: `${HUSH_CONFIG_DIR:-${XDG_CONFIG_HOME:-~/.config}/hush}/credentials.json`, mode 0600 in a 0700 dir, refused (exit 2) if group- or world-readable. One entry per API URL: `{tokenId, orgSlug, login?, token?}`. The token itself is in the OS keychain (service `hush-cache`, account `token:…`). Without a keychain it is `token` in this file, and `hush login` says so.
 
 ### 7.2 `run` and the cache
 
-Child env = `process.env` minus `HUSH_TOKEN`, then secrets applied on top. hush wins; overridden names (never values) go to stderr. `--preserve-env` keeps every existing var; `--preserve-env=A,B` keeps only those. Keys in `.hush.json required` that are missing: exit 1. No shell unless `--command`. SIGTERM, SIGHUP, SIGUSR1, SIGUSR2 are forwarded; SIGINT and SIGQUIT are left to the terminal on a TTY and forwarded otherwise. Exit = child's code, `128 + signal`, or 127 if not found.
+Child env = `process.env` minus `HUSH_TOKEN` and the variables that hold a hush server's own keys (the list is in `commands/run.ts`), then secrets applied on top. hush wins; overridden names (never values) go to stderr. `--preserve-env` keeps every existing var; `--preserve-env=A,B` keeps only those. Keys in `.hush.json required` that are missing: exit 1. No shell unless `--command`. SIGTERM, SIGHUP, SIGUSR1, SIGUSR2 are forwarded; SIGINT and SIGQUIT are left to the terminal on a TTY and forwarded otherwise. Exit = child's code, `128 + signal`, or 127 if not found.
 
 Cache (`cache.ts`, `keychain.ts`), used only by `run`:
 - Entry per (apiUrl, token, org, project, env) at `<configDir>/cache/<tokenFp>/<entryId>.qkc`. `tokenFp = sha256("hush-cache|"+token)[:32]`. Dirs 0700, files 0600, tmp-file + rename, `.lock` with 30 s staleness.

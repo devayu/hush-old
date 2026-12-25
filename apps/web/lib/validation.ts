@@ -18,7 +18,7 @@ export const SLUG_MESSAGE = "Use a-z, 0-9 and hyphens, starting with a letter or
 
 export const RESERVED_SLUG_MESSAGE = "hush uses this name for one of its own pages. Choose another.";
 
-export type ProjectErrors = { name?: string; slug?: string };
+type ProjectErrors = { name?: string; slug?: string };
 
 /** Mirrors createProjectSchema (displayNameSchema + SLUG_RE) with the dashboard's copy. */
 export function validateProject(name: string, slug: string): ProjectErrors {

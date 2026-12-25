@@ -40,7 +40,11 @@ test.skipIf(!OUT)("landing page pictures", async ({ app, me, services: { hush } 
     return res.body as { token: string };
   };
   const org = `/v1/orgs/${me.org}`;
-  const { token } = await must("POST", `${org}/tokens`, { name: "demo", scope: "write", password: me.password });
+  const { token } = await must("POST", `${org}/tokens`, {
+    name: "Sams-MacBook-Pro",
+    scope: "write",
+    password: me.password,
+  });
   const write = async (project: string, env: string, keys: string[], n = 1) => {
     const upsert = Object.fromEntries(keys.map((k) => [k, `demo-${n}`]));
     const path = `${org}/projects/${project}/envs/${env}/secrets/batch`;
@@ -55,6 +59,18 @@ test.skipIf(!OUT)("landing page pictures", async ({ app, me, services: { hush } 
   await write("shop", "dev", ["DATABASE_URL", "OPENAI_API_KEY"], 2);
   await write("shop", "dev", ["OPENAI_API_KEY"], 3);
   await write("shop", "prod", ["DATABASE_URL", "STRIPE_SECRET_KEY"], 2);
+
+  // One value for several projects.
+  for (const env of ["dev", "staging", "prod"]) await write("@shared", env, ["OPENAI_API_KEY", "RESEND_API_KEY"]);
+  const link = async (project: string, keys: string[]) => {
+    for (const env of ["dev", "staging", "prod"]) {
+      const links = keys.map((key) => ({ key, shared: { key, env } }));
+      await must("POST", `${org}/projects/${project}/envs/${env}/links`, { links, replace: true });
+    }
+  };
+  await link("shop", ["OPENAI_API_KEY"]);
+  await link("blog", ["RESEND_API_KEY"]);
+  await link("mailer", ["OPENAI_API_KEY", "RESEND_API_KEY"]);
 
   await hush.vercel("vercel/state", { team: { id: "team_1", name: "Acme" } });
   for (const name of ["shop", "blog", "docs", "landing", "status-page"]) {
@@ -78,6 +94,51 @@ test.skipIf(!OUT)("landing page pictures", async ({ app, me, services: { hush } 
     () => (document.querySelector("main")?.textContent ?? "").split("Up to date").length === 7,
   );
 
+  await mkdir(OUT, { recursive: true });
+  const sharpTab = async (theme: string, cookies: Awaited<ReturnType<typeof context.cookies>>) => {
+    // A tab of its own, for twice the pixels and the real typeface.
+    const sharp = await context.browser()?.newContext({ deviceScaleFactor: 2, reducedMotion: "reduce" });
+    if (!sharp) throw new Error("the browser is not running");
+    await sharp.addCookies(cookies);
+    await sharp.addInitScript((t) => localStorage.setItem("theme", t), theme);
+    return { sharp, tab: await sharp.newPage() };
+  };
+  const ready = async (tab: typeof page) => {
+    await tab.waitForLoadState("networkidle");
+    await tab.evaluate(() => document.fonts.ready);
+  };
+
+  // What the audit log is there for: machines that read, someone who sends a key, a value that changes.
+  const people = await database();
+  people.prepare("update users set email = 'sam@acme.dev' where email = ?").run(me.email);
+  people.close();
+  const machine = (name: string, project: string, env: string) =>
+    must("POST", `${org}/tokens`, { name, scope: "read", project, env, password: me.password });
+  const ci = await machine("github-actions", "shop", "prod");
+  const read = (from: { token: string }, project: string, env: string) =>
+    hush.call(from.token, "GET", `${org}/projects/${project}/envs/${env}/export`);
+  await read({ token }, "docs", "prod");
+  await read({ token }, "mailer", "prod");
+  await read(ci, "shop", "prod");
+  const { url } = (await must("POST", `${org}/projects/mailer/envs/prod/key-requests`, {
+    keys: ["POSTMARK_TOKEN", "POSTMARK_WEBHOOK_SECRET"],
+  })) as unknown as { url: string };
+  for (const theme of ["light", "dark"]) {
+    const { sharp, tab } = await sharpTab(theme, []);
+    await tab.setViewportSize({ width: 720, height: 620 });
+    await tab.goto(url);
+    await tab.getByLabel("POSTMARK_TOKEN").fill("demo");
+    await ready(tab);
+    await tab.mouse.click(5, 300);
+    await tab.screenshot({ path: join(OUT, `ask-${theme}.png`) });
+    if (theme === "dark") {
+      await tab.getByRole("button", { name: "Send 1 key" }).click();
+      await tab.getByText("Key sent").waitFor();
+    }
+    await sharp.close();
+  }
+  await read({ token }, "shop", "dev");
+
   // Everything was made seconds ago. Spread it over the past weeks, as in a vault that is in use.
   const db = await database();
   const rows = db.prepare("select id, version from secrets order by key, environment_id").all();
@@ -93,32 +154,36 @@ test.skipIf(!OUT)("landing page pictures", async ({ app, me, services: { hush } 
   synced.run(Date.now() - DAY, "blog");
   synced.run(Date.now() - 3 * DAY, "docs");
   db.prepare("update vercel_connections set created_at = ?").run(Date.now() - 19 * DAY);
+  db.exec("drop trigger audit_log_no_update"); // This database is thrown away afterwards.
+  db.prepare("update audit_log set actor_name = 'sam@acme.dev' where actor_type = 'user'").run();
+  db.prepare("update audit_log set ip = '203.0.113.24' where actor_type != 'anonymous'").run();
+  db.prepare("update audit_log set ip = '198.51.100.7' where actor_type = 'anonymous'").run();
+  const events = db.prepare("select id from audit_log order by id desc").all();
+  const moment = db.prepare("update audit_log set created_at = ? where id = ?");
+  events.forEach((row, i) => {
+    moment.run(Date.now() - (4 + i * 37 + (i % 4) * 11) * 60_000, row.id as string);
+  });
   db.close();
 
-  await mkdir(OUT, { recursive: true });
   const cookies = await context.cookies();
   for (const theme of ["light", "dark"]) {
-    // A tab of its own, for twice the pixels and the real typeface.
-    const sharp = await context.browser()?.newContext({
-      viewport: { width: 1400, height: 760 },
-      deviceScaleFactor: 2,
-      reducedMotion: "reduce",
-    });
-    if (!sharp) throw new Error("the browser is not running");
-    await sharp.addCookies(cookies);
-    await sharp.addInitScript((t) => localStorage.setItem("theme", t), theme);
-    const tab = await sharp.newPage();
+    const { sharp, tab } = await sharpTab(theme, cookies);
     for (const [name, path, width, height] of [
-      ["grid", "/shop", 1400, 760],
+      ["grid", "/shop", 1200, 740],
       ["vercel", "/vercel", 1100, 760],
+      ["audit", "/audit", 1100, 680],
     ] as const) {
       await tab.setViewportSize({ width, height });
       await tab.goto(new URL(`/${me.org}${path}`, page.url()).href);
       await tab.getByText(/^API · \d+ ms$/).waitFor();
-      await tab.waitForLoadState("networkidle");
-      await tab.evaluate(() => document.fonts.ready);
+      await ready(tab);
       await tab.screenshot({ path: join(OUT, `${name}-${theme}.png`) });
     }
+    await tab.setViewportSize({ width: 720, height: 690 });
+    await tab.goto(new URL(`/${me.org}/shared`, page.url()).href);
+    await tab.getByRole("button", { name: "OPENAI_API_KEY" }).click();
+    await tab.getByRole("dialog").getByText("shop").first().waitFor();
+    await tab.getByRole("dialog").screenshot({ path: join(OUT, `shared-${theme}.png`) });
     await sharp.close();
   }
 });

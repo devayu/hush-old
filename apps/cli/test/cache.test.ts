@@ -304,6 +304,9 @@ describe("macOS keychain", () => {
       `#!/bin/sh\necho "$1" >> "${log}"\ncase "$1" in default-keychain) ${answer};; find-generic-password) exit 44;; -i) cat > /dev/null;; esac\n`,
       { mode: 0o755 },
     );
+    // macOS scans a new program the first time it runs, which can take longer than hush waits for the keychain.
+    Bun.spawnSync([bin, "warm-up"]);
+    rmSync(log);
     return { dir, bin, calls: () => readFileSync(log, "utf8").trim().split("\n") };
   }
 

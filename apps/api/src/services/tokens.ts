@@ -23,6 +23,7 @@ export function listOrgTokens(db: Db, orgId: string): TokenMeta[] {
       createdAt: apiTokens.createdAt,
       revokedAt: apiTokens.revokedAt,
       alerts: apiTokens.alerts,
+      parentId: apiTokens.parentId,
     })
     .from(apiTokens)
     .leftJoin(projects, eq(projects.id, apiTokens.projectId))
@@ -44,6 +45,7 @@ export function listOrgTokens(db: Db, orgId: string): TokenMeta[] {
     createdAt: r.createdAt.toISOString(),
     revokedAt: r.revokedAt ? r.revokedAt.toISOString() : null,
     alerts: r.alerts,
+    parentId: r.parentId,
   }));
 }
 
@@ -58,6 +60,9 @@ export type MintTokenOpts = {
   envSlug: string | null;
   expiresAt: Date | null;
   alerts: boolean;
+  login?: boolean;
+  /** The token that asked for this one. */
+  parentId?: string;
 };
 
 /** Creates an API token inside a transaction, persisting only its sha256 hash and returning plaintext once. */
@@ -77,6 +82,8 @@ export function mintOrgToken(
       environmentId: opts.environmentId,
       expiresAt: opts.expiresAt,
       alerts: opts.alerts,
+      login: opts.login,
+      parentId: opts.parentId,
     });
     onTx?.(tx, created);
     return {
@@ -94,6 +101,7 @@ export function mintOrgToken(
         createdAt: created.createdAt.toISOString(),
         revokedAt: null,
         alerts: opts.alerts,
+        parentId: opts.parentId ?? null,
       },
     };
   });
@@ -110,49 +118,43 @@ export type RevokedTokenInfo = {
 };
 
 /**
- * Revokes a token belonging to `orgId`. Throws 404 if the token does not exist
- * in that org (including cross-org IDs). Idempotent if already revoked.
+ * Revokes a token belonging to `orgId`, and with `withChildren` every token made with it, however far down.
+ * Throws 404 if the token does not exist in that org (including cross-org IDs). Idempotent if already revoked.
  */
 export function revokeOrgToken(
   db: Db,
-  opts: { orgId: string; tokenId: string },
+  opts: { orgId: string; tokenId: string; withChildren: boolean },
   onTx?: (tx: DbOrTx, info: RevokedTokenInfo) => void,
 ): void {
   db.transaction((tx) => {
-    const row = tx
-      .select({
-        id: apiTokens.id,
-        orgId: apiTokens.orgId,
-        name: apiTokens.name,
-        projectId: apiTokens.projectId,
-        environmentId: apiTokens.environmentId,
-        revokedAt: apiTokens.revokedAt,
-        projectSlug: projects.slug,
-        envSlug: environments.slug,
-      })
-      .from(apiTokens)
-      .leftJoin(projects, eq(projects.id, apiTokens.projectId))
-      .leftJoin(environments, eq(environments.id, apiTokens.environmentId))
-      .where(and(eq(apiTokens.id, opts.tokenId), eq(apiTokens.orgId, opts.orgId)))
-      .get();
-    if (!row) throw notFound();
-    if (row.revokedAt) return;
-
     const now = new Date();
-    tx.update(apiTokens)
-      .set({ revokedAt: now })
-      .where(and(eq(apiTokens.id, row.id), eq(apiTokens.orgId, opts.orgId), isNull(apiTokens.revokedAt)))
-      .run();
-
-    onTx?.(tx, {
-      id: row.id,
-      orgId: row.orgId,
-      name: row.name,
-      projectId: row.projectId,
-      environmentId: row.environmentId,
-      projectSlug: row.projectSlug ?? null,
-      envSlug: row.envSlug ?? null,
-    });
+    const queue = [eq(apiTokens.id, opts.tokenId)];
+    for (let which = queue.shift(), first = true; which; which = queue.shift(), first = false) {
+      const rows = tx
+        .select({
+          id: apiTokens.id,
+          orgId: apiTokens.orgId,
+          name: apiTokens.name,
+          projectId: apiTokens.projectId,
+          environmentId: apiTokens.environmentId,
+          revokedAt: apiTokens.revokedAt,
+          projectSlug: projects.slug,
+          envSlug: environments.slug,
+        })
+        .from(apiTokens)
+        .leftJoin(projects, eq(projects.id, apiTokens.projectId))
+        .leftJoin(environments, eq(environments.id, apiTokens.environmentId))
+        .where(and(which, eq(apiTokens.orgId, opts.orgId)))
+        .all();
+      if (first && rows.length === 0) throw notFound();
+      for (const { revokedAt, ...info } of rows) {
+        // Also below a token that signed itself out earlier: its children are still in use.
+        if (opts.withChildren) queue.push(eq(apiTokens.parentId, info.id));
+        if (revokedAt) continue;
+        tx.update(apiTokens).set({ revokedAt: now }).where(eq(apiTokens.id, info.id)).run();
+        onTx?.(tx, info);
+      }
+    }
   });
 }
 

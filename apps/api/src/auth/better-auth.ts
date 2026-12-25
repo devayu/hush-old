@@ -16,10 +16,10 @@ import { TokenBucketLimiter } from "../middleware/rateLimit";
 import { createAlerts } from "../services/alerts";
 import { primaryOrgIdForUser, writeAuditRow } from "../services/audit";
 import { CODE_TTL_MINUTES, type Mailer, type NoticeKind } from "../services/mailer";
-import { revokeUserTokens } from "../services/tokens";
+import { removeOtherAccess } from "../services/recover";
 import { checkTurnstile } from "./bot-check";
 import { createConfirmIdentity, forgetDevices, KNOWN_DEVICE_PREFIX, signInMethods } from "./confirm";
-import { createPasskeys, removePasskeys } from "./passkeys";
+import { createPasskeys } from "./passkeys";
 import { ensurePersonalOrg } from "./personal-org";
 
 type AuthConfig = Pick<Config, "uiOrigin" | "betterAuthSecret" | "signupMode" | "github" | "turnstile">;
@@ -85,6 +85,8 @@ const SESSION_PATHS_WITH_2FA = new Set([
   PASSKEY_SIGN_IN,
 ]);
 
+/** The longest address that can receive mail. */
+const MAX_EMAIL_LENGTH = 254;
 const DAY_MS = 86_400_000;
 const KNOWN_DEVICE_DAYS = 365;
 /** Someone who just signed up knows about their own first sign-ins. */
@@ -295,14 +297,16 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
                 const code = returned.body?.code;
                 const email = bodyEmail(ctx.body);
                 const known = email ? findUser({ email }) : undefined;
+                // Nobody could read a row about an address without an account, and rows are never deleted.
+                if (!known) return;
                 const disabled = code === "user_disabled" || code === "USER_DISABLED";
                 writeAuditRow(db, {
-                  orgId: known ? primaryOrgIdForUser(db, known.id) : "-",
-                  actorType: disabled && known ? "user" : "anonymous",
-                  actorId: disabled ? (known?.id ?? null) : null,
-                  actorName: disabled ? (known?.email ?? email) : null,
+                  orgId: primaryOrgIdForUser(db, known.id),
+                  actorType: disabled ? "user" : "anonymous",
+                  actorId: disabled ? known.id : null,
+                  actorName: disabled ? known.email : null,
                   action: disabled ? "auth.login_disabled" : "auth.login_failed",
-                  target: disabled ? (known?.email ?? email) : email,
+                  target: known.email,
                   ip: ctx.headers?.get("x-hush-client-ip") || null,
                   userAgent: ctx.headers?.get("user-agent") || null,
                   requestId: ctx.headers?.get("x-request-id") || null,
@@ -426,13 +430,9 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
         if (user.emailVerified) mailer?.notice(user.email, "account_exists");
       },
       onPasswordReset: async ({ user }, request) => {
-        // A reset is how a taken-over account is recovered, so credentials minted meanwhile must die too.
-        const tokensRevoked = revokeUserTokens(db, user.id);
-        const passkeysRemoved = removePasskeys(db, user.id);
+        const removed = removeOtherAccess(db, user.id);
         forgetDevices(db, user.id);
-        auditUser({ headers: request?.headers }, "auth.password_reset", user, {
-          metadata: { tokensRevoked, passkeysRemoved },
-        });
+        auditUser({ headers: request?.headers }, "auth.password_reset", user, { metadata: removed });
         mailer?.notice(user.email, "password_reset");
       },
     },
@@ -580,10 +580,17 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
     },
     hooks: {
       before: createAuthMiddleware(async (ctx) => {
+        // The limits below remember each address, so a made-up long one would cost memory for a day.
+        if ((bodyString(ctx.body, "email")?.length ?? 0) > MAX_EMAIL_LENGTH) {
+          throw new APIError("BAD_REQUEST", { code: "INVALID_EMAIL", message: "Invalid email" });
+        }
+
         if (EMAILING_PATHS.has(ctx.path) && mailer) {
           const email = bodyEmail(ctx.body);
           // Per address and before any lookup, so it neither floods an inbox nor reveals who has an account.
-          const slot = email ? mailLimiters.map((l) => l.consume(email)).find((s) => !s.allowed) : undefined;
+          // A known browser counts apart: strangers who use up the limit must not keep the owner from a reset.
+          const key = email && (await onKnownDevice(ctx, email)) ? `known ${email}` : email;
+          const slot = key ? mailLimiters.map((l) => l.consume(key)).find((s) => !s.allowed) : undefined;
           if (slot) throw tooMany(slot.retryAfterSeconds);
         }
 
@@ -618,15 +625,27 @@ export function createAuth(db: Db, config: AuthConfig, mailer?: Mailer) {
           // sign up with a stranger's address and have the stranger's own code activate a password they chose.
           const user = findUser({ email: bodyEmail(ctx.body) ?? "" });
           const password = bodyString(ctx.body, "password") ?? "";
-          const hash = user
-            ? db
-                .select({ hash: account.password })
-                .from(account)
-                .where(and(eq(account.userId, user.id), eq(account.providerId, "credential")))
-                .get()?.hash
-            : undefined;
+          // Only sign-ups are checked here. Otherwise this would be a way to guess passwords without a limit.
+          const hash =
+            user && !user.emailVerified
+              ? db
+                  .select({ hash: account.password })
+                  .from(account)
+                  .where(and(eq(account.userId, user.id), eq(account.providerId, "credential")))
+                  .get()?.hash
+              : undefined;
           if (!hash || !(await ctx.context.password.verify({ hash, password }))) {
             throw new APIError("BAD_REQUEST", { code: "INVALID_OTP", message: "Invalid code" });
+          }
+          return;
+        }
+
+        // Better Auth counts wrong codes only while signing in. With a session, these would be a way to try codes
+        // without a limit and then use the right one to confirm something. See `confirm` for the counted way.
+        if (ctx.path === "/two-factor/verify-totp" || ctx.path === "/two-factor/verify-backup-code") {
+          const current = await getSessionFromCtx(ctx);
+          if (current && signInMethods(db, current.user.id).twoFactor) {
+            throw new APIError("CONFLICT", { code: "conflict", message: "The authenticator is already on." });
           }
           return;
         }

@@ -171,6 +171,7 @@ export function browser(t: TestApp, cookie = "") {
     get: (path: string) => call("GET", path),
     post: (path: string, body: Json = {}) => call("POST", path, body),
     put: (path: string, body: Json) => call("PUT", path, body),
+    delete: (path: string) => call("DELETE", path),
     /** Opens a secret the way the dashboard does. */
     async reveal(path: string) {
       const box = await createSealOpener();

@@ -29,7 +29,7 @@ import {
 } from "./audit-helpers";
 import { AuditRow } from "./audit-row";
 
-export type AuditProjectOption = { slug: string; name: string };
+type AuditProjectOption = { slug: string; name: string };
 
 const PAGE_LIMIT = 50;
 const ALL_PROJECTS_VALUE = "__all__";
@@ -79,35 +79,32 @@ export function AuditView({
     [visibleEvents, effectiveTz, referenceNow],
   );
 
-  const registerRowButton = React.useCallback((id: string, el: HTMLButtonElement | null) => {
+  function registerRowButton(id: string, el: HTMLButtonElement | null) {
     if (el) {
       rowButtonsRef.current.set(id, el);
     } else {
       rowButtonsRef.current.delete(id);
     }
-  }, []);
+  }
 
-  const focusRowByDelta = React.useCallback(
-    (delta: 1 | -1) => {
-      if (visibleEvents.length === 0) return;
-      const activeEl = document.activeElement;
-      const currentIdx = visibleEvents.findIndex((e) => rowButtonsRef.current.get(e.id) === activeEl);
-      let nextIdx: number;
-      if (currentIdx === -1) {
-        nextIdx = delta === 1 ? 0 : visibleEvents.length - 1;
-      } else {
-        nextIdx = Math.max(0, Math.min(visibleEvents.length - 1, currentIdx + delta));
-      }
-      const nextEvent = visibleEvents[nextIdx];
-      if (!nextEvent) return;
-      const btn = rowButtonsRef.current.get(nextEvent.id);
-      if (btn) {
-        btn.focus();
-        btn.scrollIntoView({ block: "nearest" });
-      }
-    },
-    [visibleEvents],
-  );
+  function focusRowByDelta(delta: 1 | -1) {
+    if (visibleEvents.length === 0) return;
+    const activeEl = document.activeElement;
+    const currentIdx = visibleEvents.findIndex((e) => rowButtonsRef.current.get(e.id) === activeEl);
+    let nextIdx: number;
+    if (currentIdx === -1) {
+      nextIdx = delta === 1 ? 0 : visibleEvents.length - 1;
+    } else {
+      nextIdx = Math.max(0, Math.min(visibleEvents.length - 1, currentIdx + delta));
+    }
+    const nextEvent = visibleEvents[nextIdx];
+    if (!nextEvent) return;
+    const btn = rowButtonsRef.current.get(nextEvent.id);
+    if (btn) {
+      btn.focus();
+      btn.scrollIntoView({ block: "nearest" });
+    }
+  }
 
   useShortcut("j", () => focusRowByDelta(1), visibleEvents.length > 0);
   useShortcut("k", () => focusRowByDelta(-1), visibleEvents.length > 0);
@@ -123,50 +120,47 @@ export function AuditView({
     expandedIds.size > 0,
   );
 
-  const runFilteredQuery = React.useCallback(
-    async (nextGroup: AuditGroupFilter, nextProject: string | null) => {
-      const prevGroup = group;
-      const prevProject = project;
-      const seq = ++requestSeqRef.current;
+  async function runFilteredQuery(nextGroup: AuditGroupFilter, nextProject: string | null) {
+    const prevGroup = group;
+    const prevProject = project;
+    const seq = ++requestSeqRef.current;
 
-      setGroup(nextGroup);
-      setProject(nextProject);
-      setLoadingQuery(true);
-      setLoadingMore(false);
+    setGroup(nextGroup);
+    setProject(nextProject);
+    setLoadingQuery(true);
+    setLoadingMore(false);
 
-      try {
-        const res = await listAuditEventsAction(org.slug, {
-          group: nextGroup === "all" ? null : nextGroup,
-          project: nextProject,
-          limit: PAGE_LIMIT,
-        });
-        if (seq !== requestSeqRef.current) return;
-        if (!res.ok) {
-          setGroup(prevGroup);
-          setProject(prevProject);
-          if (!handleFailure(res.error)) {
-            toast(res.error.message);
-          }
-          return;
-        }
-        setEvents(res.data.events);
-        setNextCursor(res.data.nextCursor);
-        setExpandedIds(new Set());
-      } catch {
-        if (seq !== requestSeqRef.current) return;
+    try {
+      const res = await listAuditEventsAction(org.slug, {
+        group: nextGroup === "all" ? null : nextGroup,
+        project: nextProject,
+        limit: PAGE_LIMIT,
+      });
+      if (seq !== requestSeqRef.current) return;
+      if (!res.ok) {
         setGroup(prevGroup);
         setProject(prevProject);
-        handleFailure("network");
-      } finally {
-        if (seq === requestSeqRef.current) {
-          setLoadingQuery(false);
+        if (!handleFailure(res.error)) {
+          toast(res.error.message);
         }
+        return;
       }
-    },
-    [group, project, org.slug, handleFailure],
-  );
+      setEvents(res.data.events);
+      setNextCursor(res.data.nextCursor);
+      setExpandedIds(new Set());
+    } catch {
+      if (seq !== requestSeqRef.current) return;
+      setGroup(prevGroup);
+      setProject(prevProject);
+      handleFailure("network");
+    } finally {
+      if (seq === requestSeqRef.current) {
+        setLoadingQuery(false);
+      }
+    }
+  }
 
-  const loadOlder = React.useCallback(async () => {
+  async function loadOlder() {
     if (!nextCursor || loadingMore || loadingQuery) return;
     const seq = requestSeqRef.current;
     setLoadingMore(true);
@@ -195,9 +189,9 @@ export function AuditView({
         setLoadingMore(false);
       }
     }
-  }, [nextCursor, loadingMore, loadingQuery, org.slug, group, project, handleFailure]);
+  }
 
-  const toggleExpanded = React.useCallback((id: string) => {
+  function toggleExpanded(id: string) {
     setExpandedIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) {
@@ -207,24 +201,20 @@ export function AuditView({
       }
       return next;
     });
-  }, []);
+  }
 
-  const handleFilterRequestId = React.useCallback((reqId: string) => {
-    setQuickFilter(reqId);
-  }, []);
-
-  const handleExport = React.useCallback(() => {
+  function handleExport() {
     if (visibleEvents.length === 0) return;
     downloadNdjson(org.slug, visibleEvents);
     toast(`Exported ${visibleEvents.length} loaded ${visibleEvents.length === 1 ? "event" : "events"} as NDJSON.`);
-  }, [org.slug, visibleEvents]);
+  }
 
-  const clearAllFilters = React.useCallback(() => {
+  function clearAllFilters() {
     setQuickFilter("");
     if (group !== "all" || project !== null) {
       void runFilteredQuery("all", null);
     }
-  }, [group, project, runFilteredQuery]);
+  }
 
   const hasServerFilters = group !== "all" || project !== null;
   const hasQuickFilter = quickFilter.trim().length > 0;
@@ -272,7 +262,7 @@ export function AuditView({
         }
       />
 
-      <div className="mb-4 flex shrink-0 flex-col gap-3">
+      <div className="relative mb-4 flex shrink-0 flex-col gap-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="max-w-full overflow-x-auto max-sm:w-full">
             <ToggleGroup
@@ -332,29 +322,28 @@ export function AuditView({
           </div>
         </div>
 
-        {showQueryLoader || hasQuickFilter ? (
+        {/* In the gap above the log, so the rows stay where they are. */}
+        {showQueryLoader ? (
+          <div
+            role="status"
+            className="absolute top-full left-0.5 flex h-4 items-center gap-2 type-caption text-foreground-3"
+          >
+            <BlockLoader />
+            Updating audit ledger…
+          </div>
+        ) : null}
+        {hasQuickFilter ? (
           <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-            <div className="flex items-center gap-2 type-caption text-foreground-3">
-              {showQueryLoader ? (
-                <>
-                  <BlockLoader />
-                  <span>Updating audit ledger…</span>
-                </>
-              ) : (
-                <span>
-                  Showing {visibleEvents.length} of {events.length} loaded {events.length === 1 ? "event" : "events"}
-                </span>
-              )}
-            </div>
-            {hasQuickFilter ? (
-              <button
-                type="button"
-                onClick={() => setQuickFilter("")}
-                className="type-caption text-foreground-2 underline underline-offset-4 transition-colors hover:text-foreground"
-              >
-                Clear quick filter
-              </button>
-            ) : null}
+            <span className="type-caption text-foreground-3">
+              Showing {visibleEvents.length} of {events.length} loaded {events.length === 1 ? "event" : "events"}
+            </span>
+            <button
+              type="button"
+              onClick={() => setQuickFilter("")}
+              className="type-caption text-foreground-2 underline underline-offset-4 transition-colors hover:text-foreground"
+            >
+              Clear quick filter
+            </button>
           </div>
         ) : null}
       </div>
@@ -425,7 +414,7 @@ export function AuditView({
                       isLastInDay={idx === dayGroup.events.length - 1}
                       activeQuickFilter={quickFilter}
                       onToggle={() => toggleExpanded(event.id)}
-                      onFilterRequestId={handleFilterRequestId}
+                      onFilterRequestId={setQuickFilter}
                       registerButton={(el) => registerRowButton(event.id, el)}
                     />
                   ))}

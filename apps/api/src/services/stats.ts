@@ -6,22 +6,17 @@ import type {
   SecretMetaItem,
   SecretsListResponse,
 } from "@hush/shared";
-import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, count, countDistinct, desc, eq, isNull } from "drizzle-orm";
+import { unionAll } from "drizzle-orm/sqlite-core";
 import type { Principal } from "../auth/principal";
 import type { Db } from "../db/client";
-import { environments, projects, secrets } from "../db/schema";
+import { environments, projects, secretLinks, secrets } from "../db/schema";
 
 function compareKey(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-/**
- * Projects list stats:
- * - Q1 per env: SELECT environment_id, COUNT(*) FROM secrets WHERE org_id = ? GROUP BY environment_id
- * - Q2 per project: SELECT project_id, COUNT(DISTINCT key) FROM secrets WHERE org_id = ? GROUP BY project_id
- * Both read only columns in `secrets_stats_idx (org_id, project_id, environment_id, key)`.
- * Never touches ciphertext or decrypts.
- */
+/** Projects with their key counts, for the overview. Reads names only: never touches ciphertext or decrypts. */
 export function listProjectsWithStats(db: Db, orgId: string, onlyProjectId: string | null): ProjectListItem[] {
   const projectRows = db
     .select()
@@ -29,7 +24,7 @@ export function listProjectsWithStats(db: Db, orgId: string, onlyProjectId: stri
     .where(
       onlyProjectId
         ? and(eq(projects.orgId, orgId), eq(projects.id, onlyProjectId), isNull(projects.deletedAt))
-        : and(eq(projects.orgId, orgId), isNull(projects.deletedAt)),
+        : and(eq(projects.orgId, orgId), eq(projects.kind, "project"), isNull(projects.deletedAt)),
     )
     .orderBy(desc(projects.secretsUpdatedAt), desc(projects.id))
     .all();
@@ -47,33 +42,29 @@ export function listProjectsWithStats(db: Db, orgId: string, onlyProjectId: stri
     .orderBy(asc(environments.position), asc(environments.slug))
     .all();
 
-  // Q1: per-environment secret count (covering index: secrets_stats_idx)
-  const q1Rows = db
-    .select({
-      environmentId: secrets.environmentId,
-      count: sql<number>`count(*)`,
-    })
-    .from(secrets)
-    .where(eq(secrets.orgId, orgId))
-    .groupBy(secrets.environmentId)
-    .all();
-
-  // Q2: per-project distinct key count (union across environments; covering index: secrets_stats_idx)
-  const q2Rows = db
-    .select({
-      projectId: secrets.projectId,
-      count: sql<number>`count(distinct ${secrets.key})`,
-    })
-    .from(secrets)
-    .where(eq(secrets.orgId, orgId))
-    .groupBy(secrets.projectId)
-    .all();
-
-  const envCountMap = new Map<string, number>();
-  for (const r of q1Rows) envCountMap.set(r.environmentId, Number(r.count));
-
-  const projectUnionMap = new Map<string, number>();
-  for (const r of q2Rows) projectUnionMap.set(r.projectId, Number(r.count));
+  // One small row for each key that is set, linked keys included. Both halves stay inside a covering index.
+  const names = (table: typeof secrets | typeof secretLinks) =>
+    db
+      .select({ projectId: table.projectId, environmentId: table.environmentId, key: table.key })
+      .from(table)
+      .where(eq(table.orgId, orgId));
+  const present = unionAll(names(secrets), names(secretLinks)).as("present");
+  const envCountMap = new Map(
+    db
+      .select({ id: present.environmentId, n: count() })
+      .from(present)
+      .groupBy(present.environmentId)
+      .all()
+      .map((r) => [r.id, r.n]),
+  );
+  const projectUnionMap = new Map(
+    db
+      .select({ id: present.projectId, n: countDistinct(present.key) })
+      .from(present)
+      .groupBy(present.projectId)
+      .all()
+      .map((r) => [r.id, r.n]),
+  );
 
   const envsByProject = new Map<string, (typeof environments.$inferSelect)[]>();
   for (const e of envRows) {
@@ -110,11 +101,59 @@ export function listProjectsWithStats(db: Db, orgId: string, onlyProjectId: stri
   });
 }
 
-/**
- * Per-project comparison matrix:
- * One metadata-only query using the `(org_id, project_id)` prefix of `secrets_stats_idx`.
- * Never selects ciphertext or decrypts.
- */
+type KeyRow = { environmentId: string; key: string; cell: MatrixCell };
+
+/** Every key of a project with who set it and when. A linked key shows the later of its value and its link. */
+function keysOfProject(db: Db, orgId: string, projectId: string): KeyRow[] {
+  const meta = {
+    version: secrets.version,
+    updatedAt: secrets.updatedAt,
+    type: secrets.updatedByType,
+    id: secrets.updatedById,
+    name: secrets.updatedByName,
+  };
+  const own = db
+    .select({ environmentId: secrets.environmentId, key: secrets.key, ...meta })
+    .from(secrets)
+    .where(and(eq(secrets.orgId, orgId), eq(secrets.projectId, projectId)))
+    .all()
+    .map(
+      (r): KeyRow => ({
+        environmentId: r.environmentId,
+        key: r.key,
+        cell: {
+          version: r.version,
+          updatedAt: r.updatedAt.toISOString(),
+          updatedBy: { type: r.type, id: r.id, name: r.name },
+        },
+      }),
+    );
+  const linked = db
+    .select({ link: secretLinks, source: secrets.key, env: environments.slug, ...meta })
+    .from(secretLinks)
+    .innerJoin(secrets, eq(secrets.id, secretLinks.sourceSecretId))
+    .innerJoin(environments, eq(environments.id, secrets.environmentId))
+    .where(and(eq(secretLinks.orgId, orgId), eq(secretLinks.projectId, projectId)))
+    .all()
+    .map(({ link, ...r }): KeyRow => {
+      const newer = link.createdAt > r.updatedAt;
+      return {
+        environmentId: link.environmentId,
+        key: link.key,
+        cell: {
+          version: r.version,
+          updatedAt: (newer ? link.createdAt : r.updatedAt).toISOString(),
+          updatedBy: newer
+            ? { type: link.createdByType, id: link.createdById, name: link.createdByName }
+            : { type: r.type, id: r.id, name: r.name },
+          shared: { key: r.source, env: r.env },
+        },
+      };
+    });
+  return [...own, ...linked];
+}
+
+/** Per-project comparison matrix. Never selects ciphertext or decrypts. */
 export function getProjectMatrix(db: Db, orgId: string, projectId: string): MatrixResponse {
   const envRows = db
     .select({
@@ -129,19 +168,7 @@ export function getProjectMatrix(db: Db, orgId: string, projectId: string): Matr
     .orderBy(asc(environments.position), asc(environments.slug))
     .all();
 
-  const secretRows = db
-    .select({
-      environmentId: secrets.environmentId,
-      key: secrets.key,
-      version: secrets.version,
-      updatedAt: secrets.updatedAt,
-      updatedByType: secrets.updatedByType,
-      updatedById: secrets.updatedById,
-      updatedByName: secrets.updatedByName,
-    })
-    .from(secrets)
-    .where(and(eq(secrets.orgId, orgId), eq(secrets.projectId, projectId)))
-    .all();
+  const secretRows = keysOfProject(db, orgId, projectId);
 
   const envSlugById = new Map<string, string>();
   const missingByEnv: Record<string, string[]> = {};
@@ -159,15 +186,7 @@ export function getProjectMatrix(db: Db, orgId: string, projectId: string): Matr
       map = new Map();
       cellsByKey.set(r.key, map);
     }
-    map.set(envSlug, {
-      version: r.version,
-      updatedAt: r.updatedAt.toISOString(),
-      updatedBy: {
-        type: r.updatedByType,
-        id: r.updatedById,
-        name: r.updatedByName,
-      },
-    });
+    map.set(envSlug, r.cell);
   }
 
   const sortedKeys = [...cellsByKey.keys()].sort(compareKey);
@@ -200,7 +219,7 @@ export function getProjectMatrix(db: Db, orgId: string, projectId: string): Matr
 
 /**
  * List secrets for one environment plus union-based `missing` keys.
- * Uses the same single metadata-only query on `secrets_stats_idx`. Never decrypts.
+ * Never decrypts.
  * The principal decides `missing`: an environment-restricted token gets `[]`, so it
  * never learns key names from environments it cannot list.
  */
@@ -212,19 +231,7 @@ export function listEnvironmentSecrets(
   environmentId: string,
   revision: number,
 ): SecretsListResponse {
-  const rows = db
-    .select({
-      environmentId: secrets.environmentId,
-      key: secrets.key,
-      version: secrets.version,
-      updatedAt: secrets.updatedAt,
-      updatedByType: secrets.updatedByType,
-      updatedById: secrets.updatedById,
-      updatedByName: secrets.updatedByName,
-    })
-    .from(secrets)
-    .where(and(eq(secrets.orgId, orgId), eq(secrets.projectId, projectId)))
-    .all();
+  const rows = keysOfProject(db, orgId, projectId);
 
   const envSecrets: SecretMetaItem[] = [];
   const envKeys = new Set<string>();
@@ -234,16 +241,7 @@ export function listEnvironmentSecrets(
     allKeys.add(r.key);
     if (r.environmentId === environmentId) {
       envKeys.add(r.key);
-      envSecrets.push({
-        key: r.key,
-        version: r.version,
-        updatedAt: r.updatedAt.toISOString(),
-        updatedBy: {
-          type: r.updatedByType,
-          id: r.updatedById,
-          name: r.updatedByName,
-        },
-      });
+      envSecrets.push({ key: r.key, ...r.cell });
     }
   }
 

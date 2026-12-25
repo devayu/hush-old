@@ -1,13 +1,13 @@
 import { type EnvironmentRecord, isValidSlug, type ProjectRecord } from "@hush/shared";
 import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { environments, projects, secrets, vercelLinks } from "../db/schema";
+import { environments, projects, secretLinks, secrets, vercelLinks } from "../db/schema";
 import { HttpError } from "../errors";
 import { newId } from "../ids";
 import type { DbOrTx } from "./audit";
 import { assertRoomForEnvironment, assertRoomForProject } from "./quota";
 
-const DEFAULT_ENVS = [
+export const DEFAULT_ENVS = [
   { slug: "dev", name: "Development" },
   { slug: "staging", name: "Staging" },
   { slug: "prod", name: "Production" },
@@ -40,6 +40,38 @@ function isUniqueConstraintError(err: unknown): boolean {
   return code === "SQLITE_CONSTRAINT_UNIQUE" || err.message.includes("UNIQUE constraint failed");
 }
 
+/** The rows of a new project, with its environments. */
+export function createProjectRow(
+  tx: Pick<Db, "insert">,
+  opts: { orgId: string; slug: string; name: string; createdBy: string; kind?: "project" | "shared" },
+) {
+  const now = new Date();
+  const project: typeof projects.$inferSelect = {
+    id: newId(),
+    orgId: opts.orgId,
+    slug: opts.slug,
+    name: opts.name,
+    kind: opts.kind ?? "project",
+    createdBy: opts.createdBy,
+    createdAt: now,
+    updatedAt: now,
+    secretsUpdatedAt: now,
+    deletedAt: null,
+  };
+  tx.insert(projects).values(project).run();
+  const envs = DEFAULT_ENVS.map((e, position): typeof environments.$inferSelect => ({
+    id: newId(),
+    orgId: opts.orgId,
+    projectId: project.id,
+    ...e,
+    position,
+    revision: 0,
+    createdAt: now,
+  }));
+  tx.insert(environments).values(envs).run();
+  return { project, envs };
+}
+
 /** Create a project with `dev`, `staging`, `prod` environments in one transaction. */
 export function createProject(
   db: Db,
@@ -67,45 +99,12 @@ export function createProject(
       }
       assertRoomForProject(tx, opts.orgId);
 
-      const now = new Date();
-      const projectId = newId();
-      const projectRow: typeof projects.$inferSelect = {
-        id: projectId,
-        orgId: opts.orgId,
-        slug: opts.slug,
-        name: opts.name,
-        createdBy: opts.createdBy,
-        createdAt: now,
-        updatedAt: now,
-        secretsUpdatedAt: now,
-        deletedAt: null,
-      };
-      tx.insert(projects).values(projectRow).run();
-
-      const envs: Record<string, string> = {};
-      const envRows: (typeof environments.$inferSelect)[] = [];
-      DEFAULT_ENVS.forEach((e, position) => {
-        const id = newId();
-        const envRow: typeof environments.$inferSelect = {
-          id,
-          orgId: opts.orgId,
-          projectId,
-          slug: e.slug,
-          name: e.name,
-          position,
-          revision: 0,
-          createdAt: now,
-        };
-        tx.insert(environments).values(envRow).run();
-        envs[e.slug] = id;
-        envRows.push(envRow);
-      });
-
+      const { project: projectRow, envs: envRows } = createProjectRow(tx, opts);
       onTx?.(tx, { project: projectRow, envs: envRows });
 
       return {
-        projectId,
-        environments: envs,
+        projectId: projectRow.id,
+        environments: Object.fromEntries(envRows.map((e) => [e.slug, e.id])),
         project: serializeProject(projectRow),
         environmentList: envRows.map(serializeEnvironment),
       };
@@ -226,7 +225,12 @@ export function deleteEnvironment(
       .from(secrets)
       .where(eq(secrets.environmentId, opts.environmentId))
       .get();
-    const secretCount = Number(countRow?.count ?? 0);
+    const linkRow = tx
+      .select({ count: sql<number>`count(*)` })
+      .from(secretLinks)
+      .where(eq(secretLinks.environmentId, opts.environmentId))
+      .get();
+    const secretCount = Number(countRow?.count ?? 0) + Number(linkRow?.count ?? 0);
     if (secretCount > 0 && !opts.force) {
       throw new HttpError(409, "conflict", "Environment has secrets. Pass ?force=true to delete it.");
     }

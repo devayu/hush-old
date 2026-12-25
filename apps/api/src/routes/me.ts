@@ -7,7 +7,7 @@ import {
   type TokensRevokedResponse,
 } from "@hush/shared";
 import { and, eq, isNull } from "drizzle-orm";
-import { type Context, Hono } from "hono";
+import { Hono } from "hono";
 import type { Auth } from "../auth/better-auth";
 import { signInMethods } from "../auth/confirm";
 import type { AppEnv } from "../context";
@@ -18,6 +18,7 @@ import { audit, primaryOrgIdForUser } from "../services/audit";
 import { eraseAccount } from "../services/erase";
 import type { Reads } from "../services/reads";
 import { revokeUserTokens } from "../services/tokens";
+import { requireSession } from "./session";
 import { parseJson } from "./validate";
 
 /** GET /v1/me (session or token); DELETE /v1/me/tokens and the POST routes (session only). */
@@ -27,11 +28,6 @@ export function meRoutes(
   reads: Reads,
 ) {
   const app = new Hono<AppEnv>();
-  function sessionOnly(c: Context<AppEnv>) {
-    const p = c.get("principal");
-    if (p.kind !== "session") throw new HttpError(403, "forbidden", "Sign in to the dashboard to do that.");
-    return p;
-  }
   const emailOf = (userId: string) =>
     db.select({ email: users.email }).from(users).where(eq(users.id, userId)).get()?.email;
 
@@ -83,7 +79,7 @@ export function meRoutes(
   });
 
   app.delete("/me/tokens", (c) => {
-    const p = sessionOnly(c);
+    const p = requireSession(c);
     const revoked = revokeUserTokens(db, p.userId, (tx, info) => {
       audit(tx, c, "token.revoke", {
         orgId: info.orgId,
@@ -100,20 +96,20 @@ export function meRoutes(
   });
 
   app.post("/me/confirm-code", (c) => {
-    const p = sessionOnly(c);
+    const p = requireSession(c);
     confirm.sendCode(p.userId);
     return c.body(null, 204);
   });
 
   app.post("/me/confirm-reveals", async (c) => {
-    const p = sessionOnly(c);
+    const p = requireSession(c);
     await confirm.check(p.userId, await parseJson(c, confirmSchema));
     reads.confirmed(p);
     return c.body(null, 204);
   });
 
   app.post("/me/github/disconnect", async (c) => {
-    const p = sessionOnly(c);
+    const p = requireSession(c);
     const proof = await parseJson(c, confirmSchema);
     if (!signInMethods(db, p.userId).password) {
       throw new HttpError(409, "conflict", "GitHub is your only way to sign in. Set a password first.");
@@ -137,7 +133,7 @@ export function meRoutes(
   });
 
   app.post("/me/delete", async (c) => {
-    const p = sessionOnly(c);
+    const p = requireSession(c);
     await confirm.check(p.userId, await parseJson(c, confirmSchema));
     const { email } = eraseAccount(db, p.userId, "user");
     mailer?.notice(email, "account_deleted");
@@ -145,22 +141,24 @@ export function meRoutes(
   });
 
   app.get("/me/passkeys", (c) => {
-    const body: PasskeyListResponse = { passkeys: passkeys.list(sessionOnly(c).userId) };
+    const body: PasskeyListResponse = { passkeys: passkeys.list(requireSession(c).userId) };
     c.header("Cache-Control", "private, no-store");
     return c.json(body);
   });
 
   /** What the browser needs to answer a confirmation with a passkey. */
-  app.post("/me/passkeys/confirm-options", async (c) => c.json(await passkeys.confirmOptions(sessionOnly(c).userId)));
+  app.post("/me/passkeys/confirm-options", async (c) =>
+    c.json(await passkeys.confirmOptions(requireSession(c).userId)),
+  );
 
   app.post("/me/passkeys/options", async (c) => {
-    const p = sessionOnly(c);
+    const p = requireSession(c);
     await confirm.check(p.userId, await parseJson(c, confirmSchema));
     return c.json(await passkeys.addOptions(p.userId));
   });
 
   app.post("/me/passkeys", async (c) => {
-    const p = sessionOnly(c);
+    const p = requireSession(c);
     const { response } = await parseJson(c, addPasskeySchema);
     const added = await passkeys.add(p.userId, response, c.req.header("user-agent") ?? null);
     const email = emailOf(p.userId);
@@ -174,7 +172,7 @@ export function meRoutes(
   });
 
   app.post("/me/passkeys/:id/remove", async (c) => {
-    const p = sessionOnly(c);
+    const p = requireSession(c);
     await confirm.check(p.userId, await parseJson(c, confirmSchema));
     const email = emailOf(p.userId);
     db.transaction((tx) => {

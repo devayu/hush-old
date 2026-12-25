@@ -45,12 +45,25 @@ export async function readLine(prompt: string): Promise<string> {
     const nl = all.indexOf("\n");
     return (nl === -1 ? all : all.slice(0, nl)).replace(/\r$/, "");
   }
-  return await new Promise<string>((resolve) => {
+  return (await readTtyLine()) ?? "";
+}
+
+/** Asks on the terminal. An empty answer means `preset`; Ctrl-D always means no. */
+export async function askYes(question: string, preset: boolean): Promise<boolean> {
+  process.stderr.write(`${question} ${preset ? "[Y/n]" : "[y/N]"} `);
+  const answer = (await readTtyLine())?.trim();
+  if (answer === undefined) process.stderr.write("\n");
+  return answer === "" ? preset : /^y(es)?$/i.test(answer ?? "n");
+}
+
+/** Null when the terminal ended the input. */
+async function readTtyLine(): Promise<string | null> {
+  return await new Promise<string | null>((resolve) => {
     let buf = "";
     const stdin = process.stdin;
     stdin.resume();
     stdin.setEncoding("utf8");
-    const finish = (v: string) => {
+    const finish = (v: string | null) => {
       stdin.pause();
       stdin.off("data", onData);
       stdin.off("end", onEnd);
@@ -61,7 +74,7 @@ export async function readLine(prompt: string): Promise<string> {
       const nl = buf.indexOf("\n");
       if (nl !== -1) finish(buf.slice(0, nl).replace(/\r$/, ""));
     };
-    const onEnd = () => finish(buf.replace(/\r?\n$/, ""));
+    const onEnd = () => finish(buf ? buf.replace(/\r?\n$/, "") : null);
     stdin.on("data", onData);
     stdin.on("end", onEnd);
   });

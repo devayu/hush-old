@@ -115,3 +115,9 @@ describe("dotenv parse & serialize", () => {
     ]);
   });
 });
+
+test("a key name that is a shell command is refused, not written", () => {
+  const evil = { "A=1; touch /tmp/pwned; B": "x" };
+  expect(() => serializeShell(evil)).toThrow(DotenvSerializeError);
+  expect(() => serializeDotenv(evil)).toThrow(DotenvSerializeError);
+});

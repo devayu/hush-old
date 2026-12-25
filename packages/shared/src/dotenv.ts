@@ -1,4 +1,6 @@
-export type DotenvEntry = { key: string; value: string; line: number };
+import { SECRET_KEY_RE } from "./names";
+
+type DotenvEntry = { key: string; value: string; line: number };
 
 export class DotenvSerializeError extends Error {
   constructor(
@@ -12,13 +14,13 @@ export class DotenvSerializeError extends Error {
 
 /**
  * Parse a .env file into ordered entries. Supports `KEY=value`, `export KEY=value`,
- * single quotes (literal), double quotes (with \n, \r, \t, \", \\ and \$ escapes,
+ * single quotes and backticks (literal), double quotes (with \n, \r, \t, \", \\ and \$ escapes,
  * may span lines), and unquoted values with trailing ` # comment` stripped.
  * Validation of key names is left to the caller.
  */
 export function parseDotenv(text: string): DotenvEntry[] {
   const out: DotenvEntry[] = [];
-  const src = text.replace(/\r\n?/g, "\n");
+  const src = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   let i = 0;
   let line = 1;
   const n = src.length;
@@ -51,7 +53,7 @@ export function parseDotenv(text: string): DotenvEntry[] {
 
     let value = "";
     const q = src[i];
-    if (q === '"' || q === "'") {
+    if (q === '"' || q === "'" || q === "`") {
       i++;
       let closed = false;
       while (i < n) {
@@ -94,6 +96,13 @@ export function parseDotenv(text: string): DotenvEntry[] {
   return out;
 }
 
+/** The output is often run by a shell. A server that is not to be trusted must not get a command in as a key. */
+function checkKey(key: string): void {
+  if (!SECRET_KEY_RE.test(key)) {
+    throw new DotenvSerializeError(key, "the API answered with a key name that is not allowed; nothing was written");
+  }
+}
+
 /**
  * Serialize a KEY->value map to dotenv format.
  * Keys are sorted; values are double-quoted with `\n` as `\\n`, `\r` as `\\r` and `$` as `\\$`.
@@ -103,6 +112,7 @@ export function serializeDotenv(map: Record<string, string>, opts: { header?: st
   const lines: string[] = [];
   if (opts.header) lines.push(opts.header);
   for (const key of Object.keys(map).sort()) {
+    checkKey(key);
     const value = map[key] ?? "";
     if (value.includes('"') || value.includes("\\")) {
       throw new DotenvSerializeError(
@@ -124,6 +134,7 @@ export function serializeShell(map: Record<string, string>, opts: { header?: str
   const lines: string[] = [];
   if (opts.header) lines.push(opts.header);
   for (const key of Object.keys(map).sort()) {
+    checkKey(key);
     const value = map[key] ?? "";
     const escaped = value.replace(/'/g, "'\\''");
     lines.push(`export ${key}='${escaped}'`);

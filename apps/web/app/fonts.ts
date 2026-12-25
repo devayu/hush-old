@@ -1,7 +1,7 @@
 import { IBM_Plex_Mono } from "next/font/google";
 import localFont from "next/font/local";
 
-/** Departure Mono (OFL, see app/fonts/OFL.txt). Display/telemetry only, at exact 11/22/33px multiples. */
+/** Departure Mono (OFL, see app/fonts/OFL.txt). Display text only, at multiples of 11px. */
 const pixel = localFont({
   src: "./fonts/DepartureMono-Regular.woff2",
   weight: "400",

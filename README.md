@@ -22,12 +22,11 @@ Hosted hush is at [hush.offspace.studio](https://hush.offspace.studio). Install 
 
 ```sh
 curl -fsSL https://hush.offspace.studio/install | sh
-hush login          # paste a token from the dashboard
-hush init -p my-app -e dev
+hush up                    # in your project: signs you in through the browser, brings in its .env files
 hush run -- npm run dev
 ```
 
-[Using hush from your apps](docs/INTEGRATION.md) covers files, CI, Docker and frameworks.
+`hush scan ~/code` does the same for every project in a folder. [Using hush from your apps](docs/INTEGRATION.md) covers files, CI, Docker and frameworks.
 
 ## How it protects your secrets
 

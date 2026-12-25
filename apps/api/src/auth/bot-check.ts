@@ -1,4 +1,4 @@
-export type BotCheckResult = "human" | "refused" | "unavailable";
+type BotCheckResult = "human" | "refused" | "unavailable";
 
 const VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 

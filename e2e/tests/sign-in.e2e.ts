@@ -1,3 +1,4 @@
+import { WEB_PORT } from "../services/hush.ts";
 import { account, expect, signInForm, test } from "./support/fixtures.ts";
 
 const WRONG = "Email or password is incorrect.";
@@ -20,7 +21,7 @@ test.describe("sign-in", () => {
       await signInForm(screen, user);
 
       await expect(screen.getByRole("link", "hush projects")).toBeVisible();
-      expect(new URL(await browser.url()).host).toBe("localhost:3210");
+      expect(new URL(await browser.url()).host).toBe(`localhost:${WEB_PORT}`);
     });
   }
 

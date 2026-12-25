@@ -8,6 +8,11 @@ type Position = { group: string; item: string | number | null; rect: Rect };
 // Only the latest environment strip needs continuity across route remounts.
 let lastStrip: Position | undefined;
 
+/** The next strip starts in place. For the 1 to 9 keys, which never wait for motion. */
+export function skipNextSlide() {
+  lastStrip = undefined;
+}
+
 function transform({ x, y, width, height }: Rect) {
   return `translate3d(${x}px,${y}px,0) scale(${width},${height})`;
 }

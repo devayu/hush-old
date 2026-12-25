@@ -17,7 +17,14 @@ function zodIssuesToDetails(issues: z.core.$ZodIssue[]): ErrorDetail[] {
   return details;
 }
 
-/** Parse and validate a JSON request body. Never includes raw input values in error details. */
+/** Error details name the field and the problem, never the value: it can be a secret. */
+function check<T>(value: unknown, schema: z.ZodType<T>, field = ""): T {
+  const parsed = schema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  const details = zodIssuesToDetails(parsed.error.issues).map((d) => ({ ...d, path: d.path || field }));
+  throw new HttpError(400, "validation_failed", details[0]?.message ?? "Validation failed.", details);
+}
+
 export async function parseJson<T>(c: Context, schema: z.ZodType<T>): Promise<T> {
   return parseBody(await c.req.text(), schema);
 }
@@ -30,37 +37,16 @@ export function parseBody<T>(text: string, schema: z.ZodType<T>): T {
   } catch {
     throw new HttpError(400, "validation_failed", "Invalid JSON body.");
   }
-  const parsed = schema.safeParse(raw);
-  if (!parsed.success) {
-    const details = zodIssuesToDetails(parsed.error.issues);
-    throw new HttpError(400, "validation_failed", details[0]?.message ?? "Validation failed.", details);
-  }
-  return parsed.data;
+  return check(raw, schema);
 }
 
-/** Validate a single string parameter (such as `:key`). Never includes secret values. */
-export function parseValue<T>(value: unknown, schema: z.ZodType<T>, fieldName: string): T {
-  const parsed = schema.safeParse(value);
-  if (!parsed.success) {
-    const details = zodIssuesToDetails(parsed.error.issues).map((d) => ({
-      path: d.path || fieldName,
-      message: d.message,
-    }));
-    throw new HttpError(400, "validation_failed", details[0]?.message ?? "Validation failed.", details);
-  }
-  return parsed.data;
+/** A single string, such as the `:key` parameter. */
+export function parseValue<T>(value: unknown, schema: z.ZodType<T>, field: string): T {
+  return check(value, schema, field);
 }
 
-/** Parse and validate query parameters against a Zod schema. Empty strings are treated as omitted. */
+/** Empty query parameters count as left out. */
 export function parseQuery<T>(c: Context, schema: z.ZodType<T>): T {
-  const raw: Record<string, string | undefined> = {};
-  for (const [k, v] of Object.entries(c.req.query())) {
-    raw[k] = v === "" ? undefined : v;
-  }
-  const parsed = schema.safeParse(raw);
-  if (!parsed.success) {
-    const details = zodIssuesToDetails(parsed.error.issues);
-    throw new HttpError(400, "validation_failed", details[0]?.message ?? "Validation failed.", details);
-  }
-  return parsed.data;
+  const given = Object.entries(c.req.query()).map(([k, v]) => [k, v === "" ? undefined : v]);
+  return check(Object.fromEntries(given), schema);
 }

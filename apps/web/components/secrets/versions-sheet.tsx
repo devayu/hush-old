@@ -186,9 +186,9 @@ export function VersionsSheet({
             ))}
           </ol>
           {load.s === "loading" ? (
-            <div role="status" aria-label="Loading versions" className="flex flex-col">
+            <div role="status" aria-label="Loading versions" className="q-delayed flex flex-col">
               {[0, 1, 2].map((i) => (
-                <div key={i} className="flex h-12 items-center gap-3 border-line border-b px-6">
+                <div key={i} className="flex h-14.25 items-center gap-3 border-line border-b px-6">
                   <Skeleton className="w-24" />
                   <Skeleton className="ml-auto w-20" />
                 </div>

@@ -131,6 +131,14 @@ export function authorizeTokenCreate(p: Principal, target: TokenCreateTarget, ro
     throw new HttpError(400, "validation_failed", "Environment restriction requires a project.");
   }
   if (p.kind === "token") {
+    // Otherwise a program on that computer could make itself a token that outlives the login.
+    if (p.login) {
+      throw new HttpError(
+        403,
+        "forbidden",
+        "This computer's sign-in can't create tokens. Create one in the dashboard.",
+      );
+    }
     if (target.scope === "write" && p.scope === "read") {
       throw new HttpError(403, "forbidden", "Cannot mint a token with broader scope.");
     }

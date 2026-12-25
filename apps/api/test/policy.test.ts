@@ -36,6 +36,8 @@ function makeToken(
     scope: "write",
     projectId: null,
     environmentId: null,
+    login: false,
+    expiresAt: null,
     ...overrides,
   };
 }

@@ -4,7 +4,6 @@ import { and, eq, isNull } from "drizzle-orm";
 import { createApiToken } from "./auth/api-token";
 import { type Auth, createAuth } from "./auth/better-auth";
 import { forgetDevices } from "./auth/confirm";
-import { removePasskeys } from "./auth/passkeys";
 import { ensurePersonalOrg } from "./auth/personal-org";
 import { type Config, loadConfig } from "./config";
 import { generateKeyLine } from "./crypto/keyring";
@@ -17,8 +16,8 @@ import { account, apiTokens, environments, orgMembers, orgs, projects, session, 
 import { primaryOrgIdForUser, writeAuditRow } from "./services/audit";
 import { eraseAccount } from "./services/erase";
 import { createProject } from "./services/projects";
+import { removeOtherAccess } from "./services/recover";
 import { upsertSecrets } from "./services/secrets";
-import { revokeUserTokens } from "./services/tokens";
 
 const USAGE = `usage: bun run admin <command> [options]
 
@@ -103,23 +102,27 @@ function findOrg(db: Db, slug: string) {
   );
 }
 
-function findProjectEnv(db: Db, orgId: string, projectSlug: string, envSlug: string) {
-  const project =
+function findProject(db: Db, orgId: string, slug: string) {
+  return (
     db
       .select()
       .from(projects)
-      .where(and(eq(projects.orgId, orgId), eq(projects.slug, projectSlug), isNull(projects.deletedAt)))
-      .get() ?? fail(`project ${projectSlug} not found`);
-  const env =
+      .where(and(eq(projects.orgId, orgId), eq(projects.slug, slug), isNull(projects.deletedAt)))
+      .get() ?? fail(`project ${slug} not found`)
+  );
+}
+
+function findEnv(db: Db, projectId: string, slug: string) {
+  return (
     db
       .select()
       .from(environments)
-      .where(and(eq(environments.projectId, project.id), eq(environments.slug, envSlug)))
-      .get() ?? fail(`environment ${envSlug} not found`);
-  return { project, env };
+      .where(and(eq(environments.projectId, projectId), eq(environments.slug, slug)))
+      .get() ?? fail(`environment ${slug} not found`)
+  );
 }
 
-export class AdminError extends Error {
+class AdminError extends Error {
   constructor(
     message: string,
     readonly exitCode = 1,
@@ -129,11 +132,16 @@ export class AdminError extends Error {
   }
 }
 
-/** Mark user disabled, delete all sessions, revoke all API tokens, write `user.disable` audit. */
-export function disableUser(db: Db, rawEmail: string): { userId: string; email: string } {
+function findUser(db: Db, rawEmail: string) {
   const email = rawEmail.trim().toLowerCase();
   const user = db.select().from(users).where(eq(users.email, email)).get();
   if (!user) throw new AdminError(`user ${email} not found`);
+  return user;
+}
+
+/** Mark user disabled, delete all sessions, revoke all API tokens, write `user.disable` audit. */
+export function disableUser(db: Db, rawEmail: string): { userId: string; email: string } {
+  const user = findUser(db, rawEmail);
   const now = new Date();
   db.transaction((tx) => {
     tx.update(users).set({ disabledAt: now, updatedAt: now }).where(eq(users.id, user.id)).run();
@@ -144,9 +152,7 @@ export function disableUser(db: Db, rawEmail: string): { userId: string; email: 
       .run();
     writeAuditRow(tx, {
       orgId: primaryOrgIdForUser(tx, user.id),
-      actorType: "system",
-      actorId: null,
-      actorName: "admin",
+      ...ADMIN_ACTOR,
       action: "user.disable",
       target: user.email,
       createdAt: now,
@@ -163,10 +169,8 @@ export async function setUserPassword(
   password: string,
   opts: { keepTokens?: boolean } = {},
 ): Promise<{ userId: string; email: string; tokensRevoked: number }> {
-  const email = rawEmail.trim().toLowerCase();
   if (password.length < 12) throw new AdminError("password must be at least 12 characters", 2);
-  const user = db.select().from(users).where(eq(users.email, email)).get();
-  if (!user) throw new AdminError(`user ${email} not found`);
+  const user = findUser(db, rawEmail);
   const ctx = await auth.$context;
   const hash = await ctx.password.hash(password);
   const now = new Date();
@@ -177,32 +181,26 @@ export async function setUserPassword(
       .where(and(eq(account.userId, user.id), eq(account.providerId, "credential")))
       .returning({ id: account.id })
       .all();
-    if (updated.length === 0) throw new AdminError(`no credential account for ${email}`);
+    if (updated.length === 0) throw new AdminError(`no credential account for ${user.email}`);
     tx.delete(session).where(eq(session.userId, user.id)).run();
-    // A reset is how a taken-over account is recovered, so credentials minted meanwhile must die too.
-    const revoked = opts.keepTokens ? 0 : revokeUserTokens(tx, user.id);
-    const passkeysRemoved = removePasskeys(tx, user.id);
+    const removed = removeOtherAccess(tx, user.id, opts);
     writeAuditRow(tx, {
       orgId: primaryOrgIdForUser(tx, user.id),
-      actorType: "system",
-      actorId: null,
-      actorName: "admin",
+      ...ADMIN_ACTOR,
       action: "user.password_set",
       target: user.email,
-      metadata: { tokensRevoked: revoked, passkeysRemoved },
+      metadata: removed,
       createdAt: now,
     });
-    return revoked;
+    return removed.tokensRevoked;
   });
   return { userId: user.id, email: user.email, tokensRevoked };
 }
 
 /** Lost phone and no backup codes: removes the authenticator, trusted devices and sessions. The password still applies. */
 export function resetTwoFactor(db: Db, rawEmail: string): { userId: string; email: string } {
-  const email = rawEmail.trim().toLowerCase();
-  const user = db.select().from(users).where(eq(users.email, email)).get();
-  if (!user) throw new AdminError(`user ${email} not found`);
-  if (!user.twoFactorEnabled) throw new AdminError(`${email} has no authenticator`);
+  const user = findUser(db, rawEmail);
+  if (!user.twoFactorEnabled) throw new AdminError(`${user.email} has no authenticator`);
   const now = new Date();
   db.transaction((tx) => {
     tx.update(users).set({ twoFactorEnabled: false, updatedAt: now }).where(eq(users.id, user.id)).run();
@@ -211,9 +209,7 @@ export function resetTwoFactor(db: Db, rawEmail: string): { userId: string; emai
     forgetDevices(tx, user.id);
     writeAuditRow(tx, {
       orgId: primaryOrgIdForUser(tx, user.id),
-      actorType: "system",
-      actorId: null,
-      actorName: "admin",
+      ...ADMIN_ACTOR,
       action: "user.two_factor_reset",
       target: user.email,
       createdAt: now,
@@ -290,13 +286,8 @@ async function main() {
     case "disable-user": {
       const email = o.email ?? fail("--email is required", 2);
       const { db } = await openDb();
-      try {
-        const res = disableUser(db, email);
-        process.stdout.write(`disabled user ${res.email} (${res.userId})\n`);
-      } catch (e) {
-        if (e instanceof AdminError) fail(e.message, e.exitCode);
-        throw e;
-      }
+      const res = disableUser(db, email);
+      process.stdout.write(`disabled user ${res.email} (${res.userId})\n`);
       return;
     }
     case "set-password": {
@@ -304,33 +295,22 @@ async function main() {
       const { db, config } = await openDb();
       const password = await readSecretInput(`New password for ${email} (min 12 chars): `);
       const auth = createAuth(db, config);
-      try {
-        const res = await setUserPassword(db, auth, email, password, { keepTokens: o["keep-tokens"] });
-        process.stdout.write(
-          `updated password for ${res.email} (${res.userId}); sessions and ${res.tokensRevoked} API tokens revoked\n`,
-        );
-      } catch (e) {
-        if (e instanceof AdminError) fail(e.message, e.exitCode);
-        throw e;
-      }
+      const res = await setUserPassword(db, auth, email, password, { keepTokens: o["keep-tokens"] });
+      process.stdout.write(
+        `updated password for ${res.email} (${res.userId}); sessions and ${res.tokensRevoked} API tokens revoked\n`,
+      );
       return;
     }
     case "reset-2fa": {
       const { db } = await openDb();
-      try {
-        const res = resetTwoFactor(db, o.email ?? fail("--email is required", 2));
-        process.stdout.write(`removed the authenticator for ${res.email} (${res.userId}); sessions ended\n`);
-      } catch (e) {
-        if (e instanceof AdminError) fail(e.message, e.exitCode);
-        throw e;
-      }
+      const res = resetTwoFactor(db, o.email ?? fail("--email is required", 2));
+      process.stdout.write(`removed the authenticator for ${res.email} (${res.userId}); sessions ended\n`);
       return;
     }
     case "purge-user": {
       const email = (o.email ?? fail("--email is required", 2)).trim().toLowerCase();
       const { db } = await openDb();
-      const user = db.select({ id: users.id }).from(users).where(eq(users.email, email)).get();
-      if (!user) fail(`user ${email} not found`);
+      const user = findUser(db, email);
       if (!o.yes) fail(`this deletes ${email} and everything they stored, for good. Add --yes to go ahead`, 2);
       try {
         eraseAccount(db, user.id, "admin");
@@ -361,12 +341,10 @@ async function main() {
       const key = positionals[0] ?? fail("KEY is required", 2);
       const { db, vault } = await openDb();
       const org = findOrg(db, o.org ?? fail("--org is required", 2));
-      const { project, env } = findProjectEnv(
-        db,
-        org.id,
-        o.project ?? fail("--project is required", 2),
-        o.env ?? fail("--env is required", 2),
-      );
+      const projectSlug = o.project ?? fail("--project is required", 2);
+      const envSlug = o.env ?? fail("--env is required", 2);
+      const project = findProject(db, org.id, projectSlug);
+      const env = findEnv(db, project.id, envSlug);
       const value = await readSecretInput(`Value for ${key}: `);
       const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
       const r = await vault.write(ref, (kr) =>
@@ -390,24 +368,15 @@ async function main() {
     }
     case "create-token": {
       const { db } = await openDb();
-      const email = (o.email ?? fail("--email is required", 2)).trim().toLowerCase();
-      const user = db.select().from(users).where(eq(users.email, email)).get() ?? fail(`user ${email} not found`);
+      const user = findUser(db, o.email ?? fail("--email is required", 2));
       const membership = o.org
         ? { orgId: findOrg(db, o.org).id }
         : (db.select().from(orgMembers).where(eq(orgMembers.userId, user.id)).get() ?? fail("user has no org"));
       let projectId: string | null = null;
       let environmentId: string | null = null;
       if (o.project) {
-        const p =
-          db
-            .select()
-            .from(projects)
-            .where(and(eq(projects.orgId, membership.orgId), eq(projects.slug, o.project), isNull(projects.deletedAt)))
-            .get() ?? fail(`project ${o.project} not found`);
-        projectId = p.id;
-        if (o.env) {
-          environmentId = findProjectEnv(db, membership.orgId, o.project, o.env).env.id;
-        }
+        projectId = findProject(db, membership.orgId, o.project).id;
+        if (o.env) environmentId = findEnv(db, projectId, o.env).id;
       } else if (o.env) {
         fail("--env needs --project", 2);
       }
@@ -451,5 +420,8 @@ async function main() {
 }
 
 if (import.meta.main) {
-  await main();
+  await main().catch((e) => {
+    if (e instanceof AdminError) fail(e.message, e.exitCode);
+    throw e;
+  });
 }

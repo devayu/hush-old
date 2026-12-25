@@ -6,7 +6,9 @@ import * as React from "react";
 import { toast } from "sonner";
 import { Command } from "@/components/q/command";
 import { PixelIcon } from "@/components/q/pixel-icon";
+import { useCopied } from "@/components/q/use-copied";
 import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
+import { LEAVING } from "@/components/q/workspace-link";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,22 +21,18 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { tokenPrefix } from "@/lib/format";
-import { cn } from "@/lib/utils";
 
 export function TokenRevealOnce({
   created,
   onClose,
   login,
-  inset = false,
 }: {
   created: TokenCreateResponse;
   onClose: () => void;
-  /** The command that takes the token. Left out where the page already shows it. */
-  login?: string;
-  /** Already inside a frame, so it draws none of its own. */
-  inset?: boolean;
+  /** The command that takes the token on a computer. */
+  login: string;
 }) {
-  const [copied, setCopied] = React.useState(false);
+  const [copied, setCopied] = useCopied();
   const [everCopied, setEverCopied] = React.useState(false);
   const [visible, setVisible] = React.useState(false);
   const [confirmOpen, setConfirmOpen] = React.useState(false);
@@ -53,19 +51,17 @@ export function TokenRevealOnce({
       if (event.key === "Escape") hide();
     };
     document.addEventListener("visibilitychange", hide);
+    document.addEventListener(LEAVING, hide);
+    window.addEventListener("popstate", hide);
     document.addEventListener("keydown", handleEscape);
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", hide);
+      document.removeEventListener(LEAVING, hide);
+      window.removeEventListener("popstate", hide);
       document.removeEventListener("keydown", handleEscape);
     };
   }, [visible]);
-
-  React.useEffect(() => {
-    if (!copied) return;
-    const timer = window.setTimeout(() => setCopied(false), 1600);
-    return () => window.clearTimeout(timer);
-  }, [copied]);
 
   async function copy() {
     try {
@@ -85,13 +81,12 @@ export function TokenRevealOnce({
     else setConfirmOpen(true);
   }
 
-  const Frame = inset ? "section" : ViewfinderFrame;
   return (
-    <Frame
-      {...(inset ? null : { as: "section" as const })}
+    <ViewfinderFrame
+      as="section"
       id="new-token"
       aria-label="New API token"
-      className={cn("q-panel-in scroll-mt-6", !inset && "p-5 sm:p-6")}
+      className="q-panel-in scroll-mt-6 p-5 sm:p-6"
     >
       <div className="flex items-start gap-3">
         <div className="flex size-9 shrink-0 items-center justify-center bg-primary text-white">
@@ -147,22 +142,13 @@ export function TokenRevealOnce({
           <span aria-live="polite">{copied ? "Copied" : "Copy token"}</span>
         </Button>
       </div>
-      {login ? (
-        <div className="mt-5 flex max-w-2xl flex-col gap-2">
-          <p className="type-body text-foreground-2">Then run this and paste the token at the hidden prompt.</p>
-          <Command>{login}</Command>
-        </div>
-      ) : null}
-      {everCopied && !login && (
-        <div className="q-enter mt-4 flex items-center justify-between gap-3">
-          <p className="type-body text-foreground-2">
-            Paste it at the hidden prompt in <code className="type-mono">hush login</code>.
-          </p>
-          <Button variant="ghost" onClick={close}>
-            Done
-          </Button>
-        </div>
-      )}
+      <div className="mt-5 flex max-w-2xl flex-col gap-2">
+        <p className="type-body text-pretty text-foreground-2">
+          On a server or in CI, save it as <code className="type-mono">HUSH_TOKEN</code>. On a computer, run this and
+          paste it at the hidden prompt.
+        </p>
+        <Command>{login}</Command>
+      </div>
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent
           onCloseAutoFocus={(e) => {
@@ -190,6 +176,6 @@ export function TokenRevealOnce({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </Frame>
+    </ViewfinderFrame>
   );
 }

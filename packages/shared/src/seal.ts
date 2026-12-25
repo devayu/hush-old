@@ -18,7 +18,7 @@ export const SEAL_HEADER = "x-hush-seal-key";
 export const SEAL_BATCH = "*";
 
 /** A box made for one direction does not open in the other. */
-export type SealUse = "reveal" | "save";
+type SealUse = "reveal" | "save" | "login";
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
@@ -64,6 +64,9 @@ async function sharedKey(mine: CryptoKey, theirs: CryptoKey, salt: Bytes, label:
 /** Which secret a box is for. A box for one secret does not open as another. */
 export const sealContext = (t: { org: string; project: string; env: string; key: string }): string =>
   [t.org, t.project, t.env, t.key].join("/");
+
+/** For values sent through a link that asks for keys. The colon keeps it apart from every secret's context. */
+export const keyRequestContext = (id: string): string => `ask:${id}`;
 
 const labelFor = (use: SealUse, context: string) => `${use}/${VERSION}|${context}`;
 

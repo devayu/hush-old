@@ -3,8 +3,9 @@
 import { ChevronDownIcon, PlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
-import { useSlidingIndicator } from "@/components/q/use-sliding-indicator";
-import { WorkspaceLink } from "@/components/q/workspace-link";
+import { isTyping, layerOpen } from "@/components/q/use-shortcut";
+import { skipNextSlide, useSlidingIndicator } from "@/components/q/use-sliding-indicator";
+import { announceLeaving, NavigationProgress, WorkspaceLink } from "@/components/q/workspace-link";
 import { GuardedButton } from "@/components/q/write-guard";
 import {
   DropdownMenu,
@@ -26,15 +27,7 @@ const tabClass = (active: boolean) =>
     active ? "text-accent-text" : "text-foreground-2 hover:bg-hover hover:text-foreground",
   );
 
-function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
-}
-
-/**
- * Architectural environment nav bar with a physically gliding active plate that tracks
- * seamlessly across route transitions (Overview <-> env slugs). 1-9 jump to an env.
- */
+/** Overview and one tab per environment. The active plate slides across page changes. 1-9 jump to an env. */
 export function EnvTabs({
   org,
   project,
@@ -49,6 +42,8 @@ export function EnvTabs({
 }) {
   const router = useRouter();
   const [creating, setCreating] = React.useState(false);
+  const [jumping, startJump] = React.useTransition();
+  const [jumpTo, setJumpTo] = React.useState<string | null>(null);
   const addEnvRef = React.useRef<HTMLButtonElement>(null);
   const listRef = React.useRef<HTMLUListElement>(null);
   const ordered = React.useMemo(() => [...envs].sort((a, b) => a.position - b.position), [envs]);
@@ -68,16 +63,18 @@ export function EnvTabs({
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !/^[1-9]$/.test(e.key)) return;
-      if (isTyping(e.target)) return;
-      if (document.querySelector("[role=dialog],[role=alertdialog],[role=menu]")) return;
+      if (isTyping(e.target) || layerOpen()) return;
       const env = ordered[Number(e.key) - 1];
-      if (!env) return;
+      if (!env || env.slug === active) return;
       e.preventDefault();
-      router.push(`${base}/${env.slug}`);
+      announceLeaving();
+      skipNextSlide();
+      setJumpTo(env.slug);
+      startJump(() => router.push(`${base}/${env.slug}`));
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [ordered, base, router]);
+  }, [ordered, base, router, active]);
 
   return (
     <>
@@ -108,6 +105,7 @@ export function EnvTabs({
                 ) : (
                   e.slug
                 )}
+                {jumping && jumpTo === e.slug ? <NavigationProgress /> : null}
               </WorkspaceLink>
             </li>
           ))}

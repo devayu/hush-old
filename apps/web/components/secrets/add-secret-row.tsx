@@ -22,6 +22,8 @@ type AddSecretProps = {
   onClose: () => void;
   onAdded: (key: string) => void;
   onEditExisting: (key: string) => void;
+  onUseShared?: () => void;
+  onAsk?: () => void;
 };
 
 export function AddSecretRow({ colSpan, ...props }: AddSecretProps & { colSpan: number }) {
@@ -35,7 +37,15 @@ export function AddSecretRow({ colSpan, ...props }: AddSecretProps & { colSpan: 
 }
 
 /** Shared by the environment table and the project overview. */
-export function AddSecretForm({ target, existing, onClose, onAdded, onEditExisting }: AddSecretProps) {
+export function AddSecretForm({
+  target,
+  existing,
+  onClose,
+  onAdded,
+  onEditExisting,
+  onUseShared,
+  onAsk,
+}: AddSecretProps) {
   const fail = useActionFailure();
   const ids = React.useId();
   const keyRef = React.useRef<HTMLInputElement>(null);
@@ -183,6 +193,32 @@ export function AddSecretForm({ target, existing, onClose, onAdded, onEditExisti
           </Button>
         </div>
       </div>
+      {onUseShared ? (
+        <p className="type-caption text-foreground-3">
+          Same value in several projects?{" "}
+          <button
+            type="button"
+            disabled={pending || full}
+            className="text-foreground underline decoration-frame underline-offset-2 hover:decoration-foreground"
+            onClick={onUseShared}
+          >
+            Use a shared key
+          </button>
+          {onAsk ? (
+            <>
+              . Someone else has it?{" "}
+              <button
+                type="button"
+                disabled={pending || full}
+                className="text-foreground underline decoration-frame underline-offset-2 hover:decoration-foreground"
+                onClick={onAsk}
+              >
+                Send them a link
+              </button>
+            </>
+          ) : null}
+        </p>
+      ) : null}
       {full ? (
         <p id={`${ids}-full`} className="type-caption text-foreground-3">
           {env} has {LIMITS.secretsPerEnvironment.toLocaleString("en-US")} secrets, the limit.

@@ -13,7 +13,7 @@ import {
 import { CliError, EXIT } from "../errors";
 import { runChild } from "../spawn";
 
-export type RunOpts = CommonFlags & {
+type RunOpts = CommonFlags & {
   preserveEnv?: true | string[];
   command?: string;
   noCache?: boolean;
@@ -36,7 +36,7 @@ export async function run(opts: RunOpts, argv: string[]): Promise<number> {
 
   const pf = findProjectFile()?.data;
   const apiUrl = resolveApiUrl(opts.api, pf);
-  const tokenInfo = resolveTokenInfo(apiUrl);
+  const tokenInfo = await resolveTokenInfo(apiUrl);
   const project = resolveProject(opts.project, pf);
   const env = resolveEnv(opts.env, pf);
 

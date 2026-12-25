@@ -17,7 +17,7 @@ export type VercelSkippedKey = { key: string; reason: string };
 export const VERCEL_KEPT =
   "Vercel already has its own and won't let hush change it. Delete it in Vercel and hush sends the one from here.";
 
-export type VercelPushPlan = {
+type VercelPushPlan = {
   create: string[];
   update: string[];
   blocked: VercelSkippedKey[];

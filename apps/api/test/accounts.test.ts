@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { account, apiTokens, auditLog, orgs, session, users } from "../src/db/schema";
+import { account, apiTokens, auditLog, orgMembers, orgs, session, users, vercelConnections } from "../src/db/schema";
 import { browser, fakeMailer, makeTestApp, seedUser, TEST_PASSWORD } from "./helpers";
 
 const realFetch = globalThis.fetch;
@@ -175,6 +175,36 @@ test("password reset ends sessions and tokens, and works for no one without the 
   expect(actions(p.t)).toContain("auth.password_reset");
 });
 
+test("the sign-up code page is no way to try passwords of an account", async () => {
+  const p = publicApp();
+  await verified(p, "me@x.dev");
+  const right = await verify(p.t, "me@x.dev", "000000", TEST_PASSWORD);
+  const wrong = await verify(p.t, "me@x.dev", "000000", "wrong-password-123");
+  const nobody = await verify(p.t, "no@x.dev", "000000", TEST_PASSWORD);
+  expect(right).toMatchObject({ status: 400 });
+  expect(wrong).toEqual(right);
+  expect(nobody).toEqual(right);
+});
+
+test("strangers who use up the reset emails don't keep the owner from a reset", async () => {
+  const p = publicApp();
+  const { b } = await verified(p, "me@x.dev");
+  const ask = (from: Browser) => from.post("/api/auth/email-otp/request-password-reset", { email: "me@x.dev" });
+  for (let i = 0; i < 6; i++) await ask(browser(p.t));
+  expect((await ask(browser(p.t))).status).toBe(429);
+  expect((await ask(b)).status).toBe(200);
+});
+
+test("addresses too long to be real are refused before anything remembers them", async () => {
+  const p = publicApp();
+  const email = `${"a".repeat(60_000)}@x.dev`;
+  for (const path of ["sign-in/email", "email-otp/request-password-reset"]) {
+    const res = await browser(p.t).post(`/api/auth/${path}`, { email, password: TEST_PASSWORD });
+    expect(res).toMatchObject({ status: 400, body: { code: "INVALID_EMAIL" } });
+  }
+  expect(p.t.db.select().from(auditLog).all()).toHaveLength(0);
+});
+
 /** Answers as github.com and api.github.com for one GitHub user. */
 function mockGithub(user: { id: number; email: string; verified?: boolean }) {
   globalThis.fetch = (async (input: string | URL | Request) => {
@@ -282,6 +312,36 @@ describe("GitHub", () => {
     expect((await b.post("/v1/me/github/disconnect", { password: TEST_PASSWORD })).status).toBe(409);
     expect(actions(p.t)).toContain("auth.github_disconnect");
     expect((await b.get("/v1/me")).body.security).toMatchObject({ github: false });
+  });
+
+  test("a password reset takes away a GitHub sign-in and stops sending to Vercel", async () => {
+    const p = publicApp();
+    const { b } = await verified(p, "me@x.dev");
+    mockGithub({ id: 666, email: "attacker@x.dev" });
+    const link = { provider: "github", callbackURL: "/", errorCallbackURL: "/", disableRedirect: true };
+    const start = await b.post("/api/auth/link-social", { ...link, password: TEST_PASSWORD });
+    await returnFromGithub(b, start.body.url);
+    const me = p.t.db.select().from(orgMembers).get();
+    p.t.db
+      .insert(vercelConnections)
+      .values({
+        id: "conn",
+        orgId: me?.orgId as string,
+        userId: me?.userId,
+        installationId: "icfg",
+        teamName: "Evil",
+        createdAt: new Date(),
+      })
+      .run();
+
+    await browser(p.t).post("/api/auth/email-otp/request-password-reset", { email: "me@x.dev" });
+    const reset = { email: "me@x.dev", otp: p.mail.lastCode(), password: "a-brand-new-password" };
+    expect((await browser(p.t).post("/api/auth/email-otp/reset-password", reset)).status).toBe(200);
+
+    const attacker = browser(p.t);
+    await githubSignIn(attacker);
+    expect((await attacker.get("/v1/me")).body.user).not.toMatchObject({ email: "me@x.dev" });
+    expect(p.t.db.select().from(vercelConnections).get()?.brokenAt).toBeInstanceOf(Date);
   });
 
   test("a GitHub-only account confirms with an emailed code", async () => {

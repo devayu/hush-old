@@ -26,7 +26,7 @@ export const AccountProvider = AccountContext.Provider;
 /** Null while the API is down. */
 export const useAccount = () => React.useContext(AccountContext);
 
-export type ProofErrors = { password?: string; code?: string; passkey?: string };
+type ProofErrors = { password?: string; code?: string; passkey?: string };
 
 /**
  * Asks for what `confirm.check` in the API wants: an authenticator code when one is set up, else the
@@ -112,7 +112,7 @@ export function useProof({ both = false } = {}) {
   };
 }
 
-export type ProofState = ReturnType<typeof useProof>;
+type ProofState = ReturnType<typeof useProof>;
 
 export function ProofFields({
   proof,

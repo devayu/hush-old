@@ -119,7 +119,7 @@ function ListStep({ onAdd, onRemove }: { onAdd: () => void; onRemove: (passkey: 
         </DialogDescription>
       </DialogHeader>
       {passkeys === "loading" ? (
-        <div className="flex h-14 flex-col justify-center gap-2">
+        <div className="q-delayed flex h-14 flex-col justify-center gap-2">
           <span className="sr-only" role="status">
             Loading passkeys
           </span>

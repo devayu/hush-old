@@ -9,28 +9,36 @@ export class HttpFailure extends Error {
     readonly status: number,
     readonly code: ErrorCode,
     message: string,
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
     this.name = "HttpFailure";
   }
 }
 
-export type RequestOpts = {
+type RequestOpts = {
   method?: string;
   headers?: Record<string, string>;
   body?: unknown;
   timeoutMs?: number;
   retry?: boolean;
+  /** Waits and tries again when it asked for too much in a minute. For long work that nobody is waiting on. */
+  patient?: boolean;
 };
 
 /**
  * `fetch` with a 10 s timeout, `User-Agent: hush-cli/<v>` and one retry on
- * network error for GET. Network failures surface as `api_unreachable`.
+ * network error for GET. Without a token it sends no authorization. Network failures surface as `api_unreachable`.
  */
-export async function request(apiUrl: string, token: string, path: string, opts: RequestOpts = {}): Promise<Response> {
+export async function request(
+  apiUrl: string,
+  token: string | null,
+  path: string,
+  opts: RequestOpts = {},
+): Promise<Response> {
   const method = opts.method ?? "GET";
   const headers: Record<string, string> = {
-    authorization: `Bearer ${token}`,
+    ...(token ? { authorization: `Bearer ${token}` } : {}),
     "user-agent": `hush-cli/${VERSION}`,
     accept: "application/json",
     ...opts.headers,
@@ -67,17 +75,24 @@ export async function request(apiUrl: string, token: string, path: string, opts:
 export async function ensureOk(res: Response): Promise<Response> {
   if (res.ok || res.status === 304) return res;
   const body: unknown = await res.json().catch(() => null);
-  if (isErrorBody(body)) throw new HttpFailure(res.status, body.error.code, body.error.message);
+  if (isErrorBody(body)) {
+    const { code, message, retryAfterSeconds } = body.error;
+    throw new HttpFailure(res.status, code, message, retryAfterSeconds);
+  }
   if (res.status >= 500) throw new HttpFailure(res.status, "api_unreachable", `HTTP ${res.status}`);
   throw new HttpFailure(res.status, "internal", `HTTP ${res.status}`);
 }
 
 export async function requestJson<T>(apiUrl: string, token: string, path: string, opts: RequestOpts = {}): Promise<T> {
-  try {
-    const res = await ensureOk(await request(apiUrl, token, path, opts));
-    return (await res.json()) as T;
-  } catch (e) {
-    throw toCliError(e);
+  for (let waits = 0; ; waits++) {
+    try {
+      const res = await ensureOk(await request(apiUrl, token, path, opts));
+      return (await res.json()) as T;
+    } catch (e) {
+      const seconds = e instanceof HttpFailure && e.status === 429 ? (e.retryAfterSeconds ?? 60) : null;
+      if (!opts.patient || seconds === null || seconds > 60 || waits === 3) throw toCliError(e);
+      await new Promise((done) => setTimeout(done, seconds * 1000));
+    }
   }
 }
 

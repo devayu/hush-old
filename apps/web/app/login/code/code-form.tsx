@@ -5,6 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { postAuth } from "@/lib/auth-request";
 import {
+  AUTH_DISABLED,
   AUTH_UNKNOWN,
   AuthField,
   AuthHeader,
@@ -58,7 +59,7 @@ export function CodeForm({ next }: { next: string }) {
         setEnded(true);
         return form.setMessage("This sign-in ended. Enter your password again to get a new try.");
       case "user_disabled":
-        return form.setMessage("This account is disabled. Ask the server administrator to re-enable it.");
+        return form.setMessage(AUTH_DISABLED);
       default:
         return form.setMessage(AUTH_UNKNOWN);
     }

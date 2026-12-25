@@ -5,6 +5,7 @@ import type { Db } from "../db/client";
 import {
   environments,
   projects,
+  secretLinks,
   secrets,
   vercelConnections,
   vercelLinks,
@@ -198,7 +199,8 @@ export function adopt(
   if (project) {
     const used =
       db.select().from(vercelLinks).where(eq(vercelLinks.projectId, project.id)).get() ??
-      db.select({ id: secrets.id }).from(secrets).where(eq(secrets.projectId, project.id)).get();
+      db.select({ id: secrets.id }).from(secrets).where(eq(secrets.projectId, project.id)).get() ??
+      db.select({ id: secretLinks.id }).from(secretLinks).where(eq(secretLinks.projectId, project.id)).get();
     if (used) return "taken";
   } else {
     const made = createProject(

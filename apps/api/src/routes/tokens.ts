@@ -9,6 +9,7 @@ import { apiTokens, environments, projects } from "../db/schema";
 import { HttpError, notFound } from "../errors";
 import { audit } from "../services/audit";
 import { listOrgTokens, mintOrgToken, revokeOrgToken } from "../services/tokens";
+import { requireSession } from "./session";
 import { parseJson } from "./validate";
 
 const MS_PER_HOUR = 3_600_000;
@@ -66,7 +67,10 @@ export function tokenRoutes(db: Db, { confirm, alerts }: Pick<Auth, "confirm" | 
     else if (!input.alerts) throw new HttpError(403, "forbidden", "Sign in to the dashboard to turn alerts off.");
 
     const hours = input.expiresInHours ?? (input.expiresInDays != null ? input.expiresInDays * 24 : null);
-    const expiresAt = hours !== null ? new Date(Date.now() + hours * MS_PER_HOUR) : null;
+    let expiresAt = hours !== null ? new Date(Date.now() + hours * MS_PER_HOUR) : null;
+    // A token must not be a way to outlive itself.
+    const parent = principal.kind === "token" ? principal : null;
+    if (parent?.expiresAt && (!expiresAt || expiresAt > parent.expiresAt)) expiresAt = parent.expiresAt;
 
     const created = mintOrgToken(
       db,
@@ -81,6 +85,7 @@ export function tokenRoutes(db: Db, { confirm, alerts }: Pick<Auth, "confirm" | 
         envSlug,
         expiresAt,
         alerts: input.alerts,
+        parentId: parent?.tokenId,
       },
       (tx, tok) => {
         audit(tx, c, "token.create", {
@@ -116,10 +121,9 @@ export function tokenRoutes(db: Db, { confirm, alerts }: Pick<Auth, "confirm" | 
   /** Session only: a stolen token must not be able to silence itself. */
   app.patch("/:id", async (c) => {
     const org = c.get("org");
-    const principal = c.get("principal");
     const id = c.req.param("id");
-    authorize(principal, "token.manage", { orgId: org.id }, org.role);
-    if (principal.kind !== "session") throw new HttpError(403, "forbidden", "Sign in to the dashboard to do that.");
+    authorize(c.get("principal"), "token.manage", { orgId: org.id }, org.role);
+    const principal = requireSession(c);
     const input = await parseJson(c, updateTokenSchema);
     const token = db
       .select({ userId: apiTokens.userId, name: apiTokens.name, alerts: apiTokens.alerts })
@@ -150,7 +154,9 @@ export function tokenRoutes(db: Db, { confirm, alerts }: Pick<Auth, "confirm" | 
     const tokenId = c.req.param("id");
     authorize(principal, "token.manage", { orgId: org.id, tokenId }, org.role);
 
-    revokeOrgToken(db, { orgId: org.id, tokenId }, (tx, info) => {
+    const itself = principal.kind === "token" && principal.tokenId === tokenId;
+    // Whoever revokes a token may fear it was stolen, so what it made goes too. Signing out is not that.
+    revokeOrgToken(db, { orgId: org.id, tokenId, withChildren: !itself }, (tx, info) => {
       audit(tx, c, "token.revoke", {
         orgId: org.id,
         projectId: info.projectId,
@@ -161,7 +167,8 @@ export function tokenRoutes(db: Db, { confirm, alerts }: Pick<Auth, "confirm" | 
         metadata: {
           tokenId: info.id,
           name: info.name,
-          selfRevoke: principal.kind === "token" && principal.tokenId === info.id,
+          selfRevoke: itself,
+          ...(info.id === tokenId ? {} : { madeBy: tokenId }),
         },
       });
     });

@@ -5,7 +5,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { useThemeReveal } from "./use-theme-reveal";
 
-/** Sharp architectural Light / Dark switch synced directly with the live DOM `.dark` class. */
+/** Light / dark switch. Reads the `.dark` class on the page, which other code can change too. */
 export function ThemeTogglePill({ className, compact = false }: { className?: string; compact?: boolean }) {
   const { changeTheme } = useThemeReveal();
   const [isDark, setIsDark] = React.useState(false);

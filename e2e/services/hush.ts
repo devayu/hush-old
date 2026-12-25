@@ -11,9 +11,9 @@ import { defineService } from "e2e";
 import type { Mail } from "./outside.ts";
 import { type RelayMode, startRelay } from "./relay.ts";
 
-export const WEB_PORT = 3210;
+export const WEB_PORT = Number(process.env.HUSH_E2E_PORT ?? 3210);
 /** The same dashboard, but behind a relay that tests can break. Only `outage.e2e.ts` uses it. */
-export const FLAKY_WEB_PORT = 3211;
+const FLAKY_WEB_PORT = WEB_PORT + 1;
 const ORIGIN = `http://localhost:${WEB_PORT}`;
 
 const REPO = resolve(import.meta.dirname, "../..");
@@ -25,7 +25,7 @@ const exec = promisify(execFile);
 
 type Cookie = { name: string; value: string };
 export type User = { email: string; password: string; org: string; ip: string; cookies: Cookie[] };
-export type Answer = { status: number; body: unknown };
+type Answer = { status: number; body: unknown };
 
 async function freePort(): Promise<number> {
   const server = createServer().listen(0, "127.0.0.1");

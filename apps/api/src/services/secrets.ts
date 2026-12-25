@@ -3,22 +3,37 @@ import {
   isValidSecretKey,
   isValidSecretValue,
   LIMITS,
+  type LinkSecretsResponse,
   type SecretBatchResponse,
   type SecretCopyResponse,
   type SecretRevealResponse,
   type SecretVersionsResponse,
   type SecretWriteResponse,
+  type SharedSource,
 } from "@hush/shared";
-import { and, desc, eq, notInArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import type { Principal } from "../auth/principal";
 import * as envelope from "../crypto/envelope";
 import type { Keyring } from "../crypto/keyring";
 import type { Db } from "../db/client";
-import { apiTokens, environments, projects, secrets, secretVersions, users } from "../db/schema";
+import { apiTokens, environments, projects, secretLinks, secrets, secretVersions, users } from "../db/schema";
 import { HttpError, notFound } from "../errors";
 import { newId } from "../ids";
 import type { DbOrTx } from "./audit";
 import { reserveStorage } from "./quota";
+import {
+  assertNotLinked,
+  assertRoomForSecrets,
+  countLinks,
+  findSource,
+  insertLink,
+  liveSecrets,
+  openLive,
+  reachLinks,
+  releaseSource,
+  type SharedRead,
+  sharedReads,
+} from "./shared-keys";
 
 export type Actor = ActorSnapshot;
 export type EnvRef = { orgId: string; projectId: string; environmentId: string };
@@ -96,13 +111,14 @@ function nextVersionForCreate(tx: Tx, environmentId: string, key: string): numbe
   return (row?.maxVer !== null && row?.maxVer !== undefined ? Number(row.maxVer) : 0) + 1;
 }
 
+/** Links count too: both are keys of the environment. */
 function countEnvSecrets(tx: Tx, environmentId: string): number {
   const row = tx
     .select({ count: sql<number>`count(*)` })
     .from(secrets)
     .where(eq(secrets.environmentId, environmentId))
     .get();
-  return Number(row?.count ?? 0);
+  return Number(row?.count ?? 0) + countLinks(tx, environmentId);
 }
 
 function bumpRevisionAndTimestamp(tx: Tx, ref: EnvRef, now: Date): number {
@@ -209,6 +225,7 @@ export function upsertSecrets(
     if (!isValidSecretValue(v)) throw new HttpError(400, "validation_failed", `Value for ${k} is larger than 64 KiB.`);
   }
   return db.transaction((tx) => {
+    assertNotLinked(tx, ref.environmentId, Object.keys(values));
     const now = new Date();
     const created: string[] = [];
     const updated: string[] = [];
@@ -229,6 +246,9 @@ export function upsertSecrets(
   });
 }
 
+/** `reached`: the environments that link to what changed, as `project/env`. */
+type PutResult = { key: string; version: number; created: boolean; revision: number; reached: string[] };
+
 /** PUT E/secrets/:key with optional `If-Match: "<version>"` (412 on mismatch). */
 export function putSecret(
   db: Db,
@@ -239,9 +259,9 @@ export function putSecret(
   actor: Actor,
   opts: {
     ifMatch?: string;
-    onTx?: (tx: DbOrTx, res: { key: string; version: number; created: boolean; revision: number }) => void;
+    onTx?: (tx: DbOrTx, res: PutResult) => void;
   } = {},
-): { key: string; version: number; created: boolean; revision: number } {
+): PutResult {
   if (!isValidSecretKey(key)) throw new HttpError(400, "validation_failed", `Invalid key name: ${key}`);
   if (!isValidSecretValue(value)) {
     throw new HttpError(400, "validation_failed", `Value for ${key} is larger than 64 KiB.`);
@@ -265,29 +285,27 @@ export function putSecret(
       }
     }
 
-    if (!cur && countEnvSecrets(tx, ref.environmentId) >= LIMITS.secretsPerEnvironment) {
-      throw new HttpError(
-        400,
-        "validation_failed",
-        `Environment cannot have more than ${LIMITS.secretsPerEnvironment} secrets.`,
-      );
-    }
+    assertNotLinked(tx, ref.environmentId, [key]);
+    if (!cur) assertRoomForSecrets(countEnvSecrets(tx, ref.environmentId) + 1);
 
     const now = new Date();
     const { version, created } = writeSecretRow(tx, kr, ref, key, value, actor, now, cur);
     const revision = bumpRevisionAndTimestamp(tx, ref, now);
-    const result = { key, version, created, revision };
+    const result = { key, version, created, revision, reached: reachLinks(tx, ref.environmentId, [key], now) };
     opts.onTx?.(tx, result);
     return result;
   });
 }
 
-/** DELETE E/secrets/:key: archives current row into `secret_versions` (`deleted = true`), hard-deletes from `secrets`. */
+/**
+ * DELETE E/secrets/:key: archives current row into `secret_versions` (`deleted = true`), hard-deletes from `secrets`.
+ * A linked key only loses its link. A shared key that something links to stays.
+ */
 export function deleteSecret(
   db: Db,
   ref: EnvRef,
   key: string,
-  onTx?: (tx: DbOrTx, info: { key: string; version: number; revision: number }) => void,
+  onTx?: (tx: DbOrTx, info: { key: string; version: number; revision: number; unlinked: boolean }) => void,
 ): void {
   db.transaction((tx) => {
     const cur = tx
@@ -295,51 +313,43 @@ export function deleteSecret(
       .from(secrets)
       .where(and(eq(secrets.environmentId, ref.environmentId), eq(secrets.key, key)))
       .get();
-    if (!cur) throw notFound();
+    if (!cur) {
+      const [linked] = liveSecrets(tx, ref, key);
+      if (!linked) throw notFound();
+      dropLinks(tx, ref.environmentId, [key]);
+      const revision = bumpRevisionAndTimestamp(tx, ref, new Date());
+      onTx?.(tx, { key, version: linked.row.version, revision, unlinked: true });
+      return;
+    }
 
+    releaseSource(tx, [cur]);
     archiveAndPrune(tx, cur, true);
     tx.delete(secrets).where(eq(secrets.id, cur.id)).run();
     const revision = bumpRevisionAndTimestamp(tx, ref, new Date());
-    onTx?.(tx, { key: cur.key, version: cur.version, revision });
+    onTx?.(tx, { key: cur.key, version: cur.version, revision, unlinked: false });
   });
 }
 
-/** GET E/secrets/:key (reveal): decrypts one secret with its AAD context. */
+/** GET E/secrets/:key (reveal): decrypts one secret with its AAD context. Needs `readEnvironment` for linked keys. */
 export function revealSecret(
   db: Db,
   kr: Keyring,
   ref: EnvRef,
   key: string,
-  openSecretFn: OpenSecretFn = envelope.openSecret,
-): SecretRevealResponse {
-  const row = db
-    .select()
-    .from(secrets)
-    .where(and(eq(secrets.environmentId, ref.environmentId), eq(secrets.key, key)))
-    .get();
-  if (!row) throw notFound();
-
-  const value = openSecretFn(
-    {
-      ciphertext: new Uint8Array(row.ciphertext),
-      wrappedDek: new Uint8Array(row.wrappedDek),
-      kekId: row.kekId,
-      encAlg: 1,
-    },
-    { ...ref, secretId: row.id, key: row.key, version: row.version },
-    kr,
-  );
-
+  openSecretFn?: OpenSecretFn,
+): { secret: SecretRevealResponse; shared: SharedRead[] } {
+  const [live] = liveSecrets(db, ref, key);
+  if (!live) throw notFound();
+  const { row } = live;
   return {
-    key: row.key,
-    value,
-    version: row.version,
-    updatedAt: row.updatedAt.toISOString(),
-    updatedBy: {
-      type: row.updatedByType,
-      id: row.updatedById,
-      name: row.updatedByName,
+    secret: {
+      key: live.key,
+      value: openLive(live, kr, openSecretFn),
+      version: row.version,
+      updatedAt: row.updatedAt.toISOString(),
+      updatedBy: { type: row.updatedByType, id: row.updatedById, name: row.updatedByName },
     },
+    shared: sharedReads([live]),
   };
 }
 
@@ -359,14 +369,7 @@ export function listSecretVersions(db: Db, ref: EnvRef, key: string): SecretVers
     .orderBy(desc(secretVersions.version), desc(secretVersions.id))
     .all();
 
-  if (rows.length === 0) {
-    const live = db
-      .select({ id: secrets.id })
-      .from(secrets)
-      .where(and(eq(secrets.environmentId, ref.environmentId), eq(secrets.key, key)))
-      .get();
-    if (!live) throw notFound();
-  }
+  if (rows.length === 0 && liveSecrets(db, ref, key).length === 0) throw notFound();
 
   return {
     versions: rows.map((r) => ({
@@ -395,7 +398,10 @@ export function restoreSecret(
   actor: Actor,
   opts: {
     openSecretFn?: OpenSecretFn;
-    onTx?: (tx: DbOrTx, info: { key: string; version: number; fromVersion: number; revision: number }) => void;
+    onTx?: (
+      tx: DbOrTx,
+      info: { key: string; version: number; fromVersion: number; revision: number; reached: string[] },
+    ) => void;
   } = {},
 ): SecretWriteResponse {
   const openFn = opts.openSecretFn ?? envelope.openSecret;
@@ -438,19 +444,15 @@ export function restoreSecret(
       .where(and(eq(secrets.environmentId, ref.environmentId), eq(secrets.key, key)))
       .get();
 
-    if (!cur && countEnvSecrets(tx, ref.environmentId) >= LIMITS.secretsPerEnvironment) {
-      throw new HttpError(
-        400,
-        "validation_failed",
-        `Environment cannot have more than ${LIMITS.secretsPerEnvironment} secrets.`,
-      );
-    }
+    assertNotLinked(tx, ref.environmentId, [key]);
+    if (!cur) assertRoomForSecrets(countEnvSecrets(tx, ref.environmentId) + 1);
 
     reserveStorage(db, ref.orgId, Buffer.byteLength(plaintext));
     const now = new Date();
     const { version } = writeSecretRow(tx, kr, ref, key, plaintext, actor, now, cur);
     const revision = bumpRevisionAndTimestamp(tx, ref, now);
-    opts.onTx?.(tx, { key, version, fromVersion: targetVersion, revision });
+    const reached = reachLinks(tx, ref.environmentId, [key], now);
+    opts.onTx?.(tx, { key, version, fromVersion: targetVersion, revision, reached });
     return { key, version };
   });
 }
@@ -465,7 +467,7 @@ export function batchSecrets(
   ref: EnvRef,
   input: { upsert: Record<string, string>; delete: string[]; createOnly?: boolean },
   actor: Actor,
-  onTx?: (tx: DbOrTx, res: SecretBatchResponse) => void,
+  onTx?: (tx: Tx, res: SecretBatchResponse & { reached: string[] }) => void,
 ): SecretBatchResponse {
   const upsertKeys = Object.keys(input.upsert).sort(compareKey);
   const deleteKeys = [...new Set(input.delete)].sort(compareKey);
@@ -496,9 +498,10 @@ export function batchSecrets(
     const existingRows = tx.select().from(secrets).where(eq(secrets.environmentId, ref.environmentId)).all();
     const existingByKey = new Map<string, typeof secrets.$inferSelect>();
     for (const r of existingRows) existingByKey.set(r.key, r);
+    const linked = new Set(liveSecrets(tx, ref).flatMap((l) => (l.link ? [l.key] : [])));
 
     if (input.createOnly) {
-      const taken = upsertKeys.filter((k) => existingByKey.has(k));
+      const taken = upsertKeys.filter((k) => existingByKey.has(k) || linked.has(k));
       if (taken.length > 0) {
         throw new HttpError(
           409,
@@ -511,21 +514,13 @@ export function batchSecrets(
       }
     }
 
-    let newAdds = 0;
-    for (const k of upsertKeys) {
-      if (!existingByKey.has(k)) newAdds++;
-    }
-    let existingDeletes = 0;
-    for (const k of deleteKeys) {
-      if (existingByKey.has(k)) existingDeletes++;
-    }
-    if (existingRows.length - existingDeletes + newAdds > LIMITS.secretsPerEnvironment) {
-      throw new HttpError(
-        400,
-        "validation_failed",
-        `Environment cannot have more than ${LIMITS.secretsPerEnvironment} secrets.`,
-      );
-    }
+    assertNotLinked(tx, ref.environmentId, upsertKeys);
+
+    const deleteRows = deleteKeys.flatMap((k) => existingByKey.get(k) ?? []);
+    const unlink = deleteKeys.filter((k) => linked.has(k));
+    const newAdds = upsertKeys.filter((k) => !existingByKey.has(k)).length;
+    assertRoomForSecrets(existingRows.length + linked.size - deleteRows.length - unlink.length + newAdds);
+    releaseSource(tx, deleteRows);
 
     const now = new Date();
     const created: string[] = [];
@@ -540,18 +535,19 @@ export function batchSecrets(
       else updated.push(key);
     }
 
-    for (const key of deleteKeys) {
-      const cur = existingByKey.get(key);
-      if (!cur) continue;
+    for (const cur of deleteRows) {
       archiveAndPrune(tx, cur, true);
       tx.delete(secrets).where(eq(secrets.id, cur.id)).run();
-      deleted.push(key);
+      deleted.push(cur.key);
     }
+    dropLinks(tx, ref.environmentId, unlink);
+    deleted.push(...unlink);
+    deleted.sort(compareKey);
 
     const changed = created.length + updated.length + deleted.length > 0;
     const revision = changed ? bumpRevisionAndTimestamp(tx, ref, now) : currentEnvRevision(tx, ref.environmentId);
     const result: SecretBatchResponse = { created, updated, deleted, revision };
-    onTx?.(tx, result);
+    onTx?.(tx, { ...result, reached: reachLinks(tx, ref.environmentId, updated, now) });
     return result;
   });
 }
@@ -559,6 +555,8 @@ export function batchSecrets(
 /**
  * POST E/secrets/copy: decrypt each copied secret under the source AAD context
  * and re-encrypt with a fresh DEK under the target AAD context in one transaction.
+ * A link stays a link, so no shared key turns into a plain copy without a word. Keys that are links in the target,
+ * and links when `mayLink` is false, are skipped.
  */
 export function copySecrets(
   db: Db,
@@ -570,96 +568,145 @@ export function copySecrets(
   actor: Actor,
   opts: {
     openSecretFn?: OpenSecretFn;
-    onTx?: (tx: DbOrTx, res: SecretCopyResponse) => void;
+    mayLink?: boolean;
+    onTx?: (tx: DbOrTx, res: SecretCopyResponse & { linked: string[] }) => void;
   } = {},
 ): SecretCopyResponse {
-  const openFn = opts.openSecretFn ?? envelope.openSecret;
   return db.transaction((tx) => {
-    const srcRows = tx.select().from(secrets).where(eq(secrets.environmentId, srcRef.environmentId)).all();
-    srcRows.sort((a, b) => compareKey(a.key, b.key));
+    const src = liveSecrets(tx, srcRef);
+    const dst = new Map(liveSecrets(tx, dstRef).map((l) => [l.key, l]));
+    const wanted = src.filter(({ key, link }) => {
+      const there = dst.get(key);
+      return there ? overwrite && !there.link && (!link || opts.mayLink) : !link || opts.mayLink;
+    });
+    const skipped = src.filter((l) => !wanted.includes(l)).map((l) => l.key);
 
-    const dstRows = tx.select().from(secrets).where(eq(secrets.environmentId, dstRef.environmentId)).all();
-    const dstByKey = new Map<string, typeof secrets.$inferSelect>();
-    for (const r of dstRows) dstByKey.set(r.key, r);
-
-    let newAdds = 0;
-    for (const r of srcRows) {
-      if (!dstByKey.has(r.key)) newAdds++;
-    }
-    if (dstRows.length + newAdds > LIMITS.secretsPerEnvironment) {
-      throw new HttpError(
-        400,
-        "validation_failed",
-        `Environment cannot have more than ${LIMITS.secretsPerEnvironment} secrets.`,
-      );
-    }
-
+    assertRoomForSecrets(dst.size + wanted.filter((l) => !dst.has(l.key)).length);
     reserveStorage(
       db,
       dstRef.orgId,
-      srcRows.reduce((n, r) => n + (overwrite || !dstByKey.has(r.key) ? r.ciphertext.byteLength : 0), 0),
+      wanted.reduce((n, l) => n + (l.link ? 0 : l.row.ciphertext.byteLength), 0),
     );
 
     const now = new Date();
-    const copied: string[] = [];
-    const skipped: string[] = [];
-
-    for (const src of srcRows) {
-      const existing = dstByKey.get(src.key);
-      if (existing && !overwrite) {
-        skipped.push(src.key);
-        continue;
+    const linked: string[] = [];
+    for (const live of wanted) {
+      const existing = dst.get(live.key)?.row;
+      if (live.link) {
+        if (existing) replaceWithLink(tx, existing);
+        insertLink(tx, dstRef, live.key, live.row.id, actor, now);
+        linked.push(live.key);
+      } else {
+        writeSecretRow(tx, to, dstRef, live.key, openLive(live, from, opts.openSecretFn), actor, now, existing);
       }
-      const plaintext = openFn(
-        {
-          ciphertext: new Uint8Array(src.ciphertext),
-          wrappedDek: new Uint8Array(src.wrappedDek),
-          kekId: src.kekId,
-          encAlg: 1,
-        },
-        {
-          orgId: src.orgId,
-          projectId: src.projectId,
-          environmentId: src.environmentId,
-          secretId: src.id,
-          key: src.key,
-          version: src.version,
-        },
-        from,
-      );
-      writeSecretRow(tx, to, dstRef, src.key, plaintext, actor, now, existing);
-      copied.push(src.key);
     }
 
+    const copied = wanted.map((l) => l.key);
     const revision =
       copied.length > 0 ? bumpRevisionAndTimestamp(tx, dstRef, now) : currentEnvRevision(tx, dstRef.environmentId);
     const result: SecretCopyResponse = { copied, skipped, revision };
-    opts.onTx?.(tx, result);
+    opts.onTx?.(tx, { ...result, linked });
     return result;
   });
 }
 
-/** Decrypt every secret of one environment into a flat map with sorted keys. */
+/** The value moves to the history, so it can be restored after the link is gone. */
+function replaceWithLink(tx: Tx, cur: typeof secrets.$inferSelect): void {
+  archiveAndPrune(tx, cur, true);
+  tx.delete(secrets).where(eq(secrets.id, cur.id)).run();
+}
+
+function dropLinks(tx: Tx, environmentId: string, keys: string[]): void {
+  if (keys.length === 0) return;
+  tx.delete(secretLinks)
+    .where(and(eq(secretLinks.environmentId, environmentId), inArray(secretLinks.key, keys)))
+    .run();
+}
+
+type NewLink = { key: string; shared: SharedSource };
+type LinkInfo = LinkSecretsResponse & { made: (NewLink & { replaced: boolean })[] };
+
+/** POST E/links: gives keys the value of a shared key. All or nothing. */
+export function linkSecrets(
+  db: Db,
+  ref: EnvRef,
+  input: { links: NewLink[]; replace: boolean },
+  actor: Actor,
+  onTx?: (tx: DbOrTx, res: LinkInfo) => void,
+): LinkSecretsResponse {
+  const names = input.links.map((l) => l.key);
+  if (new Set(names).size !== names.length) throw new HttpError(400, "validation_failed", "Name each key once.");
+  return db.transaction((tx) => {
+    const now = new Date();
+    const current = new Map(liveSecrets(tx, ref).map((l) => [l.key, l]));
+    const wanted = input.links.map((l) => ({ ...l, source: findSource(tx, ref.orgId, l.shared) }));
+    const todo = wanted.filter((l) => !(current.get(l.key)?.link && current.get(l.key)?.row.id === l.source.id));
+    const taken = todo.filter((l) => current.has(l.key)).map((l) => l.key);
+    if (taken.length > 0 && !input.replace) {
+      throw new HttpError(
+        409,
+        "conflict",
+        `${taken.join(", ")} already ${taken.length === 1 ? "has a value" : "have values"} in this environment.`,
+        taken.map((k) => ({ path: k, message: `${k} already exists.` })),
+      );
+    }
+    assertRoomForSecrets(current.size + todo.length - taken.length);
+    for (const { key, source } of todo) {
+      const existing = current.get(key);
+      if (existing?.link) dropLinks(tx, ref.environmentId, [key]);
+      else if (existing) replaceWithLink(tx, existing.row);
+      insertLink(tx, ref, key, source.id, actor, now);
+    }
+    const linked = todo.map((l) => l.key);
+    const result: LinkSecretsResponse = {
+      linked,
+      unchanged: names.filter((k) => !linked.includes(k)),
+      revision: linked.length > 0 ? bumpRevisionAndTimestamp(tx, ref, now) : currentEnvRevision(tx, ref.environmentId),
+    };
+    const made = todo.map(({ key, shared }) => ({ key, shared, replaced: taken.includes(key) }));
+    onTx?.(tx, { ...result, made });
+    return result;
+  });
+}
+
+/** DELETE E/links/:key: the key keeps the value it has now, as one of its own. */
+export function unlinkSecret(
+  db: Db,
+  from: Keyring,
+  to: Keyring,
+  ref: EnvRef,
+  key: string,
+  actor: Actor,
+  opts: {
+    openSecretFn?: OpenSecretFn;
+    onTx?: (tx: DbOrTx, info: SecretWriteResponse & { source: SharedSource; shared: SharedRead[] }) => void;
+  } = {},
+): SecretWriteResponse {
+  return db.transaction((tx) => {
+    const [live] = liveSecrets(tx, ref, key);
+    if (!live?.link) throw notFound();
+    const value = openLive(live, from, opts.openSecretFn);
+    reserveStorage(db, ref.orgId, Buffer.byteLength(value));
+    dropLinks(tx, ref.environmentId, [key]);
+    const now = new Date();
+    const { version } = writeSecretRow(tx, to, ref, key, value, actor, now, undefined);
+    bumpRevisionAndTimestamp(tx, ref, now);
+    opts.onTx?.(tx, { key, version, source: live.link.source, shared: sharedReads([live]) });
+    return { key, version };
+  });
+}
+
+/** Decrypt every secret of one environment into a flat map with sorted keys. Needs `readEnvironment` for links. */
 export function exportEnvironment(
   db: Db,
   kr: Keyring,
   ref: EnvRef,
-  openSecretFn: OpenSecretFn = envelope.openSecret,
-): Record<string, string> {
-  const rows = db.select().from(secrets).where(eq(secrets.environmentId, ref.environmentId)).all();
-  rows.sort((a, b) => compareKey(a.key, b.key));
-  const out: Record<string, string> = {};
-  for (const r of rows) {
-    out[r.key] = openSecretFn(
-      {
-        ciphertext: new Uint8Array(r.ciphertext),
-        wrappedDek: new Uint8Array(r.wrappedDek),
-        kekId: r.kekId,
-        encAlg: 1,
-      },
-      { ...ref, secretId: r.id, key: r.key, version: r.version },
-      kr,
-    );
-  }
-  return out;
+  openSecretFn?: OpenSecretFn,
+): { values: Record<string, string>; shared: SharedRead[]; sharedKeys: string[] } {
+  const live = liveSecrets(db, ref);
+  return {
+    values: Object.fromEntries(live.map((l) => [l.key, openLive(l, kr, openSecretFn)])),
+    shared: sharedReads(live),
+    sharedKeys: live.flatMap((l) => (l.link ? [l.key] : [])),
+  };
 }

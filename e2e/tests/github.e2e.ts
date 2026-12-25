@@ -30,9 +30,10 @@ test.describe("GitHub", () => {
     await onGithub(browser, newProfile());
     await app.open("/login");
     await screen.getByRole("button", "Continue with GitHub").tap();
+    await screen.getByRole("button", "Skip this step").tap();
     await screen.getByLabel("Name").fill("Kept");
     await screen.getByRole("button", "Create project").tap();
-    await screen.getByRole("heading", "Add your secrets").waitFor();
+    await screen.getByLabel(".env contents").waitFor();
 
     await browser.clearCookies();
     await app.open("/login");

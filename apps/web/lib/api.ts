@@ -25,7 +25,13 @@ function firstForwardedFor(value: string | null): string {
  */
 export async function apiFetch<T>(
   path: string,
-  init: Omit<ApiFetchInit, "headers"> & { ifMatch?: string; timeoutMs?: number; sealKey?: string } = {},
+  {
+    ifMatch,
+    sealKey,
+    // Long enough for a read to wait until a new version of the API has started.
+    timeoutMs = 8000,
+    ...init
+  }: Omit<ApiFetchInit, "headers"> & { ifMatch?: string; timeoutMs?: number; sealKey?: string } = {},
 ): Promise<T> {
   const [jar, h] = await Promise.all([cookies(), headers()]);
   const { apiUrl, proxySecret } = serverEnv();
@@ -37,11 +43,8 @@ export async function apiFetch<T>(
   const ua = h.get("user-agent");
   if (ua) forward["user-agent"] = ua;
   // Optimistic concurrency for secret writes (PUT E/secrets/:key answers 412 on mismatch).
-  if (init.ifMatch !== undefined) forward["if-match"] = `"${init.ifMatch}"`;
-  if (init.sealKey !== undefined) forward[SEAL_HEADER] = init.sealKey;
-  // Long enough for a read to wait until a new version of the API has started.
-  const timeoutMs = init.timeoutMs ?? 8000;
+  if (ifMatch !== undefined) forward["if-match"] = `"${ifMatch}"`;
+  if (sealKey !== undefined) forward[SEAL_HEADER] = sealKey;
   const core = createApiFetch({ apiUrl, proxySecret, fetch: apiTransport, timeoutMs });
-  const { ifMatch: _ifMatch, timeoutMs: _timeoutMs, sealKey: _sealKey, ...rest } = init;
-  return core<T>(path, { ...rest, headers: forward });
+  return core<T>(path, { ...init, headers: forward });
 }

@@ -43,6 +43,42 @@ test.describe("secrets", () => {
     expect(await project.read()).toEqual({ FIRST: "1", DATABASE_URL: "postgres://new" });
   });
 
+  test("a new or changed key is marked where it landed, and a filter marks nothing", async ({
+    app,
+    browser,
+    me,
+    newProject,
+    screen,
+  }) => {
+    const project = await newProject({ dev: { A_KEY: "1", Z_KEY: "2" } });
+    const marked = () =>
+      browser.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>("tr[data-arrived]")].map((row) => row.dataset.secretKey ?? ""),
+      );
+    await app.open(`/${me.org}/${project.slug}/dev`);
+    await screen.getByRole("button", "Show value of A_KEY").waitFor();
+    expect(await marked()).toEqual([]);
+
+    await screen.getByRole("button", "Add secret").tap();
+    await screen.getByLabel("Key").fill("MIDDLE_KEY");
+    await screen.getByLabel("Value").fill("3");
+    await screen.getByRole("button", "Add to dev").tap();
+    await expect.poll(marked).toEqual(["MIDDLE_KEY"]);
+    await expect.poll(marked).toEqual([]);
+
+    const filter = screen.getByLabel("Filter keys").first();
+    await filter.fill("Z_");
+    await expect(screen.getByRole("button", "Show value of A_KEY")).toHaveCount(0);
+    await filter.fill("");
+    await expect(screen.getByRole("button", "Show value of A_KEY")).toBeVisible();
+    expect(await marked()).toEqual([]);
+
+    await choose(screen, "More actions for A_KEY", "Edit value");
+    await screen.getByLabel("New value").fill("changed");
+    await screen.getByRole("button", "Save to dev").tap();
+    await expect.poll(marked).toEqual(["A_KEY"]);
+  });
+
   test("a value never crosses the web server in readable form, on the way in or out", async ({
     app,
     browser,

@@ -1,4 +1,5 @@
-import type { AuditAction, AuditEvent, AuditGroup } from "@hush/shared";
+import { type AuditAction, type AuditEvent, type AuditGroup, SHARED_PROJECT } from "@hush/shared";
+import { MONTHS, pad2 } from "@/lib/format";
 
 export type TimezoneMode = "local" | "utc";
 export type AuditGroupFilter = "all" | AuditGroup;
@@ -16,6 +17,7 @@ const DESTRUCTIVE_ACTIONS = new Set<AuditAction>([
   "project.delete",
   "env.delete",
   "secret.delete",
+  "keys.ask_report",
   "token.revoke",
   "token.auth_failed",
   "token.new_network",
@@ -38,6 +40,13 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "secret.create": "SECRET NEW",
   "secret.update": "SECRET EDIT",
   "secret.delete": "SECRET DEL",
+  "secret.link": "LINK KEY",
+  "secret.unlink": "UNLINK KEY",
+  "keys.ask": "ASK KEYS",
+  "keys.ask_open": "LINK OPENED",
+  "keys.ask_fill": "KEYS SENT",
+  "keys.ask_cancel": "LINK OFF",
+  "keys.ask_report": "LINK REPORTED",
   "secret.restore": "RESTORE",
   "secrets.batch": "BATCH",
   "secrets.copy": "COPY",
@@ -77,13 +86,6 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   "token.auth_failed": "TOKEN FAIL",
 };
 
-const MONTHS_UPPER = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"] as const;
-const MONTHS_MIXED = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
-
-function pad2(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
 export function actionLabel(action: AuditAction): string {
   return ACTION_LABELS[action] ?? action.toUpperCase();
 }
@@ -104,20 +106,11 @@ export function formatActor(event: Pick<AuditEvent, "actorType" | "actorName" | 
   primary: string;
   tokenPrefix: string | null;
 } {
-  const tokenPrefix = normalizeTokenPrefix(event.actorTokenPrefix);
   if (event.actorType === "token") {
-    return {
-      primary: event.actorName || "API token",
-      tokenPrefix,
-    };
+    return { primary: event.actorName || "API token", tokenPrefix: normalizeTokenPrefix(event.actorTokenPrefix) };
   }
-  if (event.actorType === "system") {
-    return { primary: event.actorName || "system", tokenPrefix: null };
-  }
-  if (event.actorType === "anonymous") {
-    return { primary: event.actorName || "anonymous", tokenPrefix: null };
-  }
-  return { primary: event.actorName || "Unknown user", tokenPrefix: null };
+  const nameless = { user: "Unknown user", system: "system", anonymous: "anonymous" }[event.actorType];
+  return { primary: event.actorName || nameless, tokenPrefix: null };
 }
 
 export type TargetSegment = {
@@ -129,60 +122,62 @@ export function formatTargetParts(
   event: Pick<AuditEvent, "projectSlug" | "environmentSlug" | "secretKey">,
 ): TargetSegment[] {
   const parts: TargetSegment[] = [];
-  if (event.projectSlug) parts.push({ kind: "project", value: event.projectSlug });
+  if (event.projectSlug) {
+    parts.push({ kind: "project", value: event.projectSlug === SHARED_PROJECT ? "Shared keys" : event.projectSlug });
+  }
   if (event.environmentSlug) parts.push({ kind: "env", value: event.environmentSlug });
   if (event.secretKey) parts.push({ kind: "key", value: event.secretKey });
   return parts;
 }
 
+function dateParts(d: Date, tz: TimezoneMode) {
+  return tz === "utc"
+    ? {
+        year: d.getUTCFullYear(),
+        month: d.getUTCMonth(),
+        day: d.getUTCDate(),
+        time: [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()],
+      }
+    : {
+        year: d.getFullYear(),
+        month: d.getMonth(),
+        day: d.getDate(),
+        time: [d.getHours(), d.getMinutes(), d.getSeconds()],
+      };
+}
+
 export function formatTimeHMS(iso: string, tz: TimezoneMode): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  const h = tz === "utc" ? d.getUTCHours() : d.getHours();
-  const m = tz === "utc" ? d.getUTCMinutes() : d.getMinutes();
-  const s = tz === "utc" ? d.getUTCSeconds() : d.getSeconds();
-  return `${pad2(h)}:${pad2(m)}:${pad2(s)}`;
+  return dateParts(d, tz).time.map(pad2).join(":");
 }
 
 export function formatFullTimestamp(iso: string, tz: TimezoneMode): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  const day = tz === "utc" ? d.getUTCDate() : d.getDate();
-  const month = MONTHS_MIXED[tz === "utc" ? d.getUTCMonth() : d.getMonth()];
-  const year = tz === "utc" ? d.getUTCFullYear() : d.getFullYear();
-  const time = formatTimeHMS(iso, tz);
-  return `${day} ${month} ${year}, ${time}${tz === "utc" ? " UTC" : ""}`;
+  const { year, month, day } = dateParts(d, tz);
+  return `${day} ${MONTHS[month]} ${year}, ${formatTimeHMS(iso, tz)}${tz === "utc" ? " UTC" : ""}`;
 }
 
 function calendarDayKey(d: Date, tz: TimezoneMode): string {
-  const year = tz === "utc" ? d.getUTCFullYear() : d.getFullYear();
-  const month = (tz === "utc" ? d.getUTCMonth() : d.getMonth()) + 1;
-  const day = tz === "utc" ? d.getUTCDate() : d.getDate();
-  return `${year}-${pad2(month)}-${pad2(day)}`;
+  const { year, month, day } = dateParts(d, tz);
+  return `${year}-${pad2(month + 1)}-${pad2(day)}`;
 }
 
 function formatDateUpper(d: Date, tz: TimezoneMode): string {
-  const day = tz === "utc" ? d.getUTCDate() : d.getDate();
-  const month = MONTHS_UPPER[tz === "utc" ? d.getUTCMonth() : d.getMonth()];
-  const year = tz === "utc" ? d.getUTCFullYear() : d.getFullYear();
-  return `${pad2(day)} ${month} ${year}`;
+  const { year, month, day } = dateParts(d, tz);
+  return `${pad2(day)} ${MONTHS[month]?.toUpperCase()} ${year}`;
 }
 
-export type AuditDayGroup = {
+type AuditDayGroup = {
   key: string;
   label: string;
   events: AuditEvent[];
 };
 
 export function groupEventsByDay(events: AuditEvent[], tz: TimezoneMode, referenceNow: Date | null): AuditDayGroup[] {
-  let todayKey: string | null = null;
-  let yesterdayKey: string | null = null;
-
-  if (referenceNow) {
-    todayKey = calendarDayKey(referenceNow, tz);
-    const yesterday = new Date(referenceNow.getTime() - 86_400_000);
-    yesterdayKey = calendarDayKey(yesterday, tz);
-  }
+  const todayKey = referenceNow && calendarDayKey(referenceNow, tz);
+  const yesterdayKey = referenceNow && calendarDayKey(new Date(referenceNow.getTime() - 86_400_000), tz);
 
   const groups: AuditDayGroup[] = [];
   const byKey = new Map<string, AuditDayGroup>();
@@ -196,9 +191,9 @@ export function groupEventsByDay(events: AuditEvent[], tz: TimezoneMode, referen
       let label = "UNKNOWN DATE";
       if (valid) {
         const formatted = formatDateUpper(d, tz);
-        if (todayKey && key === todayKey) {
+        if (key === todayKey) {
           label = `TODAY · ${formatted}`;
-        } else if (yesterdayKey && key === yesterdayKey) {
+        } else if (key === yesterdayKey) {
           label = `YESTERDAY · ${formatted}`;
         } else {
           label = formatted;
@@ -217,9 +212,6 @@ export function groupEventsByDay(events: AuditEvent[], tz: TimezoneMode, referen
 export function matchesQuickFilter(event: AuditEvent, rawQuery: string): boolean {
   const trimmed = rawQuery.trim().toLowerCase();
   if (!trimmed) return true;
-
-  const terms = trimmed.split(/\s+/).filter(Boolean);
-  if (terms.length === 0) return true;
 
   const tokenPrefix = normalizeTokenPrefix(event.actorTokenPrefix);
   const targetSlash = formatTargetParts(event)
@@ -246,7 +238,7 @@ export function matchesQuickFilter(event: AuditEvent, rawQuery: string): boolean
     .join(" ")
     .toLowerCase();
 
-  return terms.every((term) => haystack.includes(term));
+  return trimmed.split(/\s+/).every((term) => haystack.includes(term));
 }
 
 export function mergeEventsById(existing: AuditEvent[], incoming: AuditEvent[]): AuditEvent[] {

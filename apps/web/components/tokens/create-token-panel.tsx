@@ -35,7 +35,7 @@ type Expiry = (typeof EXPIRY)[number]["value"];
 type Field = "name" | "scope" | "project" | "env" | "expires";
 type Errors = Partial<Record<Field | "form", string>>;
 
-/** Inline create panel (DESIGN §7). On success the parent swaps it for TokenRevealOnce. */
+/** On success the parent swaps it for TokenRevealOnce. */
 export function CreateTokenPanel({
   org,
   projects,

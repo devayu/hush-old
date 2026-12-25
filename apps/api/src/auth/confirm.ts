@@ -4,16 +4,16 @@ import { and, eq, like, or } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { account, passkey, twoFactor, users, verification } from "../db/schema";
 import { HttpError } from "../errors";
-import { newId } from "../ids";
 import { TokenBucketLimiter } from "../middleware/rateLimit";
 import { CODE_TTL_MINUTES, type Mailer } from "../services/mailer";
 import type { Passkeys } from "./passkeys";
+import { keepVerification } from "./verification";
 
 type Proof = { password?: string; code?: string; passkey?: Record<string, unknown> };
 
-export type SignInMethods = { twoFactor: boolean; password: boolean; github: boolean; passkey: boolean };
+type SignInMethods = { twoFactor: boolean; password: boolean; github: boolean; passkey: boolean };
 
-export type ConfirmIdentity = {
+type ConfirmIdentity = {
   /** Throws unless `proof` is a passkey of this user, or matches the strongest other factor they have. */
   check: (userId: string, proof: Proof) => Promise<void>;
   /** Emails a confirmation code to a user who has neither an authenticator nor a password. */
@@ -21,7 +21,7 @@ export type ConfirmIdentity = {
 };
 
 /** Better Auth's own primitives, passed in so this file does not depend on the library. */
-export type AuthCrypto = {
+type AuthCrypto = {
   encrypt: (data: string) => Promise<string>;
   decrypt: (data: string) => Promise<string>;
   verifyPassword: (v: { hash: string; password: string }) => Promise<boolean>;
@@ -173,22 +173,7 @@ export function createConfirmIdentity(
       consume(sends, userId);
       consume(dailySends, userId);
       const code = String(randomInt(1_000_000)).padStart(6, "0");
-      const now = new Date();
-      db.transaction((tx) => {
-        tx.delete(verification)
-          .where(eq(verification.identifier, emailCodeId(userId)))
-          .run();
-        tx.insert(verification)
-          .values({
-            id: newId(),
-            identifier: emailCodeId(userId),
-            value: `${digest(userId, code)}:0`,
-            expiresAt: new Date(now.getTime() + CODE_TTL_MINUTES * 60_000),
-            createdAt: now,
-            updatedAt: now,
-          })
-          .run();
-      });
+      keepVerification(db, emailCodeId(userId), `${digest(userId, code)}:0`, CODE_TTL_MINUTES * 60_000);
       mailer.code(user.email, "confirm", code);
     },
   };

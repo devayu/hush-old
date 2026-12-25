@@ -361,7 +361,7 @@ function formatDuration(ms: number): string {
   return mins === 0 ? `${hours}h` : `${hours}h${mins}m`;
 }
 
-export type FetchExportParams = {
+type FetchExportParams = {
   cfgDir: string;
   id: CacheIdentity;
   tokenId?: string;
@@ -412,8 +412,7 @@ export async function fetchExportWithCache(params: FetchExportParams): Promise<E
 
   const path = envPath(id.org, id.project, id.env, "/export");
 
-  // Step 1: cache explicitly disabled
-  if (noCache) {
+  async function fetchUncached(): Promise<ExportResponse> {
     try {
       const res = await ensureOk(await request(id.apiUrl, id.token, path));
       return (await res.json()) as ExportResponse;
@@ -423,6 +422,9 @@ export async function fetchExportWithCache(params: FetchExportParams): Promise<E
     }
   }
 
+  // Step 1: cache explicitly disabled
+  if (noCache) return fetchUncached();
+
   // Obtain OS keychain key; if unavailable, cache is disabled (no files read or written)
   const cacheKey = await getOrCreateCacheKey(cfgDir, {
     env: envVars,
@@ -430,15 +432,7 @@ export async function fetchExportWithCache(params: FetchExportParams): Promise<E
     now,
     stderr: writeErr,
   });
-  if (!cacheKey) {
-    try {
-      const res = await ensureOk(await request(id.apiUrl, id.token, path));
-      return (await res.json()) as ExportResponse;
-    } catch (e) {
-      if (isNetworkOr5xx(e) && prod) throw prodUnreachableError(e.message, id);
-      throw toCliError(e);
-    }
-  }
+  if (!cacheKey) return fetchUncached();
 
   const entry = readCacheEntry(cfgDir, id, cacheKey);
 
@@ -501,7 +495,6 @@ export async function fetchExportWithCache(params: FetchExportParams): Promise<E
         );
         return entry.secrets;
       }
-      throw toCliError(e);
     }
     throw toCliError(e);
   }

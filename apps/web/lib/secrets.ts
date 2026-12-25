@@ -5,9 +5,10 @@ import {
   parseDotenv,
   RESERVED_KEY_PREFIX,
   SECRET_KEY_RE,
+  type SharedKeyUse,
 } from "@hush/shared";
 import type { ActionError } from "./action-result";
-import { formatDate, joinList } from "./format";
+import { formatDate, pad2 } from "./format";
 
 export const KEY_MESSAGES = {
   required: "Enter a key name.",
@@ -69,12 +70,6 @@ export function fillResultMessage(env: string, res: { created: string[]; updated
   return `Added ${added.toLocaleString("en-US")} and updated ${plural(updated, "secret", "secrets")} in ${env}.`;
 }
 
-/** "staging is missing 2 keys that other environments have: A, B." Above 5 keys: "A, B, C and 9 more." */
-export function missingSentence(env: string, keys: string[]): string {
-  const list = keys.length > 5 ? `${keys.slice(0, 3).join(", ")} and ${keys.length - 3} more` : joinList(keys);
-  return `${env} is missing ${plural(keys.length, "key", "keys")} that other environments have: ${list}.`;
-}
-
 export type MatrixSort = "missing" | "az";
 
 const byKey = (a: { key: string }, b: { key: string }) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
@@ -86,20 +81,17 @@ export function sortMatrixRows(rows: MatrixKeyRow[], sort: MatrixSort): MatrixKe
   return out.sort((a, b) => Number(b.missingIn.length > 0) - Number(a.missingIn.length > 0));
 }
 
-export type CellState = "set" | "missing" | "no-access";
+type CellState = "set" | "missing" | "no-access";
 
 export function cellState(row: MatrixKeyRow, env: string): CellState {
   if (!(env in row.cells)) return "no-access";
   return row.cells[env] ? "set" : "missing";
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
 /** "9 Dec 2026 14:02" (local time). */
 export function shortTimestamp(iso: string): string {
   const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${formatDate(iso)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 }
 
 function ageParts(iso: string, now: number): { n: number; unit: "m" | "h" | "d" } | null {
@@ -129,7 +121,7 @@ export function spokenAge(iso: string, now: number = Date.now()): string {
 }
 
 export function actorName(a: ActorSnapshot): string {
-  return a.type === "system" ? "system" : a.name;
+  return a.name || "system";
 }
 
 /** First line plus how many more lines a value has (for the "+3 lines" hint). */
@@ -138,7 +130,7 @@ export function valueLines(value: string): { first: string; more: number } {
   return { first: lines[0] ?? "", more: lines.length - 1 };
 }
 
-export type ImportStatus = "new" | "overwrite" | "skipped" | "invalid";
+type ImportStatus = "new" | "overwrite" | "skipped" | "invalid";
 
 export type ImportRow = {
   key: string;
@@ -146,11 +138,13 @@ export type ImportRow = {
   status: ImportStatus;
   /** Live version the import would replace or skip. */
   version?: number;
+  /** It comes from a shared key, so it is skipped even when overwriting. */
+  linked?: boolean;
   error?: string;
   value: string;
 };
 
-export type ImportPreview = {
+type ImportPreview = {
   rows: ImportRow[];
   counts: Record<ImportStatus, number>;
   /** Keys that would be sent (new + overwrite). */
@@ -160,7 +154,7 @@ export type ImportPreview = {
 };
 
 /**
- * Client-side .env preview (DESIGN §7). Later duplicates win. Existing keys are
+ * Preview of a pasted .env file. Later duplicates win. Existing keys are
  * skipped unless `overwrite`. Invalid rows name their line.
  */
 export function importPreview(
@@ -168,6 +162,7 @@ export function importPreview(
   existing: ReadonlyMap<string, number>,
   overwrite: boolean,
   env: string,
+  linked?: ReadonlyMap<string, unknown>,
 ): ImportPreview {
   const entries = parseDotenv(text);
   const last = new Map<string, (typeof entries)[number]>();
@@ -186,7 +181,8 @@ export function importPreview(
       row = {
         key: e.key,
         line: e.line,
-        status: overwrite ? "overwrite" : "skipped",
+        status: overwrite && !linked?.has(e.key) ? "overwrite" : "skipped",
+        linked: linked?.has(e.key),
         version: existing.get(e.key),
         value: e.value,
       };
@@ -218,20 +214,32 @@ export function importCounts(c: Record<ImportStatus, number>): string {
   return parts.length ? parts.join(" · ") : "Nothing to import";
 }
 
-/** Copy-from preview from key lists only (never values). */
+/** Copy-from preview from key lists only (never values). Keys that are linked in the target stay linked. */
 export function copyPreview(
   sourceKeys: readonly string[],
   targetKeys: readonly string[],
   overwrite: boolean,
+  linkedKeys: readonly string[] = [],
 ): { copy: string[]; existing: string[] } {
   const target = new Set(targetKeys);
   const existing = sourceKeys.filter((k) => target.has(k));
-  const copy = overwrite ? [...sourceKeys] : sourceKeys.filter((k) => !target.has(k));
+  const copy = sourceKeys.filter((k) => (overwrite ? !linkedKeys.includes(k) : !target.has(k)));
   return { copy, existing };
+}
+
+/** Names typed or pasted in any shape: one per line, with commas, or whole `KEY=` lines without their values. */
+export function keyNames(text: string): string[] {
+  const names = text.split(/\r?\n/).flatMap((line) => line.replace(/^\s*export\s+|=.*/g, "").split(/[\s,;]+/));
+  return [...new Set(names.map(upperKey).filter(Boolean))];
 }
 
 export function filterKeys<T extends { key: string }>(items: T[], query: string): T[] {
   const q = query.trim().toUpperCase();
   if (!q) return items;
   return items.filter((s) => s.key.includes(q));
+}
+
+/** The projects that use a shared key, each once. */
+export function projectsUsing(uses: readonly SharedKeyUse[]): string[] {
+  return [...new Set(uses.map((u) => u.project))];
 }

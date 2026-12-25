@@ -61,7 +61,11 @@ export default async function SecurityPage() {
             ],
             [
               "Tokens for your machines",
-              "A token can be limited to one project, one environment and reading only. It expires after 90 days unless you choose otherwise, and an hour is enough for a quick job. We store a hash of it, so you see it once and can revoke it at any time.",
+              "A computer signs in through your browser. Its token is encrypted on the way to that computer, so you never copy it, and lasts 90 days. For a server or CI you make a token yourself. Limit it to one project, one environment and reading only, and let it expire after an hour for a quick job. We store only a hash of a token, and you can revoke it at any time.",
+            ],
+            [
+              "Links that ask for a key",
+              "You can ask someone without an account for a key. The link works once, within 7 days, and only adds the keys you named. It never shows what you have. What they paste is encrypted in their browser. They see the email address of the account that asks, and can report the link.",
             ],
             [
               "Opening a secret",
@@ -85,7 +89,7 @@ export default async function SecurityPage() {
             ],
             [
               "Backups",
-              "hush saves an encrypted copy every hour and keeps the last one of each day for 14 days. Before it stores a copy, it checks that every secret in it still opens.",
+              "hush saves an encrypted copy every hour and keeps the last one of each day for 14 days. Before it stores a copy, it checks the copy and opens the secrets of up to 20 environments picked at random.",
             ],
             ...(has("recoveryCopy")
               ? [

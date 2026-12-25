@@ -8,6 +8,7 @@ import { HttpError } from "../errors";
 import { audit } from "../services/audit";
 import type { Reads } from "../services/reads";
 import { exportEnvironment, type OpenSecretFn } from "../services/secrets";
+import { liveSecrets, readEnvironment, type SharedRead, sharedReads } from "../services/shared-keys";
 
 function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
   if (!header) return false;
@@ -43,18 +44,33 @@ export function exportRoutes(db: Db, vault: Vault, reads: Reads, openSecretFn?: 
     c.header("ETag", etag);
     c.header("Cache-Control", "private, no-store");
     const ref = { orgId: org.id, projectId: project.id, environmentId: env.id };
-    const record = (metadata: Record<string, unknown>) =>
-      audit(db, c, "secrets.export", { ...ref, projectSlug: project.slug, environmentSlug: env.slug, metadata });
+    const record = (metadata: Record<string, unknown>, shared: SharedRead[], sharedKeys: string[]) =>
+      db.transaction((tx) =>
+        audit(tx, c, "secrets.export", {
+          ...ref,
+          projectSlug: project.slug,
+          environmentSlug: env.slug,
+          metadata: sharedKeys.length > 0 ? { ...metadata, shared: sharedKeys } : metadata,
+          shared,
+        }),
+      );
 
     if (matchesIfNoneMatch(c.req.header("if-none-match"), etag)) {
-      record({ unchanged: true });
+      const live = liveSecrets(db, ref).filter((l) => l.link);
+      record(
+        { unchanged: true },
+        sharedReads(live),
+        live.map((l) => l.key),
+      );
       return c.body(null, 304);
     }
 
-    const body: ExportResponse = await vault.read(ref, (kr) => exportEnvironment(db, kr, ref, openSecretFn));
-    const keys = Object.keys(body);
+    const { values, shared, sharedKeys } = await readEnvironment(db, vault, ref, (kr) =>
+      exportEnvironment(db, kr, ref, openSecretFn),
+    );
+    const body: ExportResponse = values;
     reads.export(c, env.id);
-    record({ count: keys.length });
+    record({ count: Object.keys(values).length }, shared, sharedKeys);
     return c.json(body);
   });
   return app;

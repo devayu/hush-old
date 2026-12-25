@@ -22,7 +22,7 @@ describe("audit read API & event coverage", () => {
     expect(AUDIT_GROUPS).toEqual(["writes", "reveals", "auth", "tokens"]);
 
     const actions = Object.keys(AUDIT_ACTIONS);
-    expect(actions.length).toBe(45);
+    expect(actions.length).toBe(52);
     for (const [action, group] of Object.entries(AUDIT_ACTIONS)) {
       expect(typeof action).toBe("string");
       expect(validGroups.has(group)).toBe(true);
@@ -404,8 +404,7 @@ describe("audit read API & event coverage", () => {
     const owner = await seedUser(t, "owner@x.dev");
     const target = await seedUser(t, "target@x.dev");
 
-    // Add target to owner's org and give owner access to target's org? No — target's primary org is target.orgId,
-    // so let's add owner as admin in target's org to read target's audit via API after target is disabled.
+    // The target can't read the audit log once disabled, so the owner reads it as an admin of the target's org.
     t.db
       .insert(orgMembers)
       .values({ orgId: target.orgId, userId: owner.userId, role: "admin", createdAt: new Date() })
@@ -466,18 +465,15 @@ describe("audit read API & event coverage", () => {
     expect(ev.userAgent).toBe(longUa.slice(0, 255));
     expect(ev.projectSlug).toBe("ua");
 
-    // Unauthenticated failed sign-in with a huge email and User-Agent -> target and userAgent capped
+    // Strangers can't leave rows that nobody can read or delete.
     const longEmail = `${"e".repeat(400)}@x.dev`;
     const failed = await t.app.request("/api/auth/sign-in/email", {
       method: "POST",
       headers: proxyHeaders({ "x-hush-client-ip": ip, "user-agent": longUa }),
       body: JSON.stringify({ email: longEmail, password: "wrong-password-12345" }),
     });
-    expect(failed.status).toBeGreaterThanOrEqual(400);
-    const row = t.db.select().from(auditLog).where(eq(auditLog.ip, ip)).get();
-    expect(row?.action).toBe("auth.login_failed");
-    expect(row?.target).toBe(longEmail.slice(0, 255));
-    expect(row?.userAgent).toBe(longUa.slice(0, 255));
+    expect(failed.status).toBe(400);
+    expect(t.db.select().from(auditLog).where(eq(auditLog.ip, ip)).all()).toHaveLength(0);
 
     // Truncation counts code points and never splits a surrogate pair
     const emojiTarget = `${"a".repeat(254)}😀${"b".repeat(10)}`;
@@ -659,5 +655,27 @@ describe("audit read API & event coverage", () => {
         })
       ).status,
     ).toBe(403);
+  });
+});
+
+test("a long list of names takes little room in the log, and still says how many", async () => {
+  const t = makeTestApp();
+  const me = await seedUser(t, "me@x.dev");
+  const send = (path: string, body: object) =>
+    t.app.request(`/v1/orgs/${me.orgSlug}/projects${path}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${me.token}` },
+      body: JSON.stringify(body),
+    });
+  await send("", { slug: "app", name: "App" });
+  const names = Array.from({ length: 200 }, (_, i) => `K${String(i).padStart(4, "0")}${"X".repeat(200)}`);
+  const upsert = Object.fromEntries(names.map((k) => [k, "v"]));
+  expect((await send("/app/envs/dev/secrets/batch", { upsert })).status).toBe(200);
+  const row = t.db.select().from(auditLog).where(eq(auditLog.action, "secrets.batch")).get();
+  expect(row?.metadata?.length).toBeLessThan(4096);
+  expect(JSON.parse(row?.metadata ?? "")).toMatchObject({
+    created: names.slice(0, 10),
+    createdCount: 200,
+    updated: [],
   });
 });

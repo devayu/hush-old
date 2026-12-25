@@ -1,5 +1,6 @@
 "use client";
 
+import type { SharedSource } from "@hush/shared";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
@@ -7,6 +8,7 @@ import {
   deleteEnvAction,
   deleteSecretAction,
   type EnvTarget,
+  linkSecretsAction,
   restoreSecretAction,
 } from "@/app/(app)/[org]/[project]/actions";
 import { PendingLabel } from "@/components/q/pending-label";
@@ -25,17 +27,20 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { plural } from "@/lib/secrets";
 
-/** DESIGN §10 copy. Plain sans, no dither. Toast offers Undo (restore the deleted version). */
+/** The toast offers Undo, which restores the deleted version. */
 export function DeleteSecretDialog({
   target,
   secretKey,
   version,
+  shared,
   onClose,
   onDeleted,
 }: {
   target: EnvTarget;
   secretKey: string;
   version: number;
+  /** For a linked key: only the link goes. */
+  shared?: SharedSource;
   onClose: () => void;
   onDeleted: (key: string) => void;
 }) {
@@ -46,16 +51,27 @@ export function DeleteSecretDialog({
   const env = target.env;
 
   async function undo() {
-    const r = await restoreSecretAction(target, secretKey, version).catch(() => null);
+    const again = shared
+      ? linkSecretsAction(target, [{ key: secretKey, shared }], false)
+      : restoreSecretAction(target, secretKey, version);
+    const r = await again.catch(() => null);
     if (!r) {
       fail("network");
       return;
     }
     if (!r.ok) {
-      if (!fail(r.error)) toast(`Couldn't restore ${secretKey}. Use version history to try again.`);
+      if (!fail(r.error)) {
+        toast(
+          `Couldn't restore ${secretKey}. ${shared ? "Link it again by hand." : "Use version history to try again."}`,
+        );
+      }
       return;
     }
-    toast(`Restored ${secretKey} to v${version}'s value as v${r.data.version}.`);
+    toast(
+      "version" in r.data
+        ? `Restored ${secretKey} to v${version}'s value as v${r.data.version}.`
+        : `Linked ${secretKey} in ${env} again.`,
+    );
     router.refresh();
   }
 
@@ -92,7 +108,9 @@ export function DeleteSecretDialog({
           <AlertDialogDescription className="text-pretty">
             Apps reading {env} lose this value on their next{" "}
             <code className="border border-line bg-surface px-1 py-0.5 type-mono-sm text-foreground">hush run</code>.
-            The last version is kept and can be restored.
+            {shared
+              ? "The shared key and the other projects that use it stay as they are."
+              : "The last version is kept and can be restored."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error ? (

@@ -1,11 +1,25 @@
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { WEB_PORT } from "../services/hush.ts";
 import { startRelay } from "../services/relay.ts";
-import { expect, test } from "./support/fixtures.ts";
+import { expect, test, unique } from "./support/fixtures.ts";
 
 const print = (name: string) => ["node", "-e", `process.stdout.write(process.env.${name} ?? "unset")`];
 
 test.describe("the hush command", () => {
+  test("hush up brings a folder with env files into a new project", async ({ computer, me, newToken, services }) => {
+    const env = { HUSH_TOKEN: await newToken() };
+    const name = unique("shop");
+    await writeFile(join(computer.app, ".env.local"), "API_KEY=from-a-file\n");
+    const up = await computer.hush(["up", "-y", "-p", name], { env });
+    expect(up.stderr).toContain(`${me.org}/${name} (new)`);
+    expect(up.code).toBe(0);
+    const ran = await computer.hush(["run", "--", ...print("API_KEY")], { env });
+    expect(ran.stdout).toBe("from-a-file");
+    const { status } = await services.hush.call(me, "GET", `/v1/orgs/${me.org}/projects/${name}`);
+    expect(status).toBe(200);
+  });
+
   test("a day of work: sign in, connect a folder, change secrets, run the app, sign out", async ({
     computer,
     me,
@@ -204,7 +218,7 @@ test.describe("installing the command", () => {
     expect(res.headers.get("content-type")).toContain("text/plain");
     return (await res.text()).replaceAll("https://hush.offspace.studio/cli", `${appUrl}/cli`);
   }
-  const APP = "http://localhost:3210";
+  const APP = `http://localhost:${WEB_PORT}`;
 
   test("one line installs a command that works", async ({ computer, newProject }) => {
     const project = await newProject({ dev: { API_KEY: "1" } });

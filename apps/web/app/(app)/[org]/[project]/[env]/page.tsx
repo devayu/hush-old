@@ -1,4 +1,4 @@
-import { type SecretsListResponse, SLUG_RE } from "@hush/shared";
+import { type KeyRequestsResponse, type SecretsListResponse, SLUG_RE } from "@hush/shared";
 import type { Metadata } from "next";
 import { EnvTabs } from "@/components/env/env-tabs";
 import { EnvNotFound, ProjectNotFound } from "@/components/env/not-found-state";
@@ -35,11 +35,14 @@ export default async function EnvPage({
     searchParams,
     getAuthConfig(),
   ]);
-  const [org, [detail, list]] = await loadOrgPage(orgSlug, (slug) =>
+  const [org, [detail, list, asked]] = await loadOrgPage(orgSlug, (slug) =>
     Promise.all([
       getProject(slug, projectSlug),
       SLUG_RE.test(projectSlug) && SLUG_RE.test(envSlug)
         ? load(() => apiFetch<SecretsListResponse>(`${projectApiPath(slug, projectSlug)}/envs/${envSlug}/secrets`))
+        : null,
+      SLUG_RE.test(projectSlug) && SLUG_RE.test(envSlug)
+        ? load(() => apiFetch<KeyRequestsResponse>(`${projectApiPath(slug, projectSlug)}/envs/${envSlug}/key-requests`))
         : null,
     ]),
   );
@@ -80,6 +83,7 @@ export default async function EnvPage({
       envs={envs}
       env={{ slug: env.slug, name: env.name }}
       list={list}
+      requests={asked?.requests ?? []}
       intent={intent}
       vercel={
         config.vercel ? (

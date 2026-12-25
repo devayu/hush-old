@@ -2,7 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { VercelEnvItem, VercelProjectItem, VercelTarget } from "@hush/shared";
 import type { Config } from "../config";
 
-export type VercelConfig = NonNullable<Config["vercel"]>;
+type VercelConfig = NonNullable<Config["vercel"]>;
 export type Installation = { installationId: string; teamId: string | null };
 
 /** `status` 0 means Vercel did not answer. The message never carries what Vercel sent: it can hold submitted values. */

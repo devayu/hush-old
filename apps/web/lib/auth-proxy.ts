@@ -1,7 +1,7 @@
 const FORWARD_REQUEST_HEADERS = ["cookie", "origin", "content-type", "user-agent", "accept"] as const;
 const COPY_RESPONSE_HEADERS = ["content-type", "location", "retry-after", "x-retry-after"] as const;
 
-export type ForwardAuthDeps = { apiUrl: string; proxySecret: string; fetch: typeof fetch };
+type ForwardAuthDeps = { apiUrl: string; proxySecret: string; fetch: typeof fetch };
 
 /**
  * Same-origin auth proxy: forwards `/api/auth/*` to the API

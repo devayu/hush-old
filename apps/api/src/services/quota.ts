@@ -12,7 +12,7 @@ export function assertRoomForProject(tx: Tx, orgId: string): void {
   const row = tx
     .select({ n: count() })
     .from(projects)
-    .where(and(eq(projects.orgId, orgId), isNull(projects.deletedAt)))
+    .where(and(eq(projects.orgId, orgId), eq(projects.kind, "project"), isNull(projects.deletedAt)))
     .get();
   if ((row?.n ?? 0) >= LIMITS.projectsPerOrg) {
     throw full(`You can have ${LIMITS.projectsPerOrg} projects. Delete one first.`);

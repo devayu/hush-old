@@ -33,7 +33,7 @@ export type Logger = {
   error(msg: string, fields?: Record<string, unknown>): void;
 };
 
-export type LogSink = (line: string) => void;
+type LogSink = (line: string) => void;
 
 export function createLogger(level: LogLevel, sink: LogSink = (l) => process.stdout.write(`${l}\n`)): Logger {
   const emit = (lvl: LogLevel, msg: string, fields?: Record<string, unknown>) => {

@@ -18,7 +18,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { saveSecret } from "@/lib/save-secrets";
-import { validateValue } from "@/lib/secrets";
+import { plural, validateValue } from "@/lib/secrets";
 import { ValueField } from "./value-field";
 
 /**
@@ -30,11 +30,14 @@ export function EditSecretDialog({
   target,
   secretKey,
   version,
+  reaches,
   onClose,
 }: {
   target: EnvTarget;
   secretKey: string;
   version: number;
+  /** For a shared key: the environments that get the new value, as `project/env`. */
+  reaches?: string[];
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -151,6 +154,16 @@ export function EditSecretDialog({
             />
             <FieldError id={`${ids}-error`}>{error}</FieldError>
           </div>
+          {reaches && reaches.length > 0 ? (
+            <div className="flex flex-col gap-1.5 border-l-2 border-l-warning bg-surface px-3.5 py-2.5">
+              <p className="type-body text-foreground">
+                This changes {plural(reaches.length, "environment", "environments")}.
+              </p>
+              <p className="max-h-24 overflow-y-auto type-mono-sm text-foreground-2 [overflow-wrap:anywhere]">
+                {reaches.join(", ")}
+              </p>
+            </div>
+          ) : null}
           <DialogFooter>
             <Button variant="ghost" size="form" onClick={onClose} disabled={pending}>
               Cancel

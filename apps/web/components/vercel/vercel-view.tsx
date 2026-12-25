@@ -159,7 +159,7 @@ function Target({
             <TargetStatus target={target} />
           )}
         </div>
-        <div id={id} hidden={!open || left === 0} className="grid gap-3 pb-1 [&[hidden]]:hidden">
+        <div id={id} hidden={!open || left === 0} className="q-panel-in grid gap-3 pb-1 [&[hidden]]:hidden">
           <SkippedKeys skipped={target.skipped} />
         </div>
         {target.target === "production" && canRedeploy ? <DeployNote org={org} link={link} /> : null}
@@ -357,7 +357,7 @@ function OtherProjects({
         ) : null}
         <PaneScroll>
           {list === null ? (
-            <div role="status" className="grid gap-4 px-pane py-3">
+            <div role="status" className="q-delayed grid gap-4 px-pane py-3">
               <span className="sr-only">Loading projects from Vercel</span>
               <Skeleton className="w-44" />
               <Skeleton className="w-32" />
@@ -571,7 +571,8 @@ export function VercelView({
               className="flex shrink-0 flex-wrap items-center justify-between gap-x-8 gap-y-3 px-pane py-3"
             >
               <p className="max-w-prose type-body text-pretty text-warning-text">
-                Vercel no longer lets hush in. Changes stay in hush until you connect this team again.
+                hush stopped sending to Vercel, because Vercel no longer lets it in or your password was reset. Changes
+                stay in hush until you connect this team again.
               </p>
               {canManage ? (
                 <GuardedButton variant="primary" onClick={() => setConnecting(true)}>

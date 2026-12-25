@@ -51,7 +51,9 @@ export async function ls(opts: CommonFlags & { reveal?: boolean; json?: boolean 
   const keyWidth = Math.max(3, ...sorted.map((s) => s.key.length));
   const verWidth = Math.max(3, ...sorted.map((s) => `v${s.version}`.length));
   for (const s of sorted) {
-    process.stdout.write(`${s.key.padEnd(keyWidth)}  ${`v${s.version}`.padEnd(verWidth)}  ${s.updatedAt}\n`);
+    process.stdout.write(
+      `${s.key.padEnd(keyWidth)}  ${`v${s.version}`.padEnd(verWidth)}  ${s.updatedAt}${s.shared ? `  shared key ${s.shared.key}, ${s.shared.env}` : ""}\n`,
+    );
   }
   return 0;
 }

@@ -7,7 +7,7 @@ import { envPath, requestJson } from "../http";
 import { readHidden, readLine } from "../prompt";
 import { getProjectName, listProjectEnv, pushProjectEnv, type VercelLink } from "../vercel";
 
-export type PushVercelOpts = CommonFlags & {
+type PushVercelOpts = CommonFlags & {
   target?: string;
   vercelProject?: string;
   vercelTeam?: string;

@@ -2,6 +2,7 @@ import { SITE_URL } from "@hush/shared";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type { ReactNode } from "react";
+import { Intro } from "@/components/q/intro";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { fontVariables } from "./fonts";
@@ -25,6 +26,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <link rel="preconnect" href="https://cdn.fontshare.com" crossOrigin="anonymous" />
       </head>
       <body>
+        <Intro nonce={nonce} />
         <ThemeProvider nonce={nonce}>
           {children}
           <Toaster />

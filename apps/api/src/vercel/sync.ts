@@ -1,21 +1,13 @@
 import { planVercelPush, VERCEL_KEPT, type VercelEnvItem, type VercelSkippedKey, vercelTargetsOf } from "@hush/shared";
 import { and, asc, eq, isNull, lte, ne, notInArray, or } from "drizzle-orm";
-import { openSecret } from "../crypto/envelope";
 import { KeyServiceError } from "../crypto/kms";
 import type { Vault } from "../crypto/vault";
 import type { Db } from "../db/client";
-import {
-  environments,
-  projects,
-  secrets,
-  vercelConnections,
-  vercelLinks,
-  vercelTargets,
-  vercelVars,
-} from "../db/schema";
+import { environments, projects, vercelConnections, vercelLinks, vercelTargets, vercelVars } from "../db/schema";
 import type { Logger } from "../log";
 import type { Alerts } from "../services/alerts";
-import { writeAuditRow } from "../services/audit";
+import { type AuditRowInput, writeAuditRow } from "../services/audit";
+import { type LiveSecret, liveSecrets, openLive, readEnvironment, sharedReads } from "../services/shared-keys";
 import { explainVercelError, type Installation, type VercelClient, VercelError } from "./client";
 
 /** Several edits in a row become one push. */
@@ -97,24 +89,24 @@ export function createVercelSync(deps: { db: Db; vault: Vault; client: VercelCli
     const existing = await client.listEnv(to, vercelId, target);
     const pushed = new Map(
       db
-        .select({ key: vercelVars.key, version: vercelVars.version })
+        .select({ key: vercelVars.key, version: vercelVars.version, secretId: vercelVars.secretId })
         .from(vercelVars)
         .where(and(eq(vercelVars.projectId, projectId), eq(vercelVars.target, target)))
         .all()
-        .map((v) => [v.key, v.version] as const),
+        .map((v) => [v.key, v] as const),
     );
 
     // What hush sent before it was connected again carries the id of the old installation.
     const own = (item: VercelEnvItem) => item.configurationId === due.conn.installationId || pushed.has(item.key);
     const ref = { orgId: due.orgId, projectId, environmentId };
     // The callback has no `await`, so revision and values belong together.
-    const read = await vault.read(ref, (kr) => {
+    const read = await readEnvironment(db, vault, ref, (kr) => {
       const env = db
         .select({ n: environments.revision })
         .from(environments)
         .where(eq(environments.id, environmentId))
         .get();
-      const rows = db.select().from(secrets).where(eq(secrets.environmentId, environmentId)).all();
+      const rows = liveSecrets(db, ref);
       const plan = planVercelPush(
         rows.map((r) => r.key),
         existing,
@@ -123,18 +115,16 @@ export function createVercelSync(deps: { db: Db; vault: Vault; client: VercelCli
       );
       const send = new Set([
         ...plan.create,
-        ...plan.update.filter((k) => pushed.get(k) !== rows.find((r) => r.key === k)?.version),
+        ...plan.update.filter((k) => {
+          const row = rows.find((r) => r.key === k);
+          return !row || pushed.get(k)?.version !== row.row.version || !sameSecret(row, pushed.get(k));
+        }),
       ]);
       return {
         revision: env?.n,
-        versions: new Map(rows.map((r) => [r.key, r.version] as const)),
+        rows: new Map(rows.map((r) => [r.key, r] as const)),
         skipped: plan.blocked,
-        values: rows
-          .filter((r) => send.has(r.key))
-          .map((r): [string, string] => [
-            r.key,
-            openSecret({ ...r, encAlg: 1 }, { ...ref, secretId: r.id, key: r.key, version: r.version }, kr),
-          ]),
+        values: rows.filter((r) => send.has(r.key)).map((r): [string, string] => [r.key, openLive(r, kr)]),
       };
     });
     if (read.revision === undefined || !stillWanted(due)) return;
@@ -146,16 +136,17 @@ export function createVercelSync(deps: { db: Db; vault: Vault; client: VercelCli
         sent.push(...keys);
         if (!stillWanted(due)) return false;
         for (const key of keys) {
-          const version = read.versions.get(key) ?? 0;
+          const row = read.rows.get(key)?.row;
+          const set = { version: row?.version ?? 0, secretId: row?.id ?? null };
           db.insert(vercelVars)
-            .values({ projectId, target, key, version })
-            .onConflictDoUpdate({ target: [vercelVars.projectId, vercelVars.target, vercelVars.key], set: { version } })
+            .values({ projectId, target, key, ...set })
+            .onConflictDoUpdate({ target: [vercelVars.projectId, vercelVars.target, vercelVars.key], set })
             .run();
         }
         return true;
       });
       for (const key of pushed.keys()) {
-        if (read.versions.has(key)) continue;
+        if (read.rows.has(key)) continue;
         if (!stillWanted(due)) return;
         for (const item of existing.filter((i) => i.key === key && removable(i, target))) {
           if (item.id) await client.removeEnv(to, vercelId, item.id);
@@ -188,11 +179,17 @@ export function createVercelSync(deps: { db: Db; vault: Vault; client: VercelCli
       }
     } finally {
       // Sending the same value once more changes nothing for the site.
-      if (removed.length > 0 || sent.some((key) => Math.abs(pushed.get(key) ?? 0) !== read.versions.get(key))) {
+      const same = (key: string) => {
+        const [before, now] = [pushed.get(key), read.rows.get(key)];
+        return now !== undefined && Math.abs(before?.version ?? 0) === now.row.version && sameSecret(now, before);
+      };
+      if (removed.length > 0 || !sent.every(same)) {
         db.update(vercelTargets).set({ changedAt: new Date() }).where(rowOf(due)).run();
       }
       if (sent.length > 0 || removed.length > 0) {
-        writeAuditRow(db, {
+        const live = sent.flatMap((key) => read.rows.get(key) ?? []);
+        const shared = live.flatMap((l) => (l.link ? [l.key] : []));
+        const row: AuditRowInput = {
           orgId: due.orgId,
           actorType: "system",
           actorName: "Vercel sync",
@@ -201,8 +198,16 @@ export function createVercelSync(deps: { db: Db; vault: Vault; client: VercelCli
           environmentId,
           projectSlug: due.projectSlug,
           environmentSlug: due.envSlug,
-          metadata: { vercelProject: due.link.vercelProjectName, target, sent, removed },
-        });
+          metadata: {
+            vercelProject: due.link.vercelProjectName,
+            target,
+            sent,
+            removed,
+            ...(shared.length > 0 ? { shared } : {}),
+          },
+          shared: sharedReads(live),
+        };
+        db.transaction((tx) => writeAuditRow(tx, row));
       }
     }
   }
@@ -332,6 +337,10 @@ export function createVercelSync(deps: { db: Db; vault: Vault; client: VercelCli
     },
   };
 }
+
+/** Rows from before shared keys don't say which secret was sent. It was one of the environment's own. */
+const sameSecret = (now: LiveSecret, sent: { secretId: string | null } | undefined) =>
+  sent?.secretId ? sent.secretId === now.row.id : !now.link;
 
 /** Of the variables hush sent, only one that still belongs to this target alone. */
 function removable(item: VercelEnvItem, target: string): boolean {

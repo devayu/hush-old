@@ -1,10 +1,12 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { isValidSlug, type ProjectDetailResponse, type ProjectsListResponse } from "@hush/shared";
 import { nonEmpty, PROJECT_FILE, type ProjectFile, resolveOrgContext } from "../config";
 import { CliError, EXIT } from "../errors";
 import { orgPath, requestJson } from "../http";
 import { readLine } from "../prompt";
+import { saveProjectFile } from "../save";
+import { printable } from "../text";
 
 /**
  * `hush init [-p] [-e] [--org] [--force]`.
@@ -36,7 +38,7 @@ export async function init(opts: {
     for (let i = 0; i < list.projects.length; i++) {
       const p = list.projects[i];
       if (!p) continue;
-      const label = p.name && p.name !== p.slug ? `${p.slug} (${p.name})` : p.slug;
+      const label = p.name && p.name !== p.slug ? `${p.slug} (${printable(p.name)})` : p.slug;
       process.stderr.write(`  ${i + 1}) ${label}\n`);
     }
     const answer = (await readLine("Project number [1]: ")).trim();
@@ -70,7 +72,7 @@ export async function init(opts: {
   }
 
   const data: ProjectFile = { api: ctx.apiUrl, org: ctx.org, project, environment };
-  writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`);
+  saveProjectFile(path, data);
   process.stderr.write(
     `Wrote ${PROJECT_FILE} (${ctx.org}/${project}/${environment}). Commit it; it holds no secrets.\n`,
   );

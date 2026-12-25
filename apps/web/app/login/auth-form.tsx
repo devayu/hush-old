@@ -15,6 +15,7 @@ import type { AuthFailure } from "@/lib/auth-request";
 export const AUTH_DOWN = "Sign-in is unavailable because the hush API is not responding. Try again in a minute.";
 export const AUTH_LOCKED =
   "The API is running but can't decrypt secrets. Reads and writes are blocked until the key check passes.";
+export const AUTH_DISABLED = "This account is disabled. Ask the server administrator to re-enable it.";
 export const AUTH_UNKNOWN = "That didn't work. Try again.";
 
 /** Pending, rate-limit and message state shared by every form on the login pages. */

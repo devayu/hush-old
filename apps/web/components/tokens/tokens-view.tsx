@@ -1,7 +1,7 @@
 "use client";
 
 import type { TokenCreateResponse, TokenMeta } from "@hush/shared";
-import { BellIcon, BellOffIcon, ChevronDownIcon, ChevronRightIcon, PlusIcon, TerminalIcon } from "lucide-react";
+import { BellIcon, BellOffIcon, ChevronRightIcon, PlusIcon, TerminalIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ import { Pane, PaneScroll } from "@/components/q/pane";
 import { PendingLabel } from "@/components/q/pending-label";
 import { RelativeTime } from "@/components/q/relative-time";
 import { TruncatedText } from "@/components/q/truncated-text";
+import { useArrivals } from "@/components/q/use-arrivals";
 import { GuardedButton, UNAVAILABLE_TOOLTIP, useActionFailure, useWritesBlocked } from "@/components/q/write-guard";
 import { useAccount } from "@/components/shell/account";
 import { ProofDialog } from "@/components/shell/proof-dialog";
@@ -28,7 +29,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { formatDate, formatTimestamp, tokenLimit, tokenPrefix, tokenStatus } from "@/lib/format";
+import { formatDate, formatTimestamp, tokenLimit, tokenPrefix, tokenStatus, tokensMadeWith } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { apiFlag, CliGuide, type GuideWay } from "./cli-guide";
 import { CreateTokenPanel, type ProjectOption } from "./create-token-panel";
@@ -102,10 +103,12 @@ function AlertsButton({ token, onClick }: { token: TokenMeta; onClick: () => voi
 
 function TokenList({
   tokens,
+  arrived,
   onRevoke,
   onAlerts,
 }: {
   tokens: TokenMeta[];
+  arrived?: ReadonlySet<string>;
   onRevoke?: (token: TokenMeta) => void;
   onAlerts?: (token: TokenMeta) => void;
 }) {
@@ -130,6 +133,7 @@ function TokenList({
           {tokens.map((token) => (
             <li
               key={token.id}
+              data-arrived={arrived?.has(token.id) || undefined}
               className={cn(
                 "grid min-w-0 grid-cols-2 items-start gap-x-4 gap-y-2 px-pane py-3 type-body sm:items-center sm:py-2.5",
                 columns,
@@ -214,14 +218,14 @@ function RevokedSection({ tokens }: { tokens: TokenMeta[] }) {
         aria-controls={id}
         onClick={() => setOpen((v) => !v)}
       >
-        {open ? (
-          <ChevronDownIcon strokeWidth={1.5} aria-hidden="true" />
-        ) : (
-          <ChevronRightIcon strokeWidth={1.5} aria-hidden="true" />
-        )}
+        <ChevronRightIcon
+          strokeWidth={1.5}
+          aria-hidden="true"
+          className={cn("motion-safe:transition-transform", open && "rotate-90")}
+        />
         Revoked <span className="tabular-nums">({tokens.length})</span>
       </Button>
-      <div id={id} hidden={!open} className="min-h-0 flex-col [&:not([hidden])]:flex">
+      <div id={id} hidden={!open} className="q-panel-in min-h-0 flex-col [&:not([hidden])]:flex">
         {open && <TokenList tokens={tokens} />}
       </div>
     </section>
@@ -246,7 +250,6 @@ export function TokensView({
   const [tokens, setTokens] = React.useState(initial);
   const [step, setStep] = React.useState("install");
   const [way, setWay] = React.useState<GuideWay>("agent");
-  const [guideTarget, setGuideTarget] = React.useState<TokenMeta | null>(null);
   const [guideOpen, setGuideOpen] = React.useState(false);
   const [creating, setCreating] = React.useState(false);
   const [created, setCreated] = React.useState<TokenCreateResponse | null>(null);
@@ -259,11 +262,14 @@ export function TokensView({
   const listRef = React.useRef<HTMLElement>(null);
   const revokedRef = React.useRef(false);
 
+  const arrived = useArrivals(tokens.map((t) => t.id));
+
   // Server truth wins after router.refresh().
   React.useEffect(() => setTokens(initial), [initial]);
 
   const active = tokens.filter((t) => !t.revokedAt).sort(byCreatedDesc);
   const revoked = tokens.filter((t) => t.revokedAt).sort(byRevokedDesc);
+  const madeWith = target ? tokensMadeWith(tokens, target.id).filter((t) => !t.revokedAt).length : 0;
 
   function openCreate() {
     if (blocked || created) return;
@@ -279,9 +285,8 @@ export function TokensView({
   function onCreated(res: TokenCreateResponse) {
     setCreating(false);
     setCreated(res);
-    setGuideTarget(res.meta);
-    // Either way of setting up needs this step, and it is the only one that uses the token.
-    setStep("login");
+    // The only step that uses the token.
+    setStep("token");
     setWay("terminal");
     setTokens((list) => [res.meta, ...list.filter((t) => t.id !== res.meta.id)]);
     router.refresh();
@@ -329,11 +334,10 @@ export function TokensView({
       const t = target;
       revokedRef.current = true;
       if (created?.meta.id === t.id) setCreated(null);
-      if (guideTarget?.id === t.id) {
-        setGuideTarget(null);
-        setStep("token");
-      }
-      setTokens((list) => list.map((x) => (x.id === t.id ? { ...x, revokedAt: at } : x)));
+      setTokens((list) => {
+        const gone = new Set([t.id, ...tokensMadeWith(list, t.id).map((x) => x.id)]);
+        return list.map((x) => (gone.has(x.id) && !x.revokedAt ? { ...x, revokedAt: at } : x));
+      });
       setTarget(null);
       toast(`Revoked ${t.name}.`);
       router.refresh();
@@ -350,7 +354,7 @@ export function TokensView({
   }
 
   const panel = created ? (
-    <TokenRevealOnce created={created} login={`hush login${apiFlag(apiUrl)}`} onClose={closeReveal} />
+    <TokenRevealOnce created={created} login={`hush login --token${apiFlag(apiUrl)}`} onClose={closeReveal} />
   ) : creating ? (
     <CreateTokenPanel org={org.slug} projects={projects} onCreated={onCreated} onClose={closeCreate} />
   ) : null;
@@ -385,6 +389,7 @@ export function TokensView({
           >
             <TokenList
               tokens={active}
+              arrived={arrived}
               onRevoke={setTarget}
               onAlerts={emailEnabled ? (t) => void toggleAlerts(t) : undefined}
             />
@@ -393,8 +398,8 @@ export function TokensView({
           !panel && (
             <EmptyState
               icon="key"
-              title="No API tokens"
-              body="Create a token to give your CLI or deployment access to secrets."
+              title="Nothing is connected"
+              body="Run hush login on a computer to connect it. A server or CI needs a token."
               action={
                 <GuardedButton ref={createButtonRef} variant="primary" onClick={openCreate}>
                   Create token
@@ -410,7 +415,6 @@ export function TokensView({
         onOpenChange={setGuideOpen}
         org={org.slug}
         apiUrl={apiUrl}
-        target={guideTarget}
         step={step}
         onStep={setStep}
         way={way}
@@ -451,7 +455,11 @@ export function TokensView({
             <AlertDialogTitle>Revoke {target?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
               Anything using <span className="type-mono-sm">{target ? tokenPrefix(target) : null}</span> stops working
-              on its next request. This can&apos;t be undone.
+              on its next request.{" "}
+              {madeWith > 0
+                ? `So does everything using the ${madeWith === 1 ? "token" : `${madeWith} tokens`} made with it. `
+                : null}
+              This can&apos;t be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

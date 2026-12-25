@@ -8,14 +8,14 @@ import { cn } from "@/lib/utils";
 const Select = SelectPrimitive.Root;
 const SelectValue = SelectPrimitive.Value;
 
-/** Looks like Input: surface fill, 1px frame, 36px (44px below 640). */
+/** Looks like Input. */
 function SelectTrigger({ className, children, ...props }: React.ComponentProps<typeof SelectPrimitive.Trigger>) {
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       className={cn(
         "flex h-9 w-full min-w-0 items-center justify-between gap-2 rounded-none border border-frame bg-plate px-3 text-left text-base text-foreground transition-[border-color,background-color] duration-150 hover:border-frame-strong sm:text-sm max-sm:h-11",
-        "data-[placeholder]:text-foreground-3 disabled:cursor-not-allowed disabled:opacity-40 aria-invalid:border-destructive",
+        "data-[placeholder]:text-foreground-3 disabled:cursor-not-allowed disabled:opacity-(--disabled) aria-invalid:border-destructive",
         "[&>span]:truncate",
         className,
       )}
@@ -29,7 +29,6 @@ function SelectTrigger({ className, children, ...props }: React.ComponentProps<t
   );
 }
 
-/** Floating layer: elevated surface, 1px frame, hard shadow; drops 4px in over 140ms (app/motion.css). */
 function SelectContent({
   className,
   children,
@@ -60,7 +59,7 @@ function SelectItem({ className, children, ...props }: React.ComponentProps<type
       data-slot="select-item"
       className={cn(
         "relative flex h-8 cursor-default select-none items-center gap-2 rounded-none pr-8 pl-2 type-body text-foreground outline-none transition-[background-color] duration-100",
-        "data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-hover",
+        "data-[disabled]:pointer-events-none data-[disabled]:opacity-(--disabled) data-[highlighted]:bg-hover",
         className,
       )}
       {...props}

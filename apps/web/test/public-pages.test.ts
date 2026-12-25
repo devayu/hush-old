@@ -16,7 +16,15 @@ describe("counting visits", () => {
   });
 
   test("dashboard addresses are never counted: they hold org and project names", () => {
-    for (const path of ["/acme", "/acme/shop/prod", "/acme/tokens", "/open", "/acme/login", "/security-team"]) {
+    for (const path of [
+      "/acme",
+      "/acme/shop/prod",
+      "/acme/tokens",
+      "/open",
+      "/send",
+      "/acme/login",
+      "/security-team",
+    ]) {
       expect(at(path)).toBe(null);
     }
   });

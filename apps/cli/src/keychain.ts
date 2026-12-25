@@ -17,6 +17,8 @@ declare const HUSH_RELEASE: boolean | undefined;
 
 const KEYCHAIN_SERVICE = "hush-cache";
 const KEYCHAIN_TIMEOUT_MS = 2_000;
+/** Without the cache a command only gets slower. Without the token it fails, so wait for a busy computer. */
+const TOKEN_TIMEOUT_MS = 10_000;
 export const NO_KEYCHAIN_BACKOFF_MS = 3_600_000; // 1 hour
 export const NO_KEYCHAIN_NOTICE = "hush: no OS keychain available; cache and offline use disabled\n";
 
@@ -84,10 +86,15 @@ async function execTool(
 }
 
 /** macOS backend using `/usr/bin/security` (key written via stdin to `-i`, never argv). */
-export function macosBackend(env: NodeJS.ProcessEnv, bin = "/usr/bin/security"): KeychainBackend {
+export function macosBackend(
+  env: NodeJS.ProcessEnv,
+  bin = "/usr/bin/security",
+  timeoutMs = KEYCHAIN_TIMEOUT_MS,
+): KeychainBackend {
+  const opts = { env, timeoutMs };
   return {
     async get(account) {
-      const res = await execTool([bin, "find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", account, "-w"], { env });
+      const res = await execTool([bin, "find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", account, "-w"], opts);
       if (res.timedOut) throw new KeychainUnavailableError("macOS keychain timed out");
       if (res.exitCode === 0) return res.stdout.trim();
       if (res.exitCode === 44) return null; // errSecItemNotFound
@@ -96,7 +103,7 @@ export function macosBackend(env: NodeJS.ProcessEnv, bin = "/usr/bin/security"):
     async set(account, value) {
       // Without a default keychain, as when HOME points at a sandbox, a write makes macOS show a
       // "Keychain Not Found" dialog whose main button resets the person's keychains. Never get that far.
-      const found = await execTool([bin, "default-keychain"], { env });
+      const found = await execTool([bin, "default-keychain"], opts);
       const path = found.stdout.trim().replace(/^"|"$/g, "");
       if (found.timedOut || found.exitCode !== 0 || !path || !existsSync(path)) {
         throw new KeychainUnavailableError("no default macOS keychain");
@@ -105,18 +112,19 @@ export function macosBackend(env: NodeJS.ProcessEnv, bin = "/usr/bin/security"):
       // runs do not raise ("security wants to access ...") ACL prompts. -U rewrites the
       // password and the ACL together, which is why -T must be repeated on every write.
       const line = `add-generic-password -U -T ${bin} -s ${KEYCHAIN_SERVICE} -a ${account} -w ${value}\n`;
-      const res = await execTool([bin, "-i"], { stdin: line, env });
+      const res = await execTool([bin, "-i"], { stdin: line, ...opts });
       if (res.timedOut) throw new KeychainUnavailableError("macOS keychain write timed out");
       if (res.exitCode !== 0) throw new KeychainUnavailableError(`macOS security write exited ${res.exitCode}`);
     },
     async del(account) {
-      await execTool([bin, "delete-generic-password", "-s", KEYCHAIN_SERVICE, "-a", account], { env }).catch(() => {});
+      await execTool([bin, "delete-generic-password", "-s", KEYCHAIN_SERVICE, "-a", account], opts).catch(() => {});
     },
   };
 }
 
 /** Linux backend using `secret-tool` (libsecret over D-Bus). */
-function linuxBackend(env: NodeJS.ProcessEnv): KeychainBackend {
+function linuxBackend(env: NodeJS.ProcessEnv, timeoutMs = KEYCHAIN_TIMEOUT_MS): KeychainBackend {
+  const opts = { env, timeoutMs };
   const ensureDbus = () => {
     if (!env.DBUS_SESSION_BUS_ADDRESS) {
       throw new KeychainUnavailableError("DBUS_SESSION_BUS_ADDRESS is unset");
@@ -125,7 +133,7 @@ function linuxBackend(env: NodeJS.ProcessEnv): KeychainBackend {
   return {
     async get(account) {
       ensureDbus();
-      const res = await execTool(["secret-tool", "lookup", "service", KEYCHAIN_SERVICE, "account", account], { env });
+      const res = await execTool(["secret-tool", "lookup", "service", KEYCHAIN_SERVICE, "account", account], opts);
       if (res.timedOut) throw new KeychainUnavailableError("secret-tool timed out");
       if (res.exitCode === 0) {
         const val = res.stdout.trim();
@@ -137,17 +145,15 @@ function linuxBackend(env: NodeJS.ProcessEnv): KeychainBackend {
     async set(account, value) {
       ensureDbus();
       const res = await execTool(
-        ["secret-tool", "store", "--label", "hush cache key", "service", KEYCHAIN_SERVICE, "account", account],
-        { stdin: value, env },
+        ["secret-tool", "store", "--label", "hush", "service", KEYCHAIN_SERVICE, "account", account],
+        { stdin: value, ...opts },
       );
       if (res.timedOut) throw new KeychainUnavailableError("secret-tool store timed out");
       if (res.exitCode !== 0) throw new KeychainUnavailableError(`secret-tool store exited ${res.exitCode}`);
     },
     async del(account) {
       if (!env.DBUS_SESSION_BUS_ADDRESS) return;
-      await execTool(["secret-tool", "clear", "service", KEYCHAIN_SERVICE, "account", account], { env }).catch(
-        () => {},
-      );
+      await execTool(["secret-tool", "clear", "service", KEYCHAIN_SERVICE, "account", account], opts).catch(() => {});
     },
   };
 }
@@ -262,6 +268,24 @@ function resolveBackend(cfgDir: string, env: NodeJS.ProcessEnv): KeychainBackend
     },
     async del() {},
   };
+}
+
+/**
+ * Where the token of a signed-in computer is kept, or null when this system has no place for it. A token in the
+ * keychain is not in the files that backups, sync folders and malware collect. It does not stop a program that runs
+ * as this user and asks the keychain itself.
+ */
+export function tokenKeychain(env: NodeJS.ProcessEnv = process.env): KeychainBackend | null {
+  if (typeof HUSH_RELEASE === "undefined" && env.NODE_ENV === "test") {
+    return env.HUSH_TEST_KEYCHAIN_FILE ? testFileBackend(env.HUSH_TEST_KEYCHAIN_FILE) : null;
+  }
+  if (process.platform === "darwin") return macosBackend(env, undefined, TOKEN_TIMEOUT_MS);
+  if (process.platform === "linux") return linuxBackend(env, TOKEN_TIMEOUT_MS);
+  return null;
+}
+
+export function tokenAccount(cfgDir: string, apiUrl: string): string {
+  return `token:${sha256hex(cfgDir).slice(0, 16)}:${sha256hex(apiUrl).slice(0, 16)}`;
 }
 
 function decodeKey32(b64: string): Uint8Array | null {

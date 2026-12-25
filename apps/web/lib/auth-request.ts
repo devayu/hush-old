@@ -1,5 +1,5 @@
 export type AuthFailure = { status: number; code: string; retryAfterSeconds?: number };
-export type AuthResult<T> = { ok: true; data: T } | { ok: false; error: AuthFailure };
+type AuthResult<T> = { ok: true; data: T } | { ok: false; error: AuthFailure };
 
 type FailureBody = { code?: string; error?: { code?: string; retryAfterSeconds?: number } } | null;
 

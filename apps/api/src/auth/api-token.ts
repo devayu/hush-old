@@ -36,6 +36,8 @@ export function createApiToken(
     environmentId?: string | null;
     expiresAt?: Date | null;
     alerts?: boolean;
+    login?: boolean;
+    parentId?: string;
   },
 ): CreatedToken {
   const token = generateToken();
@@ -55,6 +57,8 @@ export function createApiToken(
       environmentId: opts.environmentId ?? null,
       expiresAt: opts.expiresAt ?? null,
       alerts: opts.alerts ?? true,
+      login: opts.login ?? false,
+      parentId: opts.parentId ?? null,
       createdAt,
     })
     .run();
@@ -91,5 +95,7 @@ export async function verifyApiToken(c: Context<AppEnv>, db: Db, bearer: string,
     scope: t.scope,
     projectId: t.projectId,
     environmentId: t.environmentId,
+    login: t.login,
+    expiresAt: t.expiresAt,
   };
 }

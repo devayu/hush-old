@@ -7,7 +7,7 @@ How to get secrets from hush into your other projects: local dev, files, CI and 
 - A project is one app or deployable (`my-api`, `my-site`).
 - An environment is one copy of its config: every project starts with `dev`, `staging`, `prod`; you can add more.
 - A key is one env var name: uppercase `A-Z 0-9 _`, not starting with `HUSH_`. Values are up to 64 KiB.
-- Projects do not inherit from each other. A key shared by two apps is copied, not linked.
+- Projects do not inherit from each other. A key that several apps need can be a shared key: kept once, linked by hand in each environment that uses it.
 - `hush run` puts values into a child process's environment. Nothing is written to disk unless you ask for a file.
 
 ## Getting the `hush` command
@@ -25,37 +25,55 @@ To work on hush itself, run `apps/cli/bin/hush` from a checkout. Use that launch
 
 ## Set up a new project
 
-With a coding agent: copy the prompt from https://hush.offspace.studio/agents. By hand:
-
-1. Create the project. Use the dashboard, or on the API host:
+In the folder of the project:
 
 ```sh
-bun run admin create-project --org <your-org> --slug my-app --name "My App"
+hush up
 ```
 
-2. Add secrets in the dashboard (paste a `.env` to import many), or from the CLI:
+It signs you in through the browser when needed: check that the page shows the code from your terminal, then approve. Then it
 
-```sh
-hush set DATABASE_URL -p my-app -e dev           # hidden prompt
-hush import .env.example -p my-app -e dev         # existing keys skipped; add --overwrite to replace
-```
+- names the project after your git remote, `package.json` or the folder (`-p` picks another name);
+- finds env files: `.env`, `.env.development`, `.env.local` go to `dev`, `.env.staging` to `staging`, `.env.production` to `prod`. When two files disagree, it asks;
+- saves the values, reads them back and compares;
+- writes `.hush.json`, which holds no secrets. Commit it. Names in `.env.example` that have a value become `required`, so `hush run` stops when one is missing;
+- adds env files to `.gitignore`, and warns when one is in git's history;
+- offers to delete the files hush now has. The answer is no unless you say yes.
 
-3. Log in once per machine with a token from the dashboard Tokens page:
+Run it again whenever you like. It adds what is new and never replaces a value without asking. On another computer, `hush up` in the same repo signs in and checks that you can open the project.
 
-```sh
-hush login                                        # paste the hush_ token at the hidden prompt
-```
+In a script, or for a coding agent: `hush up -y`. It takes the more specific file when two disagree, replaces nothing unless you add `--overwrite`, and never deletes a file.
 
-4. In your app's repo, pin the target:
+`hush up` leaves out empty values, names hush can't keep, and `VERCEL_OIDC_TOKEN`, and says so. A value such as `postgres://$DB_HOST/app` is kept as written, because hush doesn't fill in other keys: replace it with the finished value.
 
-```sh
-cd ~/code/my-app
-hush init -p my-app -e dev                        # writes .hush.json: api, org, project, environment
-```
+The sign-in lasts 90 days and is kept in the system keychain. You can see and revoke it on the Tokens page. Over SSH, open the address it prints on any computer. To use an API token instead, run `hush login --token` and paste it at the hidden prompt.
 
-Optional: add `"required": ["DATABASE_URL"]` to `.hush.json`. `hush run` then exits 1 and names any listed key that is missing.
+By hand: make a project in the dashboard, then run `hush init -p my-app -e dev` in the repo and `hush set DATABASE_URL` for each key.
 
 Then pick a consumption shape below.
+
+## Bring in all your projects: `hush scan`
+
+```sh
+hush scan ~/code --dry-run     # look first; needs no account
+hush scan ~/code
+```
+
+It lists every folder with env files, with the number of keys and never a value. Tick the projects you want; nothing is sent before that. When two or more projects have the same secret value, it offers to keep it once as a [shared key](#one-key-for-several-apps). The comparison happens on your computer.
+
+- It skips `node_modules`, build folders, hidden folders and links.
+- It never replaces a value in hush and never deletes a file. Run it again after adding a project.
+- At an account limit it brings in what fits and names the rest.
+- It warns when an env file is in git's history: make new keys for those.
+- `-y` imports everything it lists, shared keys included; `--no-shared` keeps every project separate. An env file that came with a cloned repo and names one of your projects is left out: run `hush up` there.
+
+## Before you deploy: `hush check`
+
+```sh
+hush check -e prod
+```
+
+It lists keys the code reads that the environment doesn't have, keys no file names, and values that look wrong, such as a test key in prod. It exits 1 when a key is missing, so it can stop a deploy in CI: give it a read-only token for that environment. A key with a default in the code (`process.env.PORT ?? 3000`) doesn't count as missing. It reads JavaScript and TypeScript, on your computer only.
 
 ## Shape A: `hush run` (recommended for local dev)
 
@@ -210,17 +228,21 @@ hush run -- docker compose up                     # list keys under environment:
 
 Monorepos: one hush project per deployable. Put a `.hush.json` in each app directory; the lookup walks up from the current directory and stops at the directory containing `.git`. Run hush per app (`cd apps/api && hush run -- bun run dev`), not once around a task runner that starts every app with one project's values.
 
-Two apps, one shared key: copy it into each project. Use the dashboard's copy-from-project, or:
+### One key for several apps
 
-```sh
-hush get STRIPE_SECRET_KEY -p app-a -e prod | hush set STRIPE_SECRET_KEY -p app-b -e prod
-```
+Open **Shared keys** in the dashboard, save the key once, then link it: open an environment, choose **Use shared keys** and tick it. The name can differ per project. `hush scan` does the same for values your projects already have in common.
 
-The `get` is audited as a reveal. When you rotate the key, update every copy.
+A change reaches every environment that uses it: the next `hush run`, and Vercel within about a minute. The page lists who uses a key and when an app last read it, so you know what to restart after replacing it. `hush set` refuses a linked key, because the change would reach other projects too. **Unlink** gives that project its own copy again. `hush ls` marks linked keys.
+
+### A key that someone else has
+
+A client or a colleague has the key and no hush account. Open the environment, choose **Ask someone for a key** in its menu, name the keys and send them the link. They paste the values and press Send. The keys land in that environment, `hush run` has them next time, and you get an email.
+
+The link works once, for 7 days, and can only add the keys you named. It never shows what you have or replaces a value. Whoever has the link can use it, so send it to one person. Cancel it on the same page while you wait. An agent can't make these links: that needs the browser.
 
 ## Several hosts or accounts
 
-- Credentials keep one token per API URL. `hush login --api <url>` for each host.
+- One sign-in is kept per API URL. Signing in again revokes the one before it. `hush login --api <url>` for each host.
 - With two or more hosts logged in, every command needs `--api`, `HUSH_API_URL`, or the `api` field in `.hush.json` (`init` writes it). Otherwise it exits 2 with `more than one API host is logged in`.
 - Local API against a hosted one: `hush run --api http://localhost:8787 -p my-app -e dev -- bun run dev`.
 - Two accounts on the same host: give each its own config dir. That separates credentials, cache files and the keychain item.
@@ -239,7 +261,7 @@ HUSH_CONFIG_DIR=~/.config/hush-work hush run -- bun run dev
 | macOS asks "security wants to access..." | The cache key item was created before the CLI added `-T /usr/bin/security` to its ACL. Run `hush cache clear` once; the next `run` recreates it. Over SSH with a locked keychain the probe times out after 2 s and the cache turns off. |
 | `no OS keychain available; cache and offline use disabled` | No macOS Keychain, no `secret-tool`, or `DBUS_SESSION_BUS_ADDRESS` unset on Linux. Runs still work online. After a failed probe, `<config dir>/cache/.nokeychain` stops retries for 1 h; `hush cache clear` removes it. |
 | `Too many requests. (rate_limited)`, exit 1 | 600 requests/min per token, or 30 failed token attempts/min per IP. Check for a loop calling `hush` per request; wait `Retry-After` seconds. |
-| `Invalid or expired token. (unauthenticated)`, exit 3 | Token revoked, expired, or its user disabled. Create a new token and `hush login` again (or update `HUSH_TOKEN`). A `run` that gets the 401 deletes that token's cache. |
+| `Invalid or expired token. (unauthenticated)`, exit 3 | Token revoked, expired, or its user disabled. Run `hush login` again, or make a new token and update `HUSH_TOKEN`. A `run` that gets the 401 deletes that token's cache. |
 | `not logged in to <url>`, exit 3 | No credentials for that API URL and no `HUSH_TOKEN`. |
 | `API unreachable (The API cannot decrypt secrets...)` | The API is in locked mode (`kek_unavailable`): the server's master key does not match the DB. Operator problem; `/healthz` shows `kek:false`. Non-prod runs may continue from cache with a warning. |
 | `refusing to run ... without a live check (prod never uses cached secrets)`, exit 5 | API unreachable or 5xx on a prod env. By design; fix the API. |

@@ -17,6 +17,7 @@ export const RESERVED_ORG_SLUGS = [
   "agents",
   "api",
   "cli",
+  "connect",
   "email",
   "fonts",
   "install",
@@ -24,12 +25,19 @@ export const RESERVED_ORG_SLUGS = [
   "open",
   "privacy",
   "security",
+  "send",
   "terms",
   "vercel",
 ];
 
 /** Pages next to the projects of an org. A project with one of these slugs could not be opened. */
-export const RESERVED_PROJECT_SLUGS = ["audit", "tokens", "vercel"];
+export const RESERVED_PROJECT_SLUGS = ["audit", "shared", "tokens", "vercel"];
+
+/**
+ * The hidden project that holds an org's shared keys. No project can be called this, because it isn't a valid slug,
+ * so every look-up by a name that someone typed leaves it out.
+ */
+export const SHARED_PROJECT = "@shared";
 
 export const LIMITS = {
   valueMaxBytes: 65_536,
@@ -44,6 +52,11 @@ export const LIMITS = {
   bodyMaxBytes: 1_048_576,
   /** The same megabyte inside a sealed box, which travels as base64. */
   sealedBodyMaxBytes: 1_410_000,
+  /** Names in one link that asks someone for keys. */
+  keysPerRequest: 20,
+  /** Links that still work, per person. */
+  openKeyRequests: 10,
+  keyRequestsPerDay: 20,
   /** How long the dashboard may open secrets after the user confirmed it is them. */
   revealMinutes: 30,
 } as const;

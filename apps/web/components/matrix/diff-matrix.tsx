@@ -1,6 +1,7 @@
 "use client";
 
 import type { MatrixCell, MatrixEnvSummary, MatrixKeyRow } from "@hush/shared";
+import { LinkIcon } from "lucide-react";
 import * as React from "react";
 import { PaneScroll } from "@/components/q/pane";
 import { actorName, cellState, compactAge, shortTimestamp, spokenAge } from "@/lib/secrets";
@@ -17,10 +18,14 @@ function cellId(r: number, c: number): string {
   return `${r}:${c}`;
 }
 
-function SetCell({ cell }: { cell: MatrixCell }) {
+export function SetCell({ cell }: { cell: MatrixCell }) {
   return (
     <span className="inline-flex max-w-full items-center gap-2 max-sm:gap-1">
-      <span aria-hidden="true" className="inline-block size-2.5 shrink-0 bg-primary" />
+      {cell.shared ? (
+        <LinkIcon aria-hidden="true" strokeWidth={2.5} className="size-3 shrink-0 text-mark" />
+      ) : (
+        <span aria-hidden="true" className="inline-block size-2.5 shrink-0 bg-mark" />
+      )}
       <span className="min-w-0 truncate type-label tabular-nums text-foreground-3" suppressHydrationWarning>
         v{cell.version}
         <span className="max-sm:hidden" suppressHydrationWarning>
@@ -68,8 +73,9 @@ const MatrixRow = React.memo(function MatrixRow({
         let label: string;
         let tip: string | undefined;
         if (state === "set" && cell) {
-          label = `${row.key} in ${env.slug}: set, version ${cell.version}, updated ${spokenAge(cell.updatedAt)}`;
-          tip = `v${cell.version} · updated ${shortTimestamp(cell.updatedAt)} by ${actorName(cell.updatedBy)}`;
+          const shared = cell.shared ? `shared key ${cell.shared.key}, ` : "";
+          label = `${row.key} in ${env.slug}: set, ${shared}version ${cell.version}, updated ${spokenAge(cell.updatedAt)}`;
+          tip = `${cell.shared ? `Shared key ${cell.shared.key} (${cell.shared.env}) · ` : ""}v${cell.version} · updated ${shortTimestamp(cell.updatedAt)} by ${actorName(cell.updatedBy)}`;
         } else if (state === "missing") {
           label = `${row.key} in ${env.slug}: missing`;
           tip = `Add ${row.key} to ${env.slug}`;
@@ -79,7 +85,7 @@ const MatrixRow = React.memo(function MatrixRow({
         return (
           <td
             key={env.slug}
-            // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: native grid table (DESIGN §11), roving tabindex.
+            // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: native grid table, roving tabindex.
             role="gridcell"
             aria-label={label}
             data-cell={cellId(r, c)}
@@ -124,9 +130,8 @@ const MatrixRow = React.memo(function MatrixRow({
 });
 
 /**
- * Keys x environments as a native `<table role="grid">` with a roving tabindex
- * (DESIGN §11). The panel is the scroll container: sticky header row, sticky key
- * column, and a frame + dither cue on the clipped right edge. No virtualisation.
+ * Keys x environments as a native `<table role="grid">` with a roving tabindex. The panel scrolls, under a
+ * sticky header row and key column. A line marks the right edge while columns are cut off there.
  */
 export function DiffMatrix({
   projectName,
@@ -260,7 +265,7 @@ export function DiffMatrix({
         {...tooltip.handlers}
       >
         <table
-          // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: native <table role="grid"> keeps th scope semantics (DESIGN §11).
+          // biome-ignore lint/a11y/noNoninteractiveElementToInteractiveRole: native <table role="grid"> keeps th scope semantics.
           role="grid"
           aria-label={`Keys across environments in ${projectName}`}
           aria-rowcount={rows.length + 1}

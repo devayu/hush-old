@@ -81,6 +81,7 @@ describe("token management API & policy enforcement", () => {
       "lastUsedAt",
       "lastUsedIp",
       "name",
+      "parentId",
       "projectSlug",
       "revokedAt",
       "scope",
@@ -606,4 +607,60 @@ test("a restricted write token cannot delete its environment or project; an unre
   expect(await del(base, projTok.token)).toBe(403);
   expect(await del(`${base}/envs/dev?force=true`, u.token)).toBe(204);
   expect(await del(base, u.token)).toBe(204);
+});
+
+test("a token made by a token never outlives it, and goes when the owner revokes the first one", async () => {
+  const t = makeTestApp();
+  const me = await seedUser(t, "me@x.dev");
+  const base = `/v1/orgs/${me.orgSlug}/tokens`;
+  const as = (auth: Record<string, string>, method: string, path: string, body?: object) =>
+    t.app.request(path, {
+      method,
+      headers: { ...auth, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+  const make = async (from: string, more: object = {}) => {
+    const res = await as(bearer(from), "POST", base, { name: "child", scope: "write", ...more });
+    expect(res.status).toBe(201);
+    return (await res.json()) as TokenCreateResponse;
+  };
+  const alive = async (token: string) => (await as(bearer(token), "GET", "/v1/me")).status === 200;
+
+  const expiresAt = new Date(Date.now() + 3_600_000);
+  const hour = createApiToken(t.db, { orgId: me.orgId, userId: me.userId, name: "hour", scope: "write", expiresAt });
+  const forever = await make(hour.token);
+  const year = await make(hour.token, { expiresInDays: 365 });
+  const minutes = createApiToken(t.db, { orgId: me.orgId, userId: me.userId, name: "x", scope: "write" });
+  for (const child of [forever, year]) {
+    expect(Math.abs(Date.parse(child.meta.expiresAt ?? "") - expiresAt.getTime())).toBeLessThan(1000);
+    expect(child.meta.parentId).toBe(hour.id);
+  }
+  const grandchild = await make(forever.token);
+
+  // Signing out of a computer leaves the tokens it made for other things.
+  expect((await as(bearer(forever.token), "DELETE", `${base}/${forever.meta.id}`)).status).toBe(204);
+  expect(await alive(grandchild.token)).toBe(true);
+
+  const session = proxyHeaders({ cookie: me.cookie });
+  expect((await as(session, "DELETE", `${base}/${hour.id}`)).status).toBe(204);
+  for (const gone of [hour.token, year.token, grandchild.token]) expect(await alive(gone)).toBe(false);
+  expect(await alive(minutes.token)).toBe(true);
+  const revoked = t.db.select().from(auditLog).where(eq(auditLog.action, "token.revoke")).all();
+  expect(revoked.map((r) => r.target).sort()).toEqual(
+    [forever.meta.id, hour.id, year.meta.id, grandchild.meta.id].sort(),
+  );
+});
+
+test("names can't carry characters that hide a line in a terminal", async () => {
+  const t = makeTestApp();
+  const me = await seedUser(t, "me@x.dev");
+  for (const name of ["ci\u001b[1A\u001b[2K", "a\nb", "a\u202eb"]) {
+    const res = await t.app.request(`/v1/orgs/${me.orgSlug}/tokens`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${me.token}` },
+      body: JSON.stringify({ name, scope: "read" }),
+    });
+    expect(res.status).toBe(400);
+  }
 });

@@ -28,7 +28,7 @@ export default async function PrivacyPage() {
             ],
             [
               "Activity",
-              "Sign-ins, opened secrets, exports and changes, with the time, IP address and the browser or tool used. For tokens we also keep the networks they were used from. This is how the audit log and the alert emails work.",
+              "Sign-ins, opened secrets, exports and changes, with the time, IP address and the browser or tool used. For tokens we also keep the networks they were used from. The same goes for someone who opens or answers a link that asks for a key. This is how the audit log and the alert emails work.",
             ],
             ...(countsVisits
               ? [
@@ -84,7 +84,8 @@ export default async function PrivacyPage() {
           We only use cookies that hush needs to work. One keeps you signed in for up to 14 days after your last visit.
           One remembers this browser for a year, so we can email you about a new one. If you choose to trust a device, a
           third skips the authenticator there for 30 days. After the guided setup, one remembers for a year that you
-          finished or skipped it. Your light or dark theme is saved in your browser and not sent to us.
+          finished or skipped it. Your light or dark theme, and that you have seen the opening animation, are saved in
+          your browser and not sent to us.
         </p>
       </Part>
 

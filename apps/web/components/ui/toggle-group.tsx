@@ -5,7 +5,7 @@ import * as React from "react";
 import { useSlidingIndicator } from "@/components/q/use-sliding-indicator";
 import { cn } from "@/lib/utils";
 
-/** Sharp architectural segmented control with a smoothly gliding active plate. */
+/** Segmented control. The active plate slides to the chosen item. */
 function ToggleGroup({ className, value, children, ...props }: React.ComponentProps<typeof ToggleGroupPrimitive.Root>) {
   const rootRef = React.useRef<HTMLDivElement>(null);
   const id = React.useId();
@@ -37,7 +37,7 @@ function ToggleGroupItem({ className, ...props }: React.ComponentProps<typeof To
         "q-tab relative z-10 inline-flex items-center justify-center gap-2 whitespace-nowrap px-3 type-body-strong text-foreground-3 transition-colors duration-150",
         "hover:text-foreground focus-visible:outline-offset-[-2px]",
         "data-[state=on]:text-accent-text",
-        "disabled:cursor-not-allowed disabled:opacity-40",
+        "disabled:cursor-not-allowed disabled:opacity-(--disabled)",
         className,
       )}
       {...props}

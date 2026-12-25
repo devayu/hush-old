@@ -1,4 +1,5 @@
 import type { Browser } from "@e2e-dev/web";
+import { WEB_PORT } from "../services/hush.ts";
 import { expect, test } from "./support/fixtures.ts";
 import { playwright } from "./support/playwright.ts";
 
@@ -67,7 +68,10 @@ test.describe("every page", () => {
   test("the landing page names what hush does, and no text is cut off on a phone", async ({ app, browser, screen }) => {
     await browser.setViewport({ width: 320, height: 640 });
     await app.open("/");
-    for (const name of [/Vercel/, /passkey or an authenticator/, /each machine/, /reads them/]) {
+    for (const name of [/every project at once/, /missing where/, /one copy/, /without an account/, /Start your app/]) {
+      await expect(screen.getByRole("heading", name)).toBeVisible();
+    }
+    for (const name of [/before you deploy/, /Vercel/, /who opened what/]) {
       await expect(screen.getByRole("heading", name)).toBeVisible();
     }
     // The page hides what sticks out, so `overflow` can't see it.
@@ -79,6 +83,23 @@ test.describe("every page", () => {
     expect(cut).toEqual([]);
   });
 
+  test("the list of features leads to each one and follows along", async ({ app, browser, screen }) => {
+    await browser.setViewport({ width: 1440, height: 900 });
+    await app.open("/");
+    const current = () =>
+      browser.evaluate(() => document.querySelector('nav[aria-label="Features"] [aria-current]')?.textContent ?? null);
+    expect(await current()).toBe(null);
+    const broken = await browser.evaluate(() =>
+      [...document.querySelectorAll('nav[aria-label="Features"] a')]
+        .map((a) => a.getAttribute("href") ?? "")
+        .filter((href) => !document.querySelector(`section${href}`)),
+    );
+    expect(broken).toEqual([]);
+    await screen.getByRole("navigation", "Features").getByRole("link", "Ask").tap();
+    await expect(screen.getByRole("heading", /without an account/)).toBeVisible();
+    await expect.poll(current).toBe("Ask");
+  });
+
   test("links on the public pages lead somewhere", async ({ app, browser }) => {
     const links = new Set<string>();
     for (const path of PUBLIC) {
@@ -86,7 +107,7 @@ test.describe("every page", () => {
       const here = await browser.evaluate(() =>
         [...document.querySelectorAll("a[href]")].map((a) => (a as HTMLAnchorElement).href),
       );
-      for (const link of here) if (new URL(link).host === "localhost:3210") links.add(link.replace(/#.*/, ""));
+      for (const link of here) if (new URL(link).host === `localhost:${WEB_PORT}`) links.add(link.replace(/#.*/, ""));
     }
     expect(links.size).toBeGreaterThan(5);
     const broken: string[] = [];
@@ -102,7 +123,7 @@ test.describe("every page", () => {
   test("cannot be put in a frame, and only runs its own scripts", async ({ newProject, me }) => {
     const project = await newProject();
     for (const path of [...PUBLIC, `/${me.org}/${project.slug}`]) {
-      const { headers } = await fetch(`http://localhost:3210${path}`, {
+      const { headers } = await fetch(`http://localhost:${WEB_PORT}${path}`, {
         headers: { cookie: me.cookies.map((c) => `${c.name}=${c.value}`).join("; ") },
       });
       const policy = headers.get("content-security-policy") ?? "";
@@ -125,7 +146,7 @@ test.describe("every page", () => {
   });
 
   test("the instructions for coding agents are plain text and name real commands", async ({ computer }) => {
-    const res = await fetch("http://localhost:3210/agents.md");
+    const res = await fetch(`http://localhost:${WEB_PORT}/agents.md`);
     expect(res.headers.get("content-type")).toMatch(/text\/(markdown|plain)/);
     const text = await res.text();
     const help = (await computer.hush(["--help"])).stdout;

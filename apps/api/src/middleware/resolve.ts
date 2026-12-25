@@ -1,10 +1,12 @@
-import type { Role } from "@hush/shared";
+import { type Role, SHARED_PROJECT } from "@hush/shared";
 import { and, eq, isNull } from "drizzle-orm";
 import { createMiddleware } from "hono/factory";
+import { authorize } from "../auth/policy";
 import type { AppEnv } from "../context";
 import type { Db } from "../db/client";
 import { environments, orgMembers, orgs, projects } from "../db/schema";
 import { notFound } from "../errors";
+import { ensureSharedVault } from "../services/shared-keys";
 
 /** Org by slug + membership. Missing, deleted, foreign = 404. */
 export function resolveOrg(db: Db) {
@@ -24,17 +26,28 @@ export function resolveOrg(db: Db) {
   });
 }
 
+/** What works in the hidden project with the shared keys. The rest would rename it, delete it or export it whole. */
+const SHARED_PATHS = /\/envs\/[^/]+\/secrets(?!\/copy$)(\/|$)/;
+
 /** Project by slug, scoped to the resolved org. */
 export function resolveProject(db: Db) {
   return createMiddleware<AppEnv>(async (c, next) => {
     const org = c.get("org");
-    const project = db
+    const slug = c.req.param("project") ?? "";
+    let project = db
       .select()
       .from(projects)
-      .where(
-        and(eq(projects.orgId, org.id), eq(projects.slug, c.req.param("project") ?? ""), isNull(projects.deletedAt)),
-      )
+      .where(and(eq(projects.orgId, org.id), eq(projects.slug, slug), isNull(projects.deletedAt)))
       .get();
+    if (slug === SHARED_PROJECT) {
+      if (!SHARED_PATHS.test(c.req.path)) throw notFound();
+      if (!project && c.req.method !== "GET") {
+        const p = c.get("principal");
+        // A token for one project has no business here, and must not find out more than that.
+        authorize(p, "secret.write", { orgId: org.id, projectId: SHARED_PROJECT }, org.role);
+        project = ensureSharedVault(db, org.id, p.userId);
+      }
+    }
     if (!project) throw notFound();
     c.set("project", project);
     await next();

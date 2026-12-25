@@ -9,7 +9,7 @@ const COPY = {
   degraded: "The API is running but can't decrypt secrets. Reads and writes are blocked until the key check passes.",
 } as const;
 
-/** Sticky architectural banner at the top of the main area while the API is not ok. */
+/** Sticks to the top of the main area while the API is not ok. */
 export function DegradedBanner() {
   const h = useHealth();
   if (h.status !== "down" && h.status !== "degraded") return null;

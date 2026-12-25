@@ -1,19 +1,25 @@
 "use client";
 
-import { LIMITS, type SecretMetaItem, type SecretsListResponse } from "@hush/shared";
+import {
+  type KeyRequestItem,
+  LIMITS,
+  type SecretMetaItem,
+  type SecretsListResponse,
+  type SharedSource,
+} from "@hush/shared";
 import { MoreHorizontalIcon, PlusIcon, UploadIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
-import { confirmRevealsAction } from "@/app/(app)/[org]/actions";
 import { type EnvTab, EnvTabs } from "@/components/env/env-tabs";
 import { EmptyState } from "@/components/q/empty-state";
 import { Page } from "@/components/q/page";
 import { PageHeader } from "@/components/q/page-header";
 import { Pane, PaneBar, PaneFoot, PaneScroll } from "@/components/q/pane";
 import { SearchField } from "@/components/q/search-field";
+import { useArrivals } from "@/components/q/use-arrivals";
 import { useShortcut } from "@/components/q/use-shortcut";
+import { announceLeaving } from "@/components/q/workspace-link";
 import { GuardedButton, useWritesBlocked } from "@/components/q/write-guard";
-import { ProofDialog } from "@/components/shell/proof-dialog";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -25,13 +31,15 @@ import {
 import { filterKeys, plural } from "@/lib/secrets";
 import { AddSecretRow } from "./add-secret-row";
 import { AddValueDialog } from "./add-value-dialog";
+import { AskDialog, OpenLinks } from "./ask-dialog";
 import { CopyFromDialog } from "./copy-from-dialog";
 import { DeleteEnvDialog, DeleteSecretDialog } from "./delete-dialogs";
 import { EditSecretDialog } from "./edit-secret-dialog";
 import { FillMissingSheet } from "./fill-missing-sheet";
 import { ImportSheet } from "./import-sheet";
+import { LinkKeysDialog, UnlinkDialog } from "./link-dialogs";
 import { MissingRow } from "./missing-row";
-import { WorkspaceContext } from "./reveal";
+import { useRevealScope, WorkspaceContext } from "./reveal";
 import { type RowApi, SecretRow } from "./secret-row";
 import { VersionsSheet } from "./versions-sheet";
 
@@ -54,10 +62,6 @@ function useDesktop(): boolean {
   );
 }
 
-function layerOpen(): boolean {
-  return !!document.querySelector("[role=dialog],[role=alertdialog],[role=menu]");
-}
-
 export type WorkspaceIntent = { focusKey?: string; openNew?: boolean; openImport?: boolean };
 
 /** `/[org]/[project]/[env]`: the secrets table with reveal, inline add, edit, delete, import and copy-from. */
@@ -67,6 +71,7 @@ export function SecretsWorkspace({
   envs,
   env,
   list,
+  requests,
   intent,
   vercel,
 }: {
@@ -75,6 +80,8 @@ export function SecretsWorkspace({
   envs: EnvTab[];
   env: Named;
   list: SecretsListResponse;
+  /** Links that ask someone for keys and still work. */
+  requests: KeyRequestItem[];
   intent: WorkspaceIntent;
   /** One line about where the secrets go. */
   vercel?: React.ReactNode;
@@ -95,9 +102,11 @@ export function SecretsWorkspace({
   const [filling, setFilling] = React.useState<{ key: string; el: HTMLElement } | null>(null);
   const [editing, setEditing] = React.useState<SecretMetaItem | null>(null);
   const [deleting, setDeleting] = React.useState<SecretMetaItem | null>(null);
+  const [unlinking, setUnlinking] = React.useState<SecretMetaItem | null>(null);
+  const [askOpen, setAskOpen] = React.useState(false);
+  const [linkOpen, setLinkOpen] = React.useState(false);
+  const [leaving, setLeaving] = React.useState<string | null>(null);
   const [history, setHistory] = React.useState<SecretMetaItem | null>(null);
-  const [hideSignal, setHideSignal] = React.useState(0);
-  const [message, setMessage] = React.useState("");
   const [focusKey, setFocusKey] = React.useState<string | null>(intent.focusKey ?? null);
   const filterRef = React.useRef<HTMLInputElement>(null);
   const addButtonRef = React.useRef<HTMLButtonElement>(null);
@@ -106,32 +115,42 @@ export function SecretsWorkspace({
 
   const secrets = list.secrets;
   const byKey = React.useMemo(() => new Map(secrets.map((s) => [s.key, s])), [secrets]);
+  const linked = React.useMemo(
+    () => new Map<string, SharedSource>(secrets.flatMap((s) => (s.shared ? [[s.key, s.shared] as const] : []))),
+    [secrets],
+  );
   const versions = React.useMemo(() => new Map(secrets.map((s) => [s.key, s.version])), [secrets]);
   const keySet = React.useMemo(() => new Set(secrets.map((s) => s.key)), [secrets]);
+  const arrived = useArrivals(React.useMemo(() => secrets.map((s) => `${s.key} ${s.version}`), [secrets]));
   const visible = React.useMemo(() => filterKeys(secrets, query), [secrets, query]);
   const full = secrets.length >= LIMITS.secretsPerEnvironment;
 
-  const announce = React.useCallback((msg: string) => {
-    setMessage("");
-    requestAnimationFrame(() => setMessage(msg));
-  }, []);
-  const hideAll = React.useCallback(() => setHideSignal((n) => n + 1), []);
-  const [confirming, setConfirming] = React.useState(false);
-  const confirmed = React.useRef<((ok: boolean) => void)[]>([]);
-  // Rows that hit the limit together share one dialog.
-  const confirm = React.useCallback(() => {
-    setConfirming(true);
-    return new Promise<boolean>((resolve) => confirmed.current.push(resolve));
-  }, []);
+  const { announce, hideSignal, confirm, hideAll, node: revealScope } = useRevealScope();
   const ctx = React.useMemo(() => ({ target, announce, hideSignal, confirm }), [target, announce, hideSignal, confirm]);
 
   const register = React.useCallback((key: string, api: RowApi | null) => {
     if (api) rowsApi.current.set(key, api);
     else rowsApi.current.delete(key);
   }, []);
-  const onEdit = React.useCallback((key: string) => setEditing(byKey.get(key) ?? null), [byKey]);
+  const sharedPage = `/${org.slug}/shared`;
+  /** A linked key has its value on another page. */
+  const onEdit = React.useCallback(
+    (key: string) => {
+      const item = byKey.get(key);
+      if (!item?.shared) return setEditing(item ?? null);
+      announceLeaving();
+      router.push(`${sharedPage}?key=${item.shared.key}`);
+    },
+    [byKey, router, sharedPage],
+  );
+  const onUnlink = React.useCallback((key: string) => setUnlinking(byKey.get(key) ?? null), [byKey]);
   const onHistory = React.useCallback((key: string) => setHistory(byKey.get(key) ?? null), [byKey]);
   const onDelete = React.useCallback((key: string) => setDeleting(byKey.get(key) ?? null), [byKey]);
+
+  // The list without the deleted key is here. If the key comes back with Undo, its row is an ordinary one.
+  React.useEffect(() => {
+    if (leaving && !keySet.has(leaving)) setLeaving(null);
+  }, [leaving, keySet]);
 
   // Strip ?key / ?new / ?import once handled, so a refresh doesn't reopen anything.
   React.useEffect(() => {
@@ -150,30 +169,15 @@ export function SecretsWorkspace({
     setFocusKey(null);
   }, [focusKey, keySet]);
 
-  // Hide every value when the tab is hidden.
-  React.useEffect(() => {
-    const onVis = () => document.visibilityState === "hidden" && hideAll();
-    document.addEventListener("visibilitychange", onVis);
-    return () => document.removeEventListener("visibilitychange", onVis);
-  }, [hideAll]);
-
-  // Esc hides all values (unless a dialog or an edit is consuming it).
-  React.useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || layerOpen()) return;
-      hideAll();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [hideAll]);
-
   function focusedKey(): string | null {
     const row = document.activeElement?.closest<HTMLElement>("tr[data-secret-key]");
     return row?.dataset.secretKey ?? null;
   }
 
+  const revealButtons = () => Array.from(tableRef.current?.querySelectorAll<HTMLElement>("[data-action=reveal]") ?? []);
+
   function moveRow(delta: number) {
-    const buttons = Array.from(tableRef.current?.querySelectorAll<HTMLElement>("[data-action=reveal]") ?? []);
+    const buttons = revealButtons();
     if (buttons.length === 0) return;
     const cur = focusedKey();
     const idx = cur ? buttons.findIndex((b) => b.closest("tr")?.dataset.secretKey === cur) : -1;
@@ -220,8 +224,9 @@ export function SecretsWorkspace({
 
   function afterDelete(key: string) {
     setDeleting(null);
+    setLeaving(key);
     // Hand focus to the neighbouring row, or the filter / Add button when the table empties.
-    const buttons = Array.from(tableRef.current?.querySelectorAll<HTMLElement>("[data-action=reveal]") ?? []);
+    const buttons = revealButtons();
     const idx = buttons.findIndex((b) => b.closest("tr")?.dataset.secretKey === key);
     const next = buttons[idx + 1] ?? buttons[idx - 1];
     const nextKey = next?.closest("tr")?.dataset.secretKey;
@@ -244,6 +249,12 @@ export function SecretsWorkspace({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuItem disabled={blocked || full} onSelect={() => setLinkOpen(true)}>
+            Use shared keys
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={blocked || full} onSelect={() => setAskOpen(true)}>
+            Ask someone for a key
+          </DropdownMenuItem>
           <DropdownMenuItem disabled={blocked} onSelect={() => setCopyOpen(true)}>
             Copy from another environment
           </DropdownMenuItem>
@@ -284,6 +295,8 @@ export function SecretsWorkspace({
         <div className="mb-4 shrink-0">
           <EnvTabs org={org.slug} project={project.slug} envs={envs} active={env.slug} />
         </div>
+
+        <OpenLinks target={target} requests={requests} />
 
         {total === 0 && !adding ? (
           <EmptyState
@@ -386,6 +399,14 @@ export function SecretsWorkspace({
                         setAdding(false);
                         onEdit(key);
                       }}
+                      onUseShared={() => {
+                        setAdding(false);
+                        setLinkOpen(true);
+                      }}
+                      onAsk={() => {
+                        setAdding(false);
+                        setAskOpen(true);
+                      }}
                     />
                   ) : null}
                   {visible.map((s) => (
@@ -393,10 +414,13 @@ export function SecretsWorkspace({
                       key={s.key}
                       item={s}
                       desktop={desktop}
+                      arrived={arrived.has(`${s.key} ${s.version}`)}
+                      leaving={leaving === s.key}
                       register={register}
                       onEdit={onEdit}
                       onHistory={onHistory}
                       onDelete={onDelete}
+                      onUnlink={onUnlink}
                     />
                   ))}
                   {missing.map((key) => (
@@ -427,10 +451,7 @@ export function SecretsWorkspace({
           </Pane>
         )}
 
-        <p aria-live="polite" className="sr-only">
-          {message}
-        </p>
-
+        {revealScope}
         <AddValueDialog
           target={filling ? target : null}
           secretKey={filling?.key ?? null}
@@ -438,19 +459,23 @@ export function SecretsWorkspace({
           onAdded={setFocusKey}
           onClose={() => setFilling(null)}
         />
-        <ImportSheet target={target} existing={versions} open={importOpen} onOpenChange={setImportOpen} />
+        <ImportSheet
+          target={target}
+          existing={versions}
+          linked={linked}
+          open={importOpen}
+          onOpenChange={setImportOpen}
+        />
         {copyOpen ? (
           <CopyFromDialog
             target={target}
             targetKeys={secrets.map((s) => s.key)}
+            linkedKeys={[...linked.keys()]}
             currentProject={currentProject}
-            open
-            onOpenChange={(o) => !o && setCopyOpen(false)}
+            onClose={() => setCopyOpen(false)}
           />
         ) : null}
-        {fillOpen ? (
-          <FillMissingSheet target={target} keys={list.missing} open onOpenChange={(o) => !o && setFillOpen(false)} />
-        ) : null}
+        {fillOpen ? <FillMissingSheet target={target} keys={list.missing} onClose={() => setFillOpen(false)} /> : null}
         {editing ? (
           <EditSecretDialog
             key={editing.key}
@@ -465,24 +490,24 @@ export function SecretsWorkspace({
             target={target}
             secretKey={deleting.key}
             version={deleting.version}
+            shared={deleting.shared}
             onClose={() => setDeleting(null)}
             onDeleted={afterDelete}
           />
         ) : null}
-        {history ? <VersionsSheet target={target} item={history} onClose={() => setHistory(null)} /> : null}
-        {confirming ? (
-          <ProofDialog
-            title="Confirm it's you"
-            description={`You can then open secrets for ${LIMITS.revealMinutes} minutes in this browser.`}
-            action="Confirm"
-            busy="Checking…"
-            submit={confirmRevealsAction}
-            onClose={(ok) => {
-              setConfirming(false);
-              for (const resolve of confirmed.current.splice(0)) resolve(ok);
-            }}
+        {unlinking?.shared ? (
+          <UnlinkDialog
+            target={target}
+            secretKey={unlinking.key}
+            shared={unlinking.shared}
+            onClose={() => setUnlinking(null)}
           />
         ) : null}
+        {askOpen ? (
+          <AskDialog target={target} existing={keySet} missing={list.missing} onClose={() => setAskOpen(false)} />
+        ) : null}
+        {linkOpen ? <LinkKeysDialog target={target} items={byKey} onClose={() => setLinkOpen(false)} /> : null}
+        {history ? <VersionsSheet target={target} item={history} onClose={() => setHistory(null)} /> : null}
         {deleteEnvOpen ? (
           <DeleteEnvDialog target={target} secretCount={secrets.length} onClose={() => setDeleteEnvOpen(false)} />
         ) : null}

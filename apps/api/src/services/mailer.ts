@@ -19,7 +19,7 @@ const NOTICE_COPY = {
   },
   password_reset: {
     title: "Your password was reset",
-    body: "Your hush password was reset. All sessions were signed out, and all API tokens and passkeys were removed. If this wasn't you, reset your password again and secure your email account.",
+    body: "Your hush password was reset. All sessions were signed out, and all API tokens and passkeys were removed. If you use GitHub to sign in or send secrets to Vercel, connect them again. If this wasn't you, reset your password again and secure your email account.",
   },
   password_changed: {
     title: "Your password was changed",
@@ -103,6 +103,11 @@ const ALERT_COPY = {
     title: "API token read many secrets",
     body: (d: Seen & { token: TokenLabel; count: number; of: "secrets" | "environments" }) =>
       `The API token ${tokenName(d.token)} read ${d.count} different ${d.of} within an hour, most recently from ${from(d.ip)} on ${when(d.at)}. ${TOKEN_ADVICE}`,
+  },
+  keys_arrived: {
+    title: "The keys you asked for are here",
+    body: (d: Seen & { project: string; count: number }) =>
+      `Someone used your link from ${from(d.ip)} on ${when(d.at)} and sent ${d.count} ${d.count === 1 ? "key" : "keys"} for the project "${plain(d.project)}". The link no longer works.`,
   },
   vercel_connected: {
     title: "Vercel connected",

@@ -18,6 +18,9 @@ export type Principal =
       scope: "read" | "write";
       projectId: string | null;
       environmentId: string | null;
+      /** Signed in through the browser, see `services/cli-logins.ts`. */
+      login: boolean;
+      expiresAt: Date | null;
     };
 
 export type SessionVerifier = (c: Context<AppEnv>) => Promise<Principal | null>;

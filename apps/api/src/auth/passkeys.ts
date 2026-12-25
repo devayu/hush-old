@@ -14,6 +14,7 @@ import { passkey, users, verification } from "../db/schema";
 import { HttpError } from "../errors";
 import { newId } from "../ids";
 import { describeDevice } from "../services/alerts";
+import { keepVerification } from "./verification";
 
 const CHALLENGE_MS = 5 * 60_000;
 const MAX_PASSKEYS = 20;
@@ -45,24 +46,8 @@ export function createPasskeys(db: Db, uiOrigin: string) {
   const rpID = new URL(uiOrigin).hostname;
   const challengeId = (step: Step, userId: string) => `passkey-${step}-${userId}`;
 
-  /** One per user and step; asking again replaces it. */
-  function keepChallenge(step: Step, userId: string, challenge: string) {
-    const identifier = challengeId(step, userId);
-    const now = new Date();
-    db.transaction((tx) => {
-      tx.delete(verification).where(eq(verification.identifier, identifier)).run();
-      tx.insert(verification)
-        .values({
-          id: newId(),
-          identifier,
-          value: challenge,
-          expiresAt: new Date(now.getTime() + CHALLENGE_MS),
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-    });
-  }
+  const keepChallenge = (step: Step, userId: string, challenge: string) =>
+    keepVerification(db, challengeId(step, userId), challenge, CHALLENGE_MS);
 
   /** Works once, whether or not the answer turns out to be right. */
   function takeChallenge(step: Step, userId: string): string | null {

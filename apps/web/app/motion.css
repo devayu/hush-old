@@ -1,10 +1,7 @@
 /*
- * Two-layer motion grammar:
- * 1. Fluid precision physics (--ease-optical / --ease-spring, 160-280ms, transform/opacity/clip-path)
- *    for route transitions, gliding tab/nav indicators, drafting line extensions, panels, dialogs, and sheets.
- * 2. Stepped 1-bit pixel motion (--ease-pixel: steps(6, end), 180ms) exclusively on cryptographic moments
- *    (secret veil dissolve, active block loader).
- * High-frequency navigation (j/k, matrix arrows, typing, 1-9, Esc) stays instant.
+ * Panels, dialogs, sheets, tabs and page changes ease out over 160-280ms, on transform, opacity and clip-path.
+ * Only the secret veil, the block loader and the first-load animation move in steps. What people do often (j/k, matrix arrows, typing,
+ * 1-9, Esc) is instant.
  *
  * In-flow enters use fill-mode `backwards` so finished animations hold no transform containing block.
  */
@@ -19,18 +16,29 @@
   --dur-exit: 160ms;
 }
 
+/* The next page is loading: a row of the loader's 4px blocks. Hidden for 120ms, so a fast page shows none. */
+[data-nav-pending] {
+  background: repeating-linear-gradient(to right, currentColor 0 4px, transparent 4px 8px);
+  animation: q-fade-in 1ms 120ms backwards;
+}
 @media (prefers-reduced-motion: no-preference) {
   [data-nav-pending] {
-    transform-origin: left;
-    animation: q-navigate 900ms var(--ease-glide) forwards;
+    animation:
+      q-navigate 900ms var(--ease-glide) 120ms both,
+      q-navigate-wait 450ms steps(2, jump-none) 1020ms infinite alternate;
   }
-  @keyframes q-navigate {
-    from {
-      transform: scaleX(0.12);
-    }
-    to {
-      transform: scaleX(0.92);
-    }
+}
+@keyframes q-navigate {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 8% 0 0);
+  }
+}
+@keyframes q-navigate-wait {
+  to {
+    opacity: 0.4;
   }
 }
 
@@ -80,48 +88,20 @@
     transform: translateY(5px) scale(0.985);
   }
 }
-@keyframes q-sheet-r-in {
+@keyframes q-sheet-in {
   from {
     transform: translateX(100%);
   }
 }
-@keyframes q-sheet-r-out {
+@keyframes q-sheet-out {
   to {
     transform: translateX(100%);
-  }
-}
-@keyframes q-sheet-l-in {
-  from {
-    transform: translateX(-100%);
-  }
-}
-@keyframes q-sheet-l-out {
-  to {
-    transform: translateX(-100%);
   }
 }
 @keyframes q-check {
   from {
     opacity: 0;
     transform: scale(0.72);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  @keyframes cli-step {
-    from {
-      height: 0;
-      opacity: 0;
-    }
-    to {
-      height: var(--radix-accordion-content-height);
-      opacity: 1;
-    }
-  }
-  .cli-step[data-state="open"] {
-    animation: cli-step 210ms var(--ease-optical);
-  }
-  .cli-step[data-state="closed"] {
-    animation: cli-step 160ms var(--ease-optical) reverse;
   }
 }
 @keyframes q-timer-drain {
@@ -142,9 +122,6 @@
 .q-appear {
   animation: q-fade-in var(--dur-mid) var(--ease-optical) backwards;
 }
-.q-delayed {
-  animation: q-fade-in var(--dur-mid) var(--ease-optical) 150ms both;
-}
 .q-check {
   animation: q-check 180ms var(--ease-optical) backwards;
 }
@@ -153,11 +130,11 @@
   animation: q-timer-drain 30s linear forwards;
 }
 
-/* Tactile architectural drafting line choreography on buttons */
+/* Hairlines grow on hover and shrink on press. */
 .draft-btn::before,
 .draft-btn::after {
   transition:
-    inset 200ms var(--ease-glide),
+    clip-path 200ms var(--ease-glide),
     border-color 180ms var(--ease-glide);
 }
 @media (hover: hover) and (pointer: fine) {
@@ -214,7 +191,8 @@ nav .q-glide-indicator:not([style]) ~ .q-tab[aria-current="page"] {
   .login-fields {
     animation: q-rise 380ms var(--ease-optical) 70ms backwards;
   }
-  .workspace > div > :where(section, .optical-pane, div:last-child) {
+  /* Not a nested page: its title and tabs stay still while the environment changes. */
+  .workspace > div > :where(section, .optical-pane, div:last-child:not(.page-fit)) {
     animation: workspace-arrive 230ms var(--ease-glide) backwards;
   }
   .coverage-fill {
@@ -233,7 +211,7 @@ nav .q-glide-indicator:not([style]) ~ .q-tab[aria-current="page"] {
   }
 }
 
-/* Subtle architectural left rail accent on interactive rows (table rows draw on first cell so table columns never shift). */
+/* A line at the left of the row under the pointer. In tables it hangs on the first cell, so the columns never shift. */
 button.draft-row,
 div.draft-row {
   position: relative;
@@ -265,7 +243,50 @@ tr.draft-row[data-active="true"] > :first-child::before {
   transform: scaleY(1);
 }
 
-/* Dialog and AlertDialog: 280ms optical aperture in, faster 160ms out. */
+/* A new or changed row wears the rail in cobalt until it has been seen. `useArrivals` sets the attribute. */
+tr.draft-row[data-arrived] > :first-child::before,
+li[data-arrived]::before {
+  width: 3px;
+  background-color: var(--mark);
+  transform: scaleY(1);
+  animation: q-arrived 1600ms var(--ease-glide) both;
+}
+li[data-arrived] {
+  position: relative;
+}
+li[data-arrived]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+@media (forced-colors: active) {
+  tr.draft-row[data-arrived] > :first-child::before,
+  li[data-arrived]::before {
+    background-color: Highlight;
+  }
+}
+@keyframes q-arrived {
+  0% {
+    transform: scaleY(0);
+  }
+  14%,
+  88% {
+    transform: scaleY(1);
+  }
+  100% {
+    transform: scaleY(0);
+  }
+}
+/* Deleted, and gone with the next data. Until then it must not look like it is still there. */
+tr.draft-row {
+  transition: opacity 160ms var(--ease-glide);
+}
+tr.draft-row[data-leaving] {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+/* Dialog and AlertDialog: 280ms in, 160ms out. */
 :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"])[data-state="open"] {
   animation: q-fade-in var(--dur-enter) var(--ease-optical);
 }
@@ -279,27 +300,27 @@ tr.draft-row[data-active="true"] > :first-child::before {
   animation: q-dialog-out var(--dur-exit) var(--ease-optical) forwards;
 }
 
-/* Sheet: 280ms drawer slide in, 160ms out. */
+/* Sheet: slides in over 280ms, out in 160ms. */
 [data-slot="sheet-overlay"][data-state="open"] {
   animation: q-fade-in var(--dur-enter) var(--ease-drawer);
 }
 [data-slot="sheet-overlay"][data-state="closed"] {
   animation: q-fade-out var(--dur-exit) var(--ease-drawer) forwards;
 }
-[data-slot="sheet-content"][data-side="right"][data-state="open"] {
-  animation: q-sheet-r-in var(--dur-enter) var(--ease-drawer);
+[data-slot="sheet-content"][data-state="open"] {
+  animation: q-sheet-in var(--dur-enter) var(--ease-drawer);
 }
-[data-slot="sheet-content"][data-side="right"][data-state="closed"] {
-  animation: q-sheet-r-out var(--dur-exit) var(--ease-drawer) forwards;
-}
-[data-slot="sheet-content"][data-side="left"][data-state="open"] {
-  animation: q-sheet-l-in var(--dur-enter) var(--ease-drawer);
-}
-[data-slot="sheet-content"][data-side="left"][data-state="closed"] {
-  animation: q-sheet-l-out var(--dur-exit) var(--ease-drawer) forwards;
+[data-slot="sheet-content"][data-state="closed"] {
+  animation: q-sheet-out var(--dur-exit) var(--ease-drawer) forwards;
 }
 
-/* Dropdown menu and Select: 200ms crisp drop in, faster 120ms out. */
+/* Dropdown menu and Select: 200ms in from the control that opened it, 120ms out. */
+[data-slot="dropdown-menu-content"] {
+  transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+}
+[data-slot="select-content"] {
+  transform-origin: var(--radix-select-content-transform-origin);
+}
 :is([data-slot="dropdown-menu-content"], [data-slot="select-content"])[data-state="open"] {
   animation: q-fade-in var(--dur-mid) var(--ease-optical);
 }
@@ -318,7 +339,7 @@ tr.draft-row[data-active="true"] > :first-child::before {
   animation: q-fade-in var(--dur-fast) var(--ease-optical);
 }
 
-/* Reduced motion: opacity only, zero travel, zero stagger, no pixel stepping. */
+/* Reduced motion: opacity only. */
 @media (prefers-reduced-motion: reduce) {
   .q-enter,
   .q-panel-in,
@@ -334,8 +355,13 @@ tr.draft-row[data-active="true"] > :first-child::before {
   .draft-btn::after,
   button.draft-row::before,
   div.draft-row::before,
-  tr.draft-row > :first-child::before {
+  tr.draft-row > :first-child::before,
+  tr.draft-row {
     transition: none;
+  }
+  tr.draft-row[data-arrived] > :first-child::before,
+  li[data-arrived]::before {
+    animation: none;
   }
   .q-check {
     animation-name: q-fade-in;
@@ -343,7 +369,7 @@ tr.draft-row[data-active="true"] > :first-child::before {
   }
   :is([data-slot="dialog-overlay"], [data-slot="alert-dialog-overlay"], [data-slot="sheet-overlay"])[data-state="open"],
   :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"])[data-state="open"],
-  [data-slot="sheet-content"][data-side][data-state="open"] {
+  [data-slot="sheet-content"][data-state="open"] {
     animation-name: q-fade-in;
     animation-duration: var(--dur-fast);
   }
@@ -353,7 +379,7 @@ tr.draft-row[data-active="true"] > :first-child::before {
     [data-slot="sheet-overlay"]
   )[data-state="closed"],
   :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"])[data-state="closed"],
-  [data-slot="sheet-content"][data-side][data-state="closed"] {
+  [data-slot="sheet-content"][data-state="closed"] {
     animation-name: q-fade-out;
     animation-duration: var(--dur-fast);
   }
@@ -376,6 +402,33 @@ tr.draft-row[data-active="true"] > :first-child::before {
   }
 }
 
+/*
+ * The first-load animation, see lib/intro.ts. It never takes a click. If its script stops halfway, the animation below
+ * hides it: opacity alone, so the browser can do that while the page is busy.
+ */
+.intro {
+  display: none;
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.intro canvas {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  max-width: none;
+  transform: translate(-50%, -50%);
+  image-rendering: pixelated;
+}
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  [data-intro] .intro {
+    display: block;
+    animation: q-fade-out 60ms steps(2, end) 1340ms forwards;
+  }
+}
+
 /* Only shared elements travel between routes. Never cross-fade the old vault. */
 ::view-transition {
   pointer-events: none;
@@ -393,7 +446,7 @@ tr.draft-row[data-active="true"] > :first-child::before {
   animation-timing-function: var(--ease-glide);
 }
 ::view-transition-group(*.hush-move) {
-  animation-duration: 310ms;
+  animation-duration: 250ms;
   animation-timing-function: cubic-bezier(0.22, 0.75, 0.25, 1);
 }
 @media (prefers-reduced-motion: reduce) {

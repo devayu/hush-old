@@ -21,7 +21,7 @@ function StatusText({ row }: { row: ImportRow }) {
     case "overwrite":
       return <span className="text-warning-text">Overwrites v{row.version}</span>;
     case "skipped":
-      return <span className="text-foreground-3">Skipped, exists</span>;
+      return <span className="text-foreground-3">Skipped, {row.linked ? "shared key" : "exists"}</span>;
     default:
       return <span className="text-destructive-text">Invalid key</span>;
   }
@@ -31,7 +31,12 @@ function StatusText({ row }: { row: ImportRow }) {
  * Paste a .env file, preview it client-side with the shared parser, then send one
  * batch. Existing keys are skipped unless "Overwrite existing keys" is on.
  */
-export function useEnvImport(target: EnvTarget, existing: ReadonlyMap<string, number>, onDone: () => void) {
+export function useEnvImport(
+  target: EnvTarget,
+  existing: ReadonlyMap<string, number>,
+  onDone: () => void,
+  linked?: ReadonlyMap<string, unknown>,
+) {
   const fail = useActionFailure();
   const [text, setText] = React.useState("");
   const [overwrite, setOverwrite] = React.useState(false);
@@ -48,8 +53,8 @@ export function useEnvImport(target: EnvTarget, existing: ReadonlyMap<string, nu
   }, []);
 
   const preview = React.useMemo(
-    () => importPreview(deferred, existing, overwrite, env),
-    [deferred, existing, overwrite, env],
+    () => importPreview(deferred, existing, overwrite, env, linked),
+    [deferred, existing, overwrite, env, linked],
   );
   const sending = preview.counts.new + preview.counts.overwrite;
 
@@ -229,20 +234,28 @@ export function EnvImportButton({ state, form }: { state: EnvImport; form?: stri
 export function ImportSheet({
   target,
   existing,
+  linked,
   open,
   onOpenChange,
 }: {
   target: EnvTarget;
   /** Live key -> version. */
   existing: ReadonlyMap<string, number>;
+  /** Keys whose value comes from a shared key. An import leaves them alone. */
+  linked: ReadonlyMap<string, unknown>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const state = useEnvImport(target, existing, () => {
-    onOpenChange(false);
-    router.refresh();
-  });
+  const state = useEnvImport(
+    target,
+    existing,
+    () => {
+      onOpenChange(false);
+      router.refresh();
+    },
+    linked,
+  );
   const { env, pending, error, reset } = state;
   React.useEffect(() => {
     if (!open) reset();

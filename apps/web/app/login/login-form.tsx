@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { getAuth, githubErrorMessage, postAuth } from "@/lib/auth-request";
 import { askPasskey, type PublicKeyCredentialRequestOptionsJSON } from "@/lib/passkey";
 import {
+  AUTH_DISABLED,
   AUTH_DOWN,
   AUTH_LOCKED,
   AUTH_UNKNOWN,
@@ -23,7 +24,6 @@ import { withNext } from "./with-next";
 type ApiState = "ok" | "down" | "degraded";
 
 const INVALID = "Email or password is incorrect.";
-const DISABLED = "This account is disabled. Ask the server administrator to re-enable it.";
 
 export function GithubButton({ next, disabled }: { next: string; disabled?: boolean }) {
   const form = useAuthForm();
@@ -72,7 +72,7 @@ function PasskeyButton({ next, disabled }: { next: string; disabled?: boolean })
     const res = await postAuth("/passkey/verify-authentication", { response: answer.response });
     if (res.ok) return window.location.assign(next);
     if (form.failed(res.error)) return;
-    if (res.error.code === "user_disabled") form.setMessage(DISABLED);
+    if (res.error.code === "user_disabled") form.setMessage(AUTH_DISABLED);
     else if (res.error.status === 401) {
       form.setMessage("That passkey no longer works for hush. Sign in another way, then add a new one.");
     } else form.setMessage(AUTH_UNKNOWN);
@@ -156,7 +156,7 @@ export function LoginForm({
       return;
     }
     if (form.failed(res.error)) return;
-    if (code.toLowerCase() === "user_disabled") form.setMessage(DISABLED);
+    if (code.toLowerCase() === "user_disabled") form.setMessage(AUTH_DISABLED);
     else if (status === 400 || status === 401 || status === 403) {
       form.setMessage(INVALID);
       setInvalid(true);

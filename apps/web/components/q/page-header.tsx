@@ -11,7 +11,8 @@ export function PageHeader({
   actions,
   projectSlug,
 }: {
-  title: string;
+  /** Only the skeleton passes something else than text. */
+  title: ReactNode;
   /** A control beside the title. */
   meta?: ReactNode;
   /** One quiet line under the title. */
@@ -24,7 +25,10 @@ export function PageHeader({
     <header className="mb-4 shrink-0">
       <div className="flex min-h-control items-start justify-between gap-4 max-sm:min-h-11">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-5 gap-y-1">
-          <h1 className="max-w-full min-w-0 truncate type-page max-sm:leading-11" title={title}>
+          <h1
+            className="max-w-full min-w-0 truncate type-page max-sm:leading-11"
+            title={typeof title === "string" ? title : undefined}
+          >
             {projectSlug ? (
               <ViewTransition name={`project-${projectSlug}`} default="none" share="hush-move">
                 <span className="block w-fit max-w-full truncate">{title}</span>
