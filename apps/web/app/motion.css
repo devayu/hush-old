@@ -178,7 +178,7 @@ nav .q-glide-indicator:not([style]) ~ .q-tab[aria-current="page"] {
 @keyframes workspace-arrive {
   from {
     opacity: 0;
-    transform: translate3d(0, 10px, 0);
+    transform: translate3d(var(--arrive-x, 0), var(--arrive-y, 14px), 0);
   }
 }
 @keyframes fill-bar {
@@ -192,12 +192,13 @@ nav .q-glide-indicator:not([style]) ~ .q-tab[aria-current="page"] {
     animation: q-rise 380ms var(--ease-optical) 70ms backwards;
   }
   /*
-   * A page arrives: its title, its controls, then the rest. In a project the title and the tabs stay still while the
+   * A page arrives: its title, its controls, then the rest. It comes from the side the plate in the navigation went to
+   * (`useSlidingIndicator`), or from below when that stayed. In a project the title and the tabs stay still while the
    * environment changes, and the keys 1 to 9 never wait for motion.
    */
   .workspace > div > *,
   .workspace > .page-fit > .page-fit > :nth-child(n + 3) {
-    animation: workspace-arrive 300ms var(--ease-glide) backwards;
+    animation: workspace-arrive 360ms var(--ease-glide) backwards;
   }
   .workspace > div > :nth-child(2) {
     animation-delay: 40ms;
@@ -534,8 +535,17 @@ tr.draft-row[data-leaving] {
   animation: none;
   mix-blend-mode: normal;
 }
-:root:not([data-theme-reveal])::view-transition-old(root) {
+/* The last page stays below while a public page opens over it, see `PageWipe`. */
+:root:not([data-theme-reveal]):not([data-wipe]:has(.page-mark))::view-transition-old(root) {
   display: none;
+}
+::view-transition-group(*.page-mark) {
+  display: none;
+}
+/* The page opens as a whole. No time instead of no animation, or it would play when the wipe is over. */
+[data-wipe] :is(.q-enter, .login-fields) {
+  animation-duration: 0s;
+  animation-delay: 0s;
 }
 ::view-transition-group(*.hush-reflow) {
   animation-duration: 240ms;

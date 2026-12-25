@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { PageWipe } from "@/components/q/page-wipe";
 import { PixelField } from "@/components/q/pixel-field";
 import { contact, updated } from "./site";
 import { SiteHeader } from "./site-header";
@@ -16,29 +17,32 @@ export function Article({
   children: ReactNode;
 }) {
   return (
-    <main>
-      <div className="on-cobalt relative isolate">
-        <div className="absolute inset-0 -z-10 overflow-hidden">
-          <PixelField />
+    <>
+      <PageWipe />
+      <main>
+        <div className="on-cobalt relative isolate">
+          <div className="absolute inset-0 -z-10 overflow-hidden">
+            <PixelField />
+          </div>
+          <div className="mx-auto w-full max-w-[1680px]">
+            <SiteHeader />
+          </div>
+          <div
+            id="content"
+            tabIndex={-1}
+            className="outline-none mx-auto w-full max-w-[1680px] px-5 pt-20 pb-16 sm:px-8 md:pt-28 lg:px-12"
+          >
+            <h1 className="q-enter max-w-[20ch] type-pixel-hero text-balance">{title}</h1>
+            <p className="q-enter mt-6 max-w-[38rem] [animation-delay:60ms] type-lead text-pretty">{intro}</p>
+            {action ? <div className="q-enter mt-8 [animation-delay:120ms]">{action}</div> : null}
+          </div>
         </div>
-        <div className="mx-auto w-full max-w-[1680px]">
-          <SiteHeader />
+        <div className="q-enter mx-auto flex w-full max-w-[1680px] flex-col gap-16 [animation-delay:160ms] px-5 pt-16 pb-24 sm:px-8 md:pt-20 lg:px-12">
+          {children}
+          <p className="type-body text-foreground-3">Last updated {updated}.</p>
         </div>
-        <div
-          id="content"
-          tabIndex={-1}
-          className="outline-none mx-auto w-full max-w-[1680px] px-5 pt-20 pb-16 sm:px-8 md:pt-28 lg:px-12"
-        >
-          <h1 className="q-enter max-w-[20ch] type-pixel-hero text-balance">{title}</h1>
-          <p className="q-enter mt-6 max-w-[38rem] [animation-delay:60ms] type-lead text-pretty">{intro}</p>
-          {action ? <div className="q-enter mt-8 [animation-delay:120ms]">{action}</div> : null}
-        </div>
-      </div>
-      <div className="q-enter mx-auto flex w-full max-w-[1680px] flex-col gap-16 [animation-delay:160ms] px-5 pt-16 pb-24 sm:px-8 md:pt-20 lg:px-12">
-        {children}
-        <p className="type-body text-foreground-3">Last updated {updated}.</p>
-      </div>
-    </main>
+      </main>
+    </>
   );
 }
 

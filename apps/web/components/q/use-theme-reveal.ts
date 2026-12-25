@@ -2,28 +2,7 @@
 
 import { useTheme } from "next-themes";
 import { flushSync } from "react-dom";
-
-// A circle sampled one horizontal row at a time. Keep the same number of
-// vertices in each frame so the browser can interpolate the moving edge.
-function revealFrames(x: number, y: number) {
-  const { innerWidth: w, innerHeight: h } = window;
-  const tile = Math.max(10, Math.ceil(h / 72));
-  const end = Math.hypot(Math.max(x, w - x), Math.max(y, h - y)) + tile * 2;
-  return Array.from({ length: 49 }, (_, frame) => {
-    const radius = (end * frame) / 48;
-    const left = [];
-    const right = [];
-    for (let top = 0; top < h; top += tile) {
-      const distance = top + tile / 2 - y;
-      const length = Math.sqrt(Math.max(0, radius ** 2 - distance ** 2));
-      const span = Math.round(length / tile) * tile;
-      const bottom = top + tile;
-      left.push(`${x - span}px ${top}px, ${x - span}px ${bottom}px`);
-      right.push(`${x + span}px ${bottom}px, ${x + span}px ${top}px`);
-    }
-    return { clipPath: `polygon(${left.join(",")},${right.reverse().join(",")})` };
-  });
-}
+import { CREDENTIAL_ON_SCREEN, revealFrames } from "@/lib/pixel-reveal";
 
 let running: ViewTransition | undefined;
 
@@ -40,7 +19,7 @@ export function useThemeReveal() {
       !document.startViewTransition ||
       dark === root.classList.contains("dark") ||
       matchMedia("(prefers-reduced-motion: reduce), (forced-colors: active)").matches ||
-      document.querySelector('.bg-revealed, input[autocomplete$="-password"][type="text"]')
+      document.querySelector(CREDENTIAL_ON_SCREEN)
     ) {
       setTheme(next);
       return;

@@ -1,12 +1,29 @@
 "use client";
 
 import { type RefObject, useLayoutEffect, useRef } from "react";
+import { LEAVING } from "@/components/q/workspace-link";
 
 type Rect = { x: number; y: number; width: number; height: number };
 type Position = { group: string; item: string | number | null; rect: Rect };
 
 // Only the latest environment strip needs continuity across route remounts.
 let lastStrip: Position | undefined;
+
+/** What is under a navigation comes in from the side its plate went to. */
+function arriveFrom(side: number) {
+  const { style } = document.documentElement;
+  if (side) {
+    style.setProperty("--arrive-x", `${side * 32}px`);
+    style.setProperty("--arrive-y", "0px");
+  } else {
+    style.removeProperty("--arrive-x");
+    style.removeProperty("--arrive-y");
+  }
+}
+if (typeof document !== "undefined") {
+  document.addEventListener(LEAVING, () => arriveFrom(0));
+  addEventListener("popstate", () => arriveFrom(0));
+}
 
 const moveAgain = () => delete document.documentElement.dataset.still;
 
@@ -60,6 +77,9 @@ export function useSlidingIndicator(
       plate.style.transform = end;
       current.current = { group, item, rect };
       if (strip) lastStrip = current.current;
+      if (slide && previous && previous.item !== item && container.closest("nav")) {
+        arriveFrom(Math.sign(rect.x - previous.rect.x));
+      }
       if (slide && start && previous?.item !== item && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
         plate.animate([{ transform: start }, { transform: end }], {
           duration: 255,

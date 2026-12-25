@@ -162,6 +162,12 @@ test.describe("every page", () => {
     await page.getByRole("link", { name: "Tokens" }).first().click();
     await page.getByRole("heading", { level: 1, name: "API tokens" }).waitFor();
     await expect.poll(async () => (await arrived()).includes("HEADER")).toBe(true);
+    // From the side the tab went to, and back from the other.
+    const side = () => page.evaluate(() => document.documentElement.style.getPropertyValue("--arrive-x"));
+    expect(await side()).toBe("32px");
+    await page.getByRole("link", { name: "Projects", exact: true }).first().click();
+    await page.getByRole("heading", { level: 1, name: "Projects" }).waitFor();
+    expect(await side()).toBe("-32px");
 
     await page.goto(new URL(`/${me.org}/${project.slug}`, page.url()).href);
     const tabs = page.getByRole("navigation", { name: "Environments" });
@@ -197,6 +203,57 @@ test.describe("every page", () => {
     await page.getByRole("heading", { level: 1 }).click();
     await page.waitForTimeout(100);
     expect(await arrived()).toEqual([]);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+  });
+
+  test("a public page opens over the last one, but not over a password or with reduced motion", async ({ app }) => {
+    await app.open("/");
+    const { page } = playwright();
+    await page.evaluate(() => {
+      const wipes: string[] = [];
+      Object.assign(window, { wipes });
+      const animate = Element.prototype.animate;
+      Element.prototype.animate = function (...args: Parameters<typeof animate>) {
+        const on = (args[1] as KeyframeAnimationOptions | undefined)?.pseudoElement;
+        if (on === "::view-transition-new(root)") {
+          // The last page is still there to be covered.
+          wipes.push(getComputedStyle(document.documentElement, "::view-transition-old(root)").display);
+        }
+        return animate.apply(this, args);
+      };
+    });
+    const wipes = () => page.evaluate(() => (window as unknown as { wipes: string[] }).wipes.splice(0));
+    const wiping = () => page.evaluate(() => document.documentElement.dataset.wipe !== undefined);
+    const go = async (name: string, title: RegExp) => {
+      await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name }).click();
+      await page.getByRole("heading", { level: 1, name: title }).waitFor();
+    };
+    await go("Security", /secures things/);
+    expect(await wipes()).toEqual([]);
+
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await go("Agents", /./);
+    await page.waitForURL("**/agents");
+    await expect.poll(wipes).toEqual(["block"]);
+    await expect.poll(wiping).toBe(false);
+
+    await go("Sign in", /./);
+    await page.waitForURL("**/login");
+    await expect.poll(wipes).toEqual(["block"]);
+    await expect.poll(wiping).toBe(false);
+    await page.getByLabel("Password", { exact: true }).fill("not-a-real-password");
+    await page.getByRole("button", { name: /show password/i }).click();
+    // Goes back to the landing page through the wordmark, with the password readable.
+    await page.evaluate(() => {
+      const link = document.createElement("a");
+      link.href = "/terms";
+      link.id = "leave";
+      link.textContent = "Terms";
+      link.addEventListener("click", (e) => e.preventDefault());
+      document.body.append(link);
+    });
+    await page.locator("#leave").click({ force: true });
+    expect(await wiping()).toBe(false);
     await page.emulateMedia({ reducedMotion: "reduce" });
   });
 
