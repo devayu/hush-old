@@ -29,12 +29,12 @@ export function Article({
           tabIndex={-1}
           className="outline-none mx-auto w-full max-w-[1680px] px-5 pt-20 pb-16 sm:px-8 md:pt-28 lg:px-12"
         >
-          <h1 className="max-w-[20ch] type-pixel-hero text-balance">{title}</h1>
-          <p className="mt-6 max-w-[38rem] type-lead text-pretty">{intro}</p>
-          {action ? <div className="mt-8">{action}</div> : null}
+          <h1 className="q-enter max-w-[20ch] type-pixel-hero text-balance">{title}</h1>
+          <p className="q-enter mt-6 max-w-[38rem] [animation-delay:60ms] type-lead text-pretty">{intro}</p>
+          {action ? <div className="q-enter mt-8 [animation-delay:120ms]">{action}</div> : null}
         </div>
       </div>
-      <div className="mx-auto flex w-full max-w-[1680px] flex-col gap-16 px-5 pt-16 pb-24 sm:px-8 md:pt-20 lg:px-12">
+      <div className="q-enter mx-auto flex w-full max-w-[1680px] flex-col gap-16 [animation-delay:160ms] px-5 pt-16 pb-24 sm:px-8 md:pt-20 lg:px-12">
         {children}
         <p className="type-body text-foreground-3">Last updated {updated}.</p>
       </div>

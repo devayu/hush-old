@@ -18,6 +18,8 @@
   --elevated: #ffffff;
   --hover: #e6ebfa;
   --selected: var(--cobalt);
+  /* Behind a command or a name in a sentence. See-through, so it shows on every surface. */
+  --code: #1025df14;
   --line: #dee2f1;
   /* Outlines of controls: at least 3:1 on every reading surface. */
   --frame: #878792;
@@ -57,6 +59,7 @@
   --surface: #232634;
   --elevated: #202331;
   --hover: #282d40;
+  --code: #ffffff1a;
   --line: #303447;
   --frame: #717995;
   --frame-strong: #9797a2;
@@ -96,6 +99,7 @@
   --color-surface: var(--surface);
   --color-elevated: var(--elevated);
   --color-hover: var(--hover);
+  --color-code: var(--code);
   --color-selected: var(--selected);
   --color-line: var(--line);
   --color-frame: var(--frame);

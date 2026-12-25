@@ -11,6 +11,7 @@ import {
   linkSecretsAction,
   restoreSecretAction,
 } from "@/app/(app)/[org]/[project]/actions";
+import { Code } from "@/components/q/code";
 import { PendingLabel } from "@/components/q/pending-label";
 import { useActionFailure } from "@/components/q/write-guard";
 import {
@@ -106,8 +107,7 @@ export function DeleteSecretDialog({
             Delete {secretKey} from {env}?
           </AlertDialogTitle>
           <AlertDialogDescription className="text-pretty">
-            Apps reading {env} lose this value on their next{" "}
-            <code className="border border-line bg-surface px-1 py-0.5 type-mono-sm text-foreground">hush run</code>.
+            Apps reading {env} lose this value on their next <Code>hush run</Code>.
             {shared
               ? "The shared key and the other projects that use it stay as they are."
               : "The last version is kept and can be restored."}
@@ -182,9 +182,7 @@ export function DeleteEnvDialog({
             {needsTyping ? (
               <>
                 {env} holds {plural(secretCount, "secret", "secrets")}. Apps reading {env} lose all of them on their
-                next{" "}
-                <code className="border border-line bg-surface px-1 py-0.5 type-mono-sm text-foreground">hush run</code>
-                . This can't be undone.
+                next <Code>hush run</Code>. This can't be undone.
               </>
             ) : (
               `${env} has no secrets. This can't be undone.`

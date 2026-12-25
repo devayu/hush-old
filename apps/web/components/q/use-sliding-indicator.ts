@@ -8,9 +8,13 @@ type Position = { group: string; item: string | number | null; rect: Rect };
 // Only the latest environment strip needs continuity across route remounts.
 let lastStrip: Position | undefined;
 
-/** The next strip starts in place. For the 1 to 9 keys, which never wait for motion. */
+const moveAgain = () => delete document.documentElement.dataset.still;
+
+/** The next strip and page are in place at once. For the 1 to 9 keys, which never wait for motion. */
 export function skipNextSlide() {
   lastStrip = undefined;
+  document.documentElement.dataset.still = "";
+  addEventListener("pointerdown", moveAgain, { once: true, capture: true });
 }
 
 function transform({ x, y, width, height }: Rect) {

@@ -161,11 +161,48 @@ test.describe("the first-load animation", () => {
       const tab = await visitor(browser, {}, user);
       await tab.open(path);
       expect(await tab.played()).toBe(false);
-      // That was the first load of the session, so the next page is not.
+      // It has not been seen yet, so the first page where it may play shows it.
       await tab.open("/");
-      expect(await tab.played()).toBe(false);
+      expect(await tab.played()).toBe(true);
       await tab.close();
     }
+  });
+
+  test("greets someone who has just signed in, and only once", async ({ browser, me }) => {
+    const tab = await visitor(browser, {}, me);
+    await tab.open(`/${me.org}`, "/login?next=/");
+    expect(await tab.played()).toBe(true);
+    await expect.poll(tab.running).toBe(false);
+    await tab.open(`/${me.org}`, "/login?next=/");
+    expect(await tab.played()).toBe(false);
+    await tab.close();
+  });
+
+  test("waits for a tab that is behind another to be looked at", async ({ browser }) => {
+    const tab = await visitor(browser);
+    await tab.page.addInitScript(() => {
+      let hidden = true;
+      Object.defineProperty(document, "hidden", { get: () => hidden });
+      (window as { look?: () => void }).look = () => {
+        hidden = false;
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+    });
+    await tab.open("/");
+    expect(await tab.played()).toBe(false);
+    await tab.page.evaluate(() => (window as { look?: () => void }).look?.());
+    await expect.poll(tab.played).toBe(true);
+    await expect.poll(tab.running).toBe(false);
+    await tab.close();
+  });
+
+  test("stays when the browser itself scrolls to a part of the page", async ({ browser }) => {
+    const tab = await visitor(browser);
+    await tab.freeze();
+    await tab.open("/#features");
+    await expect.poll(() => tab.page.evaluate(() => scrollY)).toBeGreaterThan(100);
+    expect(await tab.running()).toBe(true);
+    await tab.close();
   });
 
   test("does not greet a tab opened from hush, or add to a long wait", async ({ browser }) => {

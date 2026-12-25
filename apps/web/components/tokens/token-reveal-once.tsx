@@ -4,6 +4,7 @@ import type { TokenCreateResponse } from "@hush/shared";
 import { CheckIcon, CopyIcon, EyeIcon, EyeOffIcon, XIcon } from "lucide-react";
 import * as React from "react";
 import { toast } from "sonner";
+import { Code } from "@/components/q/code";
 import { Command } from "@/components/q/command";
 import { PixelIcon } from "@/components/q/pixel-icon";
 import { useCopied } from "@/components/q/use-copied";
@@ -144,8 +145,8 @@ export function TokenRevealOnce({
       </div>
       <div className="mt-5 flex max-w-2xl flex-col gap-2">
         <p className="type-body text-pretty text-foreground-2">
-          On a server or in CI, save it as <code className="type-mono">HUSH_TOKEN</code>. On a computer, run this and
-          paste it at the hidden prompt.
+          On a server or in CI, save it as <Code>HUSH_TOKEN</Code>. On a computer, run this and paste it at the hidden
+          prompt.
         </p>
         <Command>{login}</Command>
       </div>

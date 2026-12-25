@@ -1,7 +1,7 @@
 /*
  * Panels, dialogs, sheets, tabs and page changes ease out over 160-280ms, on transform, opacity and clip-path.
- * Only the secret veil, the block loader and the first-load animation move in steps. What people do often (j/k, matrix arrows, typing,
- * 1-9, Esc) is instant.
+ * Only the secret veil, the block loader, the first-load animation and the typed command on the landing page move in
+ * steps. What people do often (j/k, matrix arrows, typing, 1-9, Esc) is instant.
  *
  * In-flow enters use fill-mode `backwards` so finished animations hold no transform containing block.
  */
@@ -177,8 +177,8 @@ nav .q-glide-indicator:not([style]) ~ .q-tab[aria-current="page"] {
 
 @keyframes workspace-arrive {
   from {
-    opacity: 0.7;
-    transform: translate3d(0, 5px, 0);
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
   }
 }
 @keyframes fill-bar {
@@ -191,9 +191,25 @@ nav .q-glide-indicator:not([style]) ~ .q-tab[aria-current="page"] {
   .login-fields {
     animation: q-rise 380ms var(--ease-optical) 70ms backwards;
   }
-  /* Not a nested page: its title and tabs stay still while the environment changes. */
-  .workspace > div > :where(section, .optical-pane, div:last-child:not(.page-fit)) {
-    animation: workspace-arrive 230ms var(--ease-glide) backwards;
+  /*
+   * A page arrives: its title, its controls, then the rest. In a project the title and the tabs stay still while the
+   * environment changes, and the keys 1 to 9 never wait for motion.
+   */
+  .workspace > div > *,
+  .workspace > .page-fit > .page-fit > :nth-child(n + 3) {
+    animation: workspace-arrive 300ms var(--ease-glide) backwards;
+  }
+  .workspace > div > :nth-child(2) {
+    animation-delay: 40ms;
+  }
+  .workspace > div > :nth-child(n + 3) {
+    animation-delay: 80ms;
+  }
+  /* No time instead of no animation: taking that back would play it on a page that is there already. */
+  :root[data-still] .workspace > div > *,
+  :root[data-still] .workspace > .page-fit > .page-fit > :nth-child(n + 3) {
+    animation-duration: 0s;
+    animation-delay: 0s;
   }
   .coverage-fill {
     transform-origin: left;
@@ -399,6 +415,86 @@ tr.draft-row[data-leaving] {
   }
   .project-link:is(:hover, :focus-visible) {
     color: var(--accent-text);
+  }
+}
+
+/*
+ * The features on the landing page. The section comes in once, the plate slides to the chosen feature, and its proof
+ * rolls down over the last one. A terminal types its command first and then prints. Nothing loops.
+ */
+.feature-list > .q-glide-indicator:not([style]) ~ li [aria-expanded="true"] {
+  background: var(--hover);
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  [data-reveal="wait"] :is(.reveal, .feature-proof, .q-glide-indicator) {
+    opacity: 0;
+    animation: none;
+  }
+  [data-reveal="in"] .reveal {
+    animation: q-rise 420ms var(--ease-optical) calc(var(--i, 0) * 45ms) backwards;
+  }
+  [data-reveal="in"] .q-glide-indicator {
+    animation: q-fade-in 420ms var(--ease-optical) 45ms backwards;
+  }
+  /* The last proof stays below until the next one covers it. */
+  .feature-proof {
+    transition: visibility 0s 420ms;
+  }
+  .feature-proof[data-open] {
+    z-index: 1;
+    transition: none;
+    animation: q-unroll 420ms var(--ease-glide) backwards;
+  }
+  [data-open] .terminal-line:not(:has(.terminal-typed)) {
+    animation: q-fade-in 80ms calc(260ms + var(--typed) * 20ms + var(--i) * 45ms) backwards;
+  }
+  .terminal-typed {
+    position: relative;
+  }
+  .terminal-typed > span {
+    display: inline-block;
+  }
+  [data-open] .terminal-typed > span {
+    animation: q-type calc(var(--typed) * 20ms) steps(var(--typed), end) 200ms backwards;
+  }
+  .terminal-typed::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 1ch;
+    height: 1.25em;
+    background: currentColor;
+    opacity: 0;
+  }
+  [data-open] .terminal-typed::after {
+    animation: q-type-cursor calc(var(--typed) * 20ms) steps(var(--typed), end) 200ms backwards;
+  }
+}
+@keyframes q-unroll {
+  from {
+    clip-path: inset(-64px -64px 100% -64px);
+  }
+  to {
+    clip-path: inset(-64px);
+  }
+}
+@keyframes q-type {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes q-type-cursor {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(calc(var(--typed) * 1ch));
   }
 }
 

@@ -14,23 +14,12 @@ export const INTRO_PAGES =
 export function playIntro(pages?: string) {
   const root = document.documentElement;
   if (pages !== undefined) {
-    try {
-      const seen = sessionStorage.getItem("intro");
-      sessionStorage.setItem("intro", "1");
-      if (seen) return;
-    } catch {
-      return; // No storage, so no way to know if it played before.
-    }
-    // A tab opened from another page of hush is not a first visit. Whoever waited 3 seconds has waited enough.
-    if (document.referrer.startsWith(`${location.origin}/`) || performance.now() > 3000) return;
     if (!new RegExp(pages).test(location.pathname)) return;
+    // A tab opened from another page of hush is not a first visit, except when sign-in sends someone on.
+    const from = document.referrer;
+    if (from.startsWith(`${location.origin}/`) && !from.startsWith(`${location.origin}/login`)) return;
   }
-  if (
-    document.hidden ||
-    matchMedia("(prefers-reduced-motion: reduce), (prefers-contrast: more), (forced-colors: active)").matches
-  ) {
-    return;
-  }
+  if (matchMedia("(prefers-reduced-motion: reduce), (prefers-contrast: more), (forced-colors: active)").matches) return;
   const canvas = document.querySelector<HTMLCanvasElement>(".intro canvas");
   const ctx = canvas?.getContext("2d");
   if (!canvas || !ctx) return;
@@ -130,16 +119,13 @@ export function playIntro(pages?: string) {
     }
   };
 
-  const inputs = ["pointerdown", "keydown", "wheel", "touchstart", "scroll", "resize"];
+  // Not `scroll`: the browser does that by itself, for a link to a part of the page or after a reload.
+  const inputs = ["pointerdown", "keydown", "wheel", "touchstart", "resize"];
   let frame = 0;
   const finish = () => {
     cancelAnimationFrame(frame);
-    for (const name of inputs) removeEventListener(name, input, true);
+    for (const name of inputs) removeEventListener(name, finish, true);
     delete root.dataset.intro;
-  };
-  // A list on the page may scroll by itself. Only the page counts.
-  const input = (event: Event) => {
-    if (event.type !== "scroll" || event.target === document) finish();
   };
   let start: number | undefined;
   const step = (now: number) => {
@@ -148,8 +134,22 @@ export function playIntro(pages?: string) {
     paint(now - start);
     frame = requestAnimationFrame(step);
   };
-  for (const name of inputs) addEventListener(name, input, { capture: true, passive: true });
-  paint(0);
-  root.dataset.intro = "";
-  frame = requestAnimationFrame(step);
+  const play = () => {
+    if (pages !== undefined) {
+      try {
+        if (sessionStorage.getItem("intro")) return;
+        sessionStorage.setItem("intro", "1");
+      } catch {
+        return; // No storage, so no way to know if it played before.
+      }
+    }
+    for (const name of inputs) addEventListener(name, finish, { capture: true, passive: true });
+    paint(0);
+    root.dataset.intro = "";
+    frame = requestAnimationFrame(step);
+  };
+  // The browser may load a page before it is asked for, or in a tab behind this one. It plays when someone looks.
+  if (document.hidden) document.addEventListener("visibilitychange", play, { once: true });
+  // Whoever waited 3 seconds has waited enough.
+  else if (pages === undefined || performance.now() < 3000) play();
 }

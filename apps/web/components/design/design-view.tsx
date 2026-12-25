@@ -3,6 +3,7 @@
 import { CopyIcon, EyeIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import * as React from "react";
 import { BlockLoader } from "@/components/q/block-loader";
+import { Code } from "@/components/q/code";
 import { Command } from "@/components/q/command";
 import { EmptyState } from "@/components/q/empty-state";
 import { CoverageBar } from "@/components/q/env-strip";
@@ -113,6 +114,7 @@ const MOTION = [
   ["Tick a box", "180ms", "check grows from 0.72, leaves at once"],
   ["Selected tab or segment", "255ms", "slides to its new place"],
   ["Next page is slow", "after 120ms", "blocks fill in 900ms, then blink"],
+  ["Open another page", "300ms", "title, controls and content rise, 40ms apart"],
   ["Project title between pages", "250ms", "moves to its new place"],
   ["Open a part of a page", "240ms", "unrolls, closes at once"],
   ["Open a menu", "200ms", "grows from its button, fades in 120ms"],
@@ -122,6 +124,8 @@ const MOTION = [
   ["Hide a value", "180ms", "dissolves in six steps"],
   ["Copied", "1600ms", "check lands in 180ms, then returns"],
   ["Switch theme", "560ms", "spreads from the button"],
+  ["Reach the features on /", "420ms", "parts rise 45ms apart, once"],
+  ["Choose a feature on /", "420ms", "its proof rolls down, a command types 20ms a letter"],
   ["First load of a session", "1260ms", "noise goes quiet, locks, opens the page"],
 ] as const;
 
@@ -428,6 +432,9 @@ export function DesignView() {
             <div className="max-w-md">
               <Command>hush run -- npm run dev</Command>
             </div>
+            <p className="type-body text-foreground-2">
+              In a sentence, a command such as <Code>hush scan</Code> sits on a light tint.
+            </p>
           </Section>
 
           <Section

@@ -1,6 +1,7 @@
 import { SITE_URL } from "@hush/shared";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Code } from "@/components/q/code";
 import { CopyPrompt } from "@/components/q/copy-prompt";
 import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
 import { prompt } from "@/lib/agent-prompt";
@@ -27,7 +28,7 @@ export default function AgentsPage() {
       >
         <ViewfinderFrame>
           <pre className="px-5 py-5 type-mono whitespace-pre-wrap text-foreground [text-wrap-style:auto] [overflow-wrap:anywhere] sm:px-6">
-            <code>{prompt.trimEnd()}</code>
+            <Code>{prompt.trimEnd()}</Code>
           </pre>
         </ViewfinderFrame>
         <div className="flex flex-col items-start gap-4 pt-3">
@@ -65,8 +66,7 @@ export default function AgentsPage() {
         <p>
           The prompt tells your agent not to read values. It can't stop it. An agent that can start your app can also
           read what your app gets, so give it development values you could replace. If it should only read from now on,
-          run <code className="type-mono-lg text-foreground">hush login</code> again when it is done and choose Read
-          only.
+          run <Code>hush login</Code> again when it is done and choose Read only.
         </p>
         <p>
           The audit log shows each time your computer fetched secrets from hush, and you can revoke its sign-in at any

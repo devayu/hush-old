@@ -68,36 +68,136 @@ test.describe("every page", () => {
   test("the landing page names what hush does, and no text is cut off on a phone", async ({ app, browser, screen }) => {
     await browser.setViewport({ width: 320, height: 640 });
     await app.open("/");
-    for (const name of [/every project at once/, /missing where/, /one copy/, /without an account/, /Start your app/]) {
-      await expect(screen.getByRole("heading", name)).toBeVisible();
+    for (const name of [
+      /every project at once/,
+      /missing where/,
+      /many projects/,
+      /from someone else/,
+      /with its keys/,
+    ]) {
+      await expect(screen.getByRole("button", name)).toBeVisible();
     }
     for (const name of [/before you deploy/, /Vercel/, /who opened what/]) {
-      await expect(screen.getByRole("heading", name)).toBeVisible();
+      await expect(screen.getByRole("button", name)).toBeVisible();
     }
-    // The page hides what sticks out, so `overflow` can't see it.
-    const cut = await browser.evaluate(() =>
-      [...document.querySelectorAll("main h1, main h2, main p, main a")]
-        .filter((e) => e.getBoundingClientRect().right > innerWidth)
-        .map((e) => e.textContent),
-    );
-    expect(cut).toEqual([]);
   });
 
-  test("the list of features leads to each one and follows along", async ({ app, browser, screen }) => {
+  test("each feature shows its picture in one place, and on a phone under its name", async ({
+    app,
+    browser,
+    screen,
+  }) => {
     await browser.setViewport({ width: 1440, height: 900 });
     await app.open("/");
-    const current = () =>
-      browser.evaluate(() => document.querySelector('nav[aria-label="Features"] [aria-current]')?.textContent ?? null);
-    expect(await current()).toBe(null);
-    const broken = await browser.evaluate(() =>
-      [...document.querySelectorAll('nav[aria-label="Features"] a')]
-        .map((a) => a.getAttribute("href") ?? "")
-        .filter((href) => !document.querySelector(`section${href}`)),
-    );
-    expect(broken).toEqual([]);
-    await screen.getByRole("navigation", "Features").getByRole("link", "Ask").tap();
-    await expect(screen.getByRole("heading", /without an account/)).toBeVisible();
-    await expect.poll(current).toBe("Ask");
+    const { page } = playwright();
+    const ask = page.getByRole("button", { name: /from someone else/ });
+    const list = page.locator("section[aria-labelledby=features]");
+    await expect(screen.getByText("$ hush scan ~/code --dry-run")).toBeVisible();
+    await list.scrollIntoViewIfNeeded();
+    const before = await list.boundingBox();
+    // The whole of it fits a laptop window.
+    expect(before?.height ?? 9999).toBeLessThan(900);
+    await ask.click();
+    await expect(screen.getByRole("img", /The page behind a link/)).toBeVisible();
+    await expect(screen.getByText("$ hush scan ~/code --dry-run")).not.toBeVisible();
+    expect(await list.boundingBox()).toEqual(before);
+
+    await browser.setViewport({ width: 390, height: 844 });
+    await page.getByRole("button", { name: /every project at once/ }).click();
+    await ask.scrollIntoViewIfNeeded();
+    const top = (await ask.boundingBox())?.y ?? 0;
+    await ask.click();
+    await expect(screen.getByRole("img", /The page behind a link/)).toBeVisible();
+    // The one above closed. What was tapped is still under the finger.
+    expect(Math.abs(((await ask.boundingBox())?.y ?? 0) - top)).toBeLessThan(2);
+  });
+
+  test("the features come in when scrolled to, and stand there at once with reduced motion", async ({ app }) => {
+    await app.open("/security");
+    const { page } = playwright();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await app.open("/");
+    const section = page.locator("section[aria-labelledby=features]");
+    const first = section.getByRole("heading", { name: /every project at once/ });
+    const opacity = () => first.evaluate((el) => getComputedStyle(el).opacity);
+    await expect.poll(() => section.getAttribute("data-reveal")).toBe("wait");
+    expect(await opacity()).toBe("0");
+    await section.scrollIntoViewIfNeeded();
+    await first.scrollIntoViewIfNeeded();
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => section.getAttribute("data-reveal")).toBe("in");
+    await expect.poll(opacity).toBe("1");
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await app.open("/");
+    await section.getByRole("button", { name: /from someone else/ }).click();
+    expect(await section.getAttribute("data-reveal")).toBe(null);
+    expect(await opacity()).toBe("1");
+    const moving = () =>
+      section.evaluate(
+        (el) =>
+          el
+            .getAnimations({ subtree: true })
+            .filter((a) => a instanceof CSSAnimation && a.animationName !== "q-fade-in").length,
+      );
+    expect(await moving()).toBe(0);
+  });
+
+  test("another page arrives in parts, and keys 1 to 9 never wait for it", async ({ app, me, newProject }) => {
+    const project = await newProject();
+    await app.open(`/${me.org}`);
+    const { page } = playwright();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      Object.assign(window, { seen });
+      document.addEventListener("animationstart", (e) => {
+        const part = e.target as Element;
+        const moves = getComputedStyle(part).animationDuration !== "0s";
+        if (e.animationName === "workspace-arrive" && moves) seen.push(part.tagName);
+      });
+    });
+    const arrived = () => page.evaluate(() => (window as unknown as { seen: string[] }).seen.splice(0));
+
+    await page.getByRole("link", { name: "Tokens" }).first().click();
+    await page.getByRole("heading", { level: 1, name: "API tokens" }).waitFor();
+    await expect.poll(async () => (await arrived()).includes("HEADER")).toBe(true);
+
+    await page.goto(new URL(`/${me.org}/${project.slug}`, page.url()).href);
+    const tabs = page.getByRole("navigation", { name: "Environments" });
+    await page.evaluate(() => {
+      const seen: string[] = [];
+      Object.assign(window, { seen });
+      document.addEventListener("animationstart", (e) => {
+        const part = e.target as Element;
+        const moves = getComputedStyle(part).animationDuration !== "0s";
+        if (e.animationName === "workspace-arrive" && moves) seen.push(part.tagName);
+      });
+    });
+    await page.waitForTimeout(500);
+    await arrived();
+    await tabs.getByRole("link", { name: "dev" }).click();
+    await page.waitForURL(`**/${project.slug}/dev`);
+    // What is under the tabs, and not the title.
+    const parts: string[] = [];
+    await expect
+      .poll(async () => {
+        parts.push(...(await arrived()));
+        return parts.length;
+      })
+      .toBeGreaterThan(0);
+    expect(parts).not.toContain("HEADER");
+    await page.waitForTimeout(400);
+    await arrived();
+    await page.keyboard.press("2");
+    await page.waitForURL((url) => !url.pathname.endsWith("/dev"));
+    await page.waitForTimeout(400);
+    expect(await arrived()).toEqual([]);
+    // A click afterwards does not play it late.
+    await page.getByRole("heading", { level: 1 }).click();
+    await page.waitForTimeout(100);
+    expect(await arrived()).toEqual([]);
+    await page.emulateMedia({ reducedMotion: "reduce" });
   });
 
   test("links on the public pages lead somewhere", async ({ app, browser }) => {

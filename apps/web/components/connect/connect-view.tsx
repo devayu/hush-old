@@ -3,6 +3,7 @@
 import type { CliLoginRequest, MeResponse } from "@hush/shared";
 import * as React from "react";
 import { approveComputerAction, refuseComputerAction } from "@/app/(app)/[org]/actions";
+import { Code } from "@/components/q/code";
 import { EmptyState } from "@/components/q/empty-state";
 import { Page } from "@/components/q/page";
 import { PageHeader } from "@/components/q/page-header";
@@ -36,7 +37,7 @@ const OUTCOMES: Record<Outcome, { title: string; body: React.ReactNode }> = {
     title: "Already answered",
     body: (
       <>
-        Someone approved or refused this request before. If your terminal is still waiting, run <code>hush login</code>{" "}
+        Someone approved or refused this request before. If your terminal is still waiting, run <Code>hush login</Code>{" "}
         again.
       </>
     ),
@@ -45,7 +46,7 @@ const OUTCOMES: Record<Outcome, { title: string; body: React.ReactNode }> = {
     title: "This request has expired",
     body: (
       <>
-        A request works for 10 minutes. Run <code>hush login</code> again to get a new one.
+        A request works for 10 minutes. Run <Code>hush login</Code> again to get a new one.
       </>
     ),
   },
@@ -161,7 +162,7 @@ function RequestForm({
             {login.code}
           </PixelHeading>
           <p className="max-w-prose type-body text-pretty text-foreground-2">
-            Only continue if you ran <code>hush login</code> yourself, just now. If someone sent you this page, refuse:
+            Only continue if you ran <Code>hush login</Code> yourself, just now. If someone sent you this page, refuse:
             their computer would get your secrets.
           </p>
         </div>

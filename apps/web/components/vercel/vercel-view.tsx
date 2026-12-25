@@ -238,6 +238,10 @@ function LinkedProject({
 /** Longer lists get a search field. */
 const MANY = 8;
 
+type VercelList = { projects: VercelProjectItem[]; partial: boolean };
+/** What Vercel answered last, for as long as this tab is open. Coming back shows it at once, and asks again. */
+const lastLists = new Map<string, VercelList>();
+
 type OnLink = (projects: HushProject[], vercel: VercelProjectItem, opener: HTMLElement | null) => void;
 
 /** One button for each project: it goes to a hush project that is there, or to a new one of its own name. */
@@ -316,7 +320,7 @@ function OtherProjects({
   org: string;
   connection: Connection;
   /** `null` while it loads, or why it could not. */
-  list: { projects: VercelProjectItem[]; partial: boolean } | string | null;
+  list: VercelList | string | null;
   linked: Set<string>;
   projects: HushProject[];
   adding: string | null;
@@ -326,6 +330,7 @@ function OtherProjects({
 }) {
   const id = React.useId();
   const [query, setQuery] = React.useState("");
+  const [waited] = React.useState(list === null);
   const twin = (v: VercelProjectItem) => projects.find((p) => p.slug === slugFromVercelName(v.name));
   const loaded = typeof list === "object" ? list : null;
   const others = loaded?.projects.filter((v) => !linked.has(v.id)) ?? [];
@@ -357,11 +362,15 @@ function OtherProjects({
         ) : null}
         <PaneScroll>
           {list === null ? (
-            <div role="status" className="q-delayed grid gap-4 px-pane py-3">
+            // Vercel never answers at once, so these show without a delay, in the shape of the rows.
+            <div role="status" className="divide-y divide-line">
               <span className="sr-only">Loading projects from Vercel</span>
-              <Skeleton className="w-44" />
-              <Skeleton className="w-32" />
-              <Skeleton className="w-40" />
+              {["w-36", "w-24", "w-32", "w-20", "w-28"].map((width) => (
+                <div key={width} className="flex min-h-row items-center justify-between gap-4 px-pane max-sm:min-h-12">
+                  <Skeleton className={width} />
+                  <Skeleton className="w-8" />
+                </div>
+              ))}
             </div>
           ) : typeof list === "string" ? (
             <div className="flex flex-col items-start gap-3 px-pane py-3 type-body">
@@ -379,7 +388,7 @@ function OtherProjects({
                 : `No Vercel project matches “${query.trim()}”.`}
             </p>
           ) : null}
-          <ul className="divide-y divide-line">
+          <ul className={cn("divide-y divide-line", waited && loaded && "q-panel-in")}>
             {shown.map((v) => (
               <OtherProject
                 key={v.id}
@@ -430,15 +439,22 @@ export function VercelView({
   const [syncing, setSyncing] = React.useState(false);
   const [adding, setAdding] = React.useState<string | null>(null);
   const [linking, setLinking] = React.useState<Linking | null>(null);
-  const [vercel, setVercel] = React.useState<{ projects: VercelProjectItem[]; partial: boolean } | string | null>(null);
+  const listKey = `${org} ${connection?.connectedAt}`;
+  // A link that was asked for needs the list as it is now.
+  const [vercel, setVercel] = React.useState<VercelList | string | null>(
+    () => (openLink ? null : lastLists.get(listKey)) ?? null,
+  );
   const wanted = React.useRef(openLink);
   useRefreshWhile(live && links.some((l) => l.targets.some((t) => t.status === "pending")));
 
   const loadProjects = React.useCallback(async () => {
-    setVercel(null);
+    setVercel((now) => (typeof now === "string" ? null : now));
     const res = await listVercelProjectsAction(org).catch(() => null);
-    setVercel(res?.ok ? res.data : (res?.error.message ?? "hush didn't answer."));
-  }, [org]);
+    if (res?.ok) lastLists.set(listKey, res.data);
+    const why = res && !res.ok ? res.error.message : "hush didn't answer.";
+    // A list from before is still of use when Vercel doesn't answer.
+    setVercel((now) => (res?.ok ? res.data : typeof now === "object" && now ? now : why));
+  }, [org, listKey]);
   React.useEffect(() => {
     if (live && canManage) void loadProjects();
   }, [live, canManage, loadProjects]);

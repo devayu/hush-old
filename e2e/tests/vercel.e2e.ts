@@ -1,5 +1,6 @@
 import type { Screen } from "e2e";
 import { choose, expect, test, type User, unique } from "./support/fixtures.ts";
+import { playwright } from "./support/playwright.ts";
 
 type Hush = { vercel: (path: string, body?: object) => Promise<unknown> };
 type VercelProject = {
@@ -132,6 +133,66 @@ test.describe("Vercel", () => {
     });
     await hush.call((body as { token: string }).token, "POST", path, { upsert: { API_KEY: "1" } });
     await expect.poll(() => production(hush, id)).toEqual({ API_KEY: "1" });
+  });
+
+  test("the list from Vercel has its place while it loads, and is there at once on the way back", async ({
+    app,
+    me,
+    screen,
+    services: { hush },
+  }) => {
+    const name = unique("site");
+    await make(hush, { name });
+    await connect(app, screen, me);
+    const row = screen.getByRole("button", `Add ${name} to hush`);
+    await expect(row).toBeVisible();
+
+    const { page } = playwright();
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    await page.route(`**/${me.org}/vercel`, async (route) => {
+      if (route.request().method() === "POST") await held;
+      await route.continue();
+    });
+    // Another page of hush and back: the list is there although Vercel has not answered.
+    const menu = screen.getByRole("navigation", "Main");
+    await menu.getByRole("link", "Tokens").tap();
+    await screen.getByRole("heading", "API tokens").waitFor();
+    await menu.getByRole("link", "Vercel").tap();
+    await expect(row).toBeVisible();
+    // A new load has nothing to show yet. The rows that hold the place are as high as real ones.
+    await page.reload();
+    const loading = page.getByText("Loading projects from Vercel");
+    await loading.waitFor({ state: "attached" });
+    const place = await loading.locator("xpath=..").evaluate((el) => (el.children[1] as HTMLElement).offsetHeight);
+    answer();
+    await expect(row).toBeVisible();
+    const real = await page.locator("li", { hasText: name }).evaluate((el) => (el as HTMLElement).offsetHeight);
+    expect(place).toBe(real);
+    await page.unroute(`**/${me.org}/vercel`);
+  });
+
+  test("when the list from Vercel can't be read, the page says so and tries again", async ({
+    app,
+    me,
+    screen,
+    services: { hush },
+  }) => {
+    const name = unique("site");
+    await make(hush, { name });
+    await connect(app, screen, me);
+    await screen.getByRole("button", `Add ${name} to hush`).waitFor();
+    await hush.vercel("vercel/state", { down: 503 });
+    try {
+      await app.open(`/${me.org}/vercel`);
+      await expect(screen.getByText("Couldn't list your Vercel projects.", { exact: false })).toBeVisible();
+    } finally {
+      await hush.vercel("vercel/state", { down: 0 });
+    }
+    await screen.getByRole("button", "Try again").tap();
+    await expect(screen.getByRole("button", `Add ${name} to hush`)).toBeVisible();
   });
 
   test("while Vercel is down nothing is lost, and it is sent when Vercel is back", async ({

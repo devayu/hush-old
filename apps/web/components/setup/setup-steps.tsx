@@ -4,6 +4,7 @@ import { SITE_URL } from "@hush/shared";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { CreateProjectForm } from "@/components/projects/create-project-panel";
+import { Code } from "@/components/q/code";
 import { Command } from "@/components/q/command";
 import { Mark } from "@/components/q/mark";
 import { PixelHeading } from "@/components/q/pixel-heading";
@@ -269,8 +270,8 @@ export function KeysStep({
       ) : empty ? (
         <form id={formId} onSubmit={state.onSubmit} noValidate className="flex flex-col gap-4">
           <p className="type-body text-foreground-2">
-            They go to <code className="type-mono">{empty.env}</code> in{" "}
-            <strong className="font-medium text-foreground">{empty.name}</strong>.
+            They go to <Code>{empty.env}</Code> in <strong className="font-medium text-foreground">{empty.name}</strong>
+            .
           </p>
           <EnvImportFields state={state} rows={7} fresh />
           {state.error ? (
@@ -351,7 +352,7 @@ export function RunStep({
             <Part title="1. Connect the folder to your project">
               {connect}
               <Note>
-                This writes <code className="type-mono-sm">.hush.json</code>, which holds no secrets. Commit it.
+                This writes <Code>.hush.json</Code>, which holds no secrets. Commit it.
               </Note>
             </Part>
           ) : null}
@@ -376,7 +377,7 @@ export function RunStep({
             <Part title="Not connected to a project yet?">
               {connect}
               <Note>
-                Only needed for a folder without <code className="type-mono-sm">.hush.json</code>.
+                Only needed for a folder without <Code>.hush.json</Code>.
               </Note>
             </Part>
           )}

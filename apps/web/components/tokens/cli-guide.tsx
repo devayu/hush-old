@@ -4,6 +4,7 @@ import { DEFAULT_API_URL, SITE_URL } from "@hush/shared";
 import { ChevronDownIcon } from "lucide-react";
 import { Accordion } from "radix-ui";
 import * as React from "react";
+import { Code } from "@/components/q/code";
 import { Command } from "@/components/q/command";
 import { CopyPrompt } from "@/components/q/copy-prompt";
 import { WorkspaceLink } from "@/components/q/workspace-link";
@@ -37,8 +38,8 @@ function RunApp() {
       </ToggleGroup>
       <Command key={runner}>{`hush run -- ${runners[runner]}`}</Command>
       <p>
-        Read values in server code with <code>process.env.DATABASE_URL</code>. Keep private keys out of client code and
-        variables starting with <code>NEXT_PUBLIC_</code>.
+        Read values in server code with <Code>process.env.DATABASE_URL</Code>. Keep private keys out of client code and
+        variables starting with <Code>NEXT_PUBLIC_</Code>.
       </p>
       <p>After changing a secret, restart with fresh values.</p>
       <Command key={`refresh-${runner}`}>{`hush run --refresh -- ${runners[runner]}`}</Command>
@@ -223,7 +224,7 @@ function CliSteps({ apiUrl, step, onStep, showingToken }: Omit<GuideProps, "org"
         <p>Or every project at once. You tick the ones you want, and nothing is sent before that.</p>
         <Command>hush scan ~/code</Command>
         <p>
-          Both write <code>.hush.json</code>, which holds no secrets. Commit it, and on your next computer the folder
+          Both write <Code>.hush.json</Code>, which holds no secrets. Commit it, and on your next computer the folder
           already knows its project.
         </p>
       </Step>
@@ -248,7 +249,7 @@ function CliSteps({ apiUrl, step, onStep, showingToken }: Omit<GuideProps, "org"
           <strong>1 hour</strong>.
         </p>
         <p>
-          Save it as <code>HUSH_TOKEN</code> in the secret settings of that server or CI, then put hush in front of the
+          Save it as <Code>HUSH_TOKEN</Code> in the secret settings of that server or CI, then put hush in front of the
           command.{showingToken ? " Keep the new token panel open until you have copied it." : null}
         </p>
         <Command>{`hush run${api} -p my-app -e prod -- node server.js`}</Command>

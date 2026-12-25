@@ -125,7 +125,7 @@ test.skipIf(!OUT)("landing page pictures", async ({ app, me, services: { hush } 
   })) as unknown as { url: string };
   for (const theme of ["light", "dark"]) {
     const { sharp, tab } = await sharpTab(theme, []);
-    await tab.setViewportSize({ width: 720, height: 620 });
+    await tab.setViewportSize({ width: 860, height: 632 });
     await tab.goto(url);
     await tab.getByLabel("POSTMARK_TOKEN").fill("demo");
     await ready(tab);
@@ -169,9 +169,9 @@ test.skipIf(!OUT)("landing page pictures", async ({ app, me, services: { hush } 
   for (const theme of ["light", "dark"]) {
     const { sharp, tab } = await sharpTab(theme, cookies);
     for (const [name, path, width, height] of [
-      ["grid", "/shop", 1200, 740],
-      ["vercel", "/vercel", 1100, 760],
-      ["audit", "/audit", 1100, 680],
+      ["grid", "/shop", 1040, 764],
+      ["vercel", "/vercel", 1040, 764],
+      ["audit", "/audit", 1040, 764],
     ] as const) {
       await tab.setViewportSize({ width, height });
       await tab.goto(new URL(`/${me.org}${path}`, page.url()).href);
@@ -179,11 +179,13 @@ test.skipIf(!OUT)("landing page pictures", async ({ app, me, services: { hush } 
       await ready(tab);
       await tab.screenshot({ path: join(OUT, `${name}-${theme}.png`) });
     }
-    await tab.setViewportSize({ width: 720, height: 690 });
+    await tab.setViewportSize({ width: 1040, height: 764 });
     await tab.goto(new URL(`/${me.org}/shared`, page.url()).href);
     await tab.getByRole("button", { name: "OPENAI_API_KEY" }).click();
     await tab.getByRole("dialog").getByText("shop").first().waitFor();
-    await tab.getByRole("dialog").screenshot({ path: join(OUT, `shared-${theme}.png`) });
+    // The sheet slides in first.
+    await tab.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+    await tab.screenshot({ path: join(OUT, `shared-${theme}.png`) });
     await sharp.close();
   }
 });
