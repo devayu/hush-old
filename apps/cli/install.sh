@@ -46,7 +46,7 @@ main() {
       ;;
   esac
   echo
-  echo "Next: create an API token in hush, then run: hush login"
+  echo "Next: run hush login. It opens your browser to sign in."
 }
 
 fail() {

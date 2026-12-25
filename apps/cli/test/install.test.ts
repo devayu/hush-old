@@ -57,7 +57,7 @@ test("one line installs a working command, twice in a row", async () => {
     const res = await sh(install(), home);
     expect(res.stderr).toBe("");
     expect(res.code).toBe(0);
-    expect(res.stdout).toContain("Next: create an API token");
+    expect(res.stdout).toContain("Next: run hush login");
     expect(res.stdout).toContain(`export PATH="${home}/.local/bin:$PATH"`);
   }
   const bin = join(home, ".local/bin/hush");
