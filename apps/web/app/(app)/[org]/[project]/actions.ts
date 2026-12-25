@@ -180,6 +180,55 @@ export async function linkSecretsAction(
   );
 }
 
+export type LinkPlace = { project: string; env: string; sharedEnv: string };
+export type LinkPlacesResult = {
+  linked: LinkPlace[];
+  /** These have something under that name. Unless `replace` was set, nothing was linked anywhere. */
+  taken: LinkPlace[];
+  failed: { place: LinkPlace; message: string }[];
+};
+
+/**
+ * Links one shared key in many environments, under one name. The browser sends one action at a time, so the loop is
+ * here. Each environment is linked by itself: one that fails leaves the others linked.
+ */
+export async function linkPlacesAction(
+  org: string,
+  shared: string,
+  name: string,
+  places: LinkPlace[],
+  replace: boolean,
+): Promise<ActionResult<LinkPlacesResult>> {
+  const each = async <T>(fn: (p: LinkPlace) => Promise<T>) => {
+    const out: T[] = [];
+    for (let i = 0; i < places.length; i += 8) out.push(...(await Promise.all(places.slice(i, i + 8).map(fn))));
+    return out;
+  };
+  if (!replace) {
+    const lists = await each(async (p) => ({ p, r: await listSecretsAction({ org, project: p.project, env: p.env }) }));
+    const taken: LinkPlace[] = [];
+    for (const { p, r } of lists) {
+      if (!r.ok) return r;
+      if (r.data.secrets.some((s) => s.key === name)) taken.push(p);
+    }
+    if (taken.length > 0) return { ok: true, data: { linked: [], taken, failed: [] } };
+  }
+  const results = await each(async (place) => ({
+    place,
+    r: await linkSecretsAction(
+      { org, project: place.project, env: place.env },
+      [{ key: name, shared: { key: shared, env: place.sharedEnv } }],
+      replace,
+    ),
+  }));
+  const linked = results.flatMap(({ place, r }) => (r.ok ? [place] : []));
+  const failed = results.flatMap(({ place, r }) => (r.ok ? [] : [{ place, message: r.error.message }]));
+  const [first] = results.flatMap(({ r }) => (r.ok ? [] : [r]));
+  // Nothing changed, so the reason is the whole answer: signed out, unreachable, locked.
+  if (linked.length === 0 && first) return first;
+  return { ok: true, data: { linked, taken: [], failed } };
+}
+
 /** The key keeps the value it has now. */
 export async function unlinkSecretAction(t: EnvTarget, key: string): Promise<ActionResult<SecretWriteResponse>> {
   return run(() =>

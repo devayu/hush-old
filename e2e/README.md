@@ -28,6 +28,7 @@ First time only: `cd e2e && bun install && bun run browser`.
 | guided setup                                                                  | `setup`          |
 | project list, search, new environment, missing values                         | `projects`       |
 | reveal, copy, edit, history, undo, wrong value in the app                     | `secrets`        |
+| shared keys: linking, unlinking, replacing a value                            | `shared-keys`    |
 | pasting a `.env` file                                                         | `import`         |
 | token too strong, expired, revoked, alert mails                               | `tokens`         |
 | someone sees data of someone else                                             | `isolation`      |

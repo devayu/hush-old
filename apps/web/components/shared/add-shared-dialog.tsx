@@ -39,7 +39,7 @@ export function AddSharedDialog({
   existing: SharedKeyItem[];
   only?: { key: string; env: string };
   onClose: () => void;
-  onAdded: () => void;
+  onAdded: (key: string) => void;
 }) {
   const router = useRouter();
   const fail = useActionFailure();
@@ -88,7 +88,7 @@ export function AddSharedDialog({
       return;
     }
     toast(`Saved the shared key ${key} for ${saved.join(", ")}.`);
-    onAdded();
+    onAdded(key);
   }
 
   return (
@@ -99,7 +99,9 @@ export function AddSharedDialog({
             {only ? `Add a value for ${only.env} to ${only.key}` : "Add a shared key"}
           </DialogTitle>
           <DialogDescription>
-            {only ? "Projects can use it as soon as it is saved." : "No project gets it until you link it there."}
+            {only
+              ? "Projects can use it as soon as it is saved."
+              : "No project gets it until you link it. That comes next."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">

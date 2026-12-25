@@ -332,22 +332,38 @@ tr.draft-row[data-leaving] {
 }
 
 /* Dropdown menu and Select: 200ms in from the control that opened it, 120ms out. */
-[data-slot="dropdown-menu-content"] {
+:is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"]) {
   transform-origin: var(--radix-dropdown-menu-content-transform-origin);
 }
 [data-slot="select-content"] {
   transform-origin: var(--radix-select-content-transform-origin);
 }
-:is([data-slot="dropdown-menu-content"], [data-slot="select-content"])[data-state="open"] {
+:is(
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="select-content"]
+)[data-state="open"] {
   animation: q-fade-in var(--dur-mid) var(--ease-optical);
 }
-:is([data-slot="dropdown-menu-content"], [data-slot="select-content"])[data-state="open"][data-side="bottom"] {
+:is(
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="select-content"]
+)[data-state="open"][data-side="bottom"] {
   animation-name: q-drop;
 }
-:is([data-slot="dropdown-menu-content"], [data-slot="select-content"])[data-state="open"][data-side="top"] {
+:is(
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="select-content"]
+)[data-state="open"][data-side="top"] {
   animation-name: q-rise;
 }
-:is([data-slot="dropdown-menu-content"], [data-slot="select-content"])[data-state="closed"] {
+:is(
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="select-content"]
+)[data-state="closed"] {
   animation: q-fade-out var(--dur-fast) var(--ease-optical) forwards;
 }
 
@@ -400,7 +416,11 @@ tr.draft-row[data-leaving] {
     animation-name: q-fade-out;
     animation-duration: var(--dur-fast);
   }
-  :is([data-slot="dropdown-menu-content"], [data-slot="select-content"])[data-state="open"][data-side] {
+  :is(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="select-content"]
+  )[data-state="open"][data-side] {
     animation-name: q-fade-in;
     animation-duration: var(--dur-fast);
   }

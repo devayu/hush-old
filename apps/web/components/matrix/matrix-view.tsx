@@ -1,7 +1,7 @@
 "use client";
 
-import type { MatrixResponse } from "@hush/shared";
-import { PlusIcon, UploadIcon } from "lucide-react";
+import { LIMITS, type MatrixResponse } from "@hush/shared";
+import { MoreHorizontalIcon, PlusIcon, UploadIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import * as React from "react";
 import { EnvTabs } from "@/components/env/env-tabs";
@@ -11,14 +11,26 @@ import { PageHeader } from "@/components/q/page-header";
 import { Pane, PaneBar } from "@/components/q/pane";
 import { ViewfinderFrame } from "@/components/q/viewfinder-frame";
 import { NavigationProgress } from "@/components/q/workspace-link";
-import { GuardedButton } from "@/components/q/write-guard";
+import { GuardedButton, useWritesBlocked } from "@/components/q/write-guard";
 import { AddSecretForm } from "@/components/secrets/add-secret-row";
 import { AddValueDialog } from "@/components/secrets/add-value-dialog";
+import { AskDialog } from "@/components/secrets/ask-dialog";
 import { CopyFromDialog } from "@/components/secrets/copy-from-dialog";
 import { EditSecretDialog } from "@/components/secrets/edit-secret-dialog";
 import { FillMissingSheet } from "@/components/secrets/fill-missing-sheet";
 import { ImportSheet } from "@/components/secrets/import-sheet";
+import { LinkKeysDialog } from "@/components/secrets/link-dialogs";
 import { MissingNudges } from "@/components/secrets/missing-nudge";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { type MatrixSort, sortMatrixRows } from "@/lib/secrets";
 import { cn } from "@/lib/utils";
@@ -40,11 +52,14 @@ export function MatrixView({
   vercel?: React.ReactNode;
 }) {
   const router = useRouter();
+  const blocked = useWritesBlocked();
   const [opening, startOpening] = React.useTransition();
   const [sort, setSort] = React.useState<MatrixSort>("missing");
   const [focusedEnv, setFocusedEnv] = React.useState<string | null>(null);
   const [fillEnv, setFillEnv] = React.useState<string | null>(null);
   const [copyEnv, setCopyEnv] = React.useState<string | null>(null);
+  const [linkEnv, setLinkEnv] = React.useState<string | null>(null);
+  const [askEnv, setAskEnv] = React.useState<string | null>(null);
   const [adding, setAdding] = React.useState<CellTarget | null>(null);
 
   const envs = React.useMemo(
@@ -87,9 +102,43 @@ export function MatrixView({
     requestAnimationFrame(() => addButton.current?.focus());
   }
 
+  const isFull = (env: string) => keysIn(env).length >= LIMITS.secretsPerEnvironment;
+  const menu = [
+    { label: "Use shared keys", open: setLinkEnv, off: isFull },
+    { label: "Ask someone for a key", open: setAskEnv, off: isFull },
+    { label: "Copy from another environment", open: setCopyEnv, off: () => false },
+  ];
+
   const actions =
     addEnv && first ? (
       <>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="secondary" size="icon" aria-label={`More actions for ${project.name}`}>
+              <MoreHorizontalIcon strokeWidth={1.5} aria-hidden="true" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {/* The same entries as in an environment. Here, each asks which one first. */}
+            {menu.map(({ label, open, off }) => (
+              <DropdownMenuSub key={label}>
+                <DropdownMenuSubTrigger disabled={blocked}>{label}</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent aria-label={`${label}: environment`}>
+                  {envs.map(({ slug }) => (
+                    <DropdownMenuItem
+                      key={slug}
+                      disabled={blocked || off(slug)}
+                      className="type-mono"
+                      onSelect={() => open(slug)}
+                    >
+                      {slug}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
         <GuardedButton variant="secondary" onClick={() => setPanel("import")} aria-haspopup="dialog">
           <UploadIcon strokeWidth={1.5} aria-hidden="true" />
           <span className="max-sm:sr-only">Import .env</span>
@@ -131,6 +180,14 @@ export function MatrixView({
               const shared = matrix.keys.find((row) => row.key === key)?.cells[addEnv]?.shared;
               if (shared) router.push(`/${org.slug}/shared?key=${shared.key}`);
               else setEditKey(key);
+            }}
+            onUseShared={() => {
+              setPanel(null);
+              setLinkEnv(addEnv);
+            }}
+            onAsk={() => {
+              setPanel(null);
+              setAskEnv(addEnv);
             }}
           />
         </ViewfinderFrame>
@@ -260,6 +317,28 @@ export function MatrixView({
           linkedKeys={linkedIn(copyEnv)}
           currentProject={currentProject}
           onClose={() => setCopyEnv(null)}
+        />
+      ) : null}
+      {linkEnv ? (
+        <LinkKeysDialog
+          target={target(linkEnv)}
+          items={
+            new Map(
+              matrix.keys.flatMap(({ key, cells }) => {
+                const cell = cells[linkEnv];
+                return cell ? [[key, { ...cell, key }] as const] : [];
+              }),
+            )
+          }
+          onClose={() => setLinkEnv(null)}
+        />
+      ) : null}
+      {askEnv ? (
+        <AskDialog
+          target={target(askEnv)}
+          existing={new Set(keysIn(askEnv))}
+          missing={matrix.missingByEnv[askEnv] ?? []}
+          onClose={() => setAskEnv(null)}
         />
       ) : null}
       <AddValueDialog

@@ -192,8 +192,10 @@ export function SharedView({
           environments={environments}
           existing={keys}
           onClose={() => setAdding(false)}
-          onAdded={() => {
+          onAdded={(key) => {
             setAdding(false);
+            // Its sheet has Link projects, the next thing to do.
+            setOpen(key);
             router.refresh();
           }}
         />

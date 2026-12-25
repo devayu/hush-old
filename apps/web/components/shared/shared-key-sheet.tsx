@@ -23,9 +23,14 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
 import { actorName, plural, projectsUsing, spokenAge } from "@/lib/secrets";
 import { AddSharedDialog } from "./add-shared-dialog";
+import { LinkProjectsDialog } from "./link-projects-dialog";
 
 type Env = { slug: string; name: string };
-type Step = { do: "edit" | "delete" | "history" | "add"; env: string } | { do: "unlink"; use: SharedKeyUse } | null;
+type Step =
+  | { do: "edit" | "delete" | "history" | "add"; env: string }
+  | { do: "unlink"; use: SharedKeyUse }
+  | { do: "link" }
+  | null;
 
 function ValueRow({
   name,
@@ -103,8 +108,8 @@ export function SharedKeySheet({
   const prodProjects = projectsUsing(usedBy.filter((u) => u.sharedEnv === "prod"));
   const done = () => setStep(null);
 
-  const target = step && step.do !== "unlink" ? targets.get(step.env) : undefined;
-  const cell = step && step.do !== "unlink" ? item.values[step.env] : undefined;
+  const target = step && "env" in step ? targets.get(step.env) : undefined;
+  const cell = step && "env" in step ? item.values[step.env] : undefined;
 
   return (
     <>
@@ -158,12 +163,17 @@ export function SharedKeySheet({
                 </ul>
               </section>
               <section aria-label="Used by" className="flex flex-col gap-1">
-                <h3 className="type-th text-foreground-3">
-                  Used by {projects.length > 0 ? plural(projects.length, "project", "projects") : null}
-                </h3>
+                <div className="flex items-center justify-between gap-4 pb-1">
+                  <h3 className="type-th text-foreground-3">
+                    Used by {projects.length > 0 ? plural(projects.length, "project", "projects") : null}
+                  </h3>
+                  <GuardedButton variant="secondary" aria-haspopup="dialog" onClick={() => setStep({ do: "link" })}>
+                    Link projects
+                  </GuardedButton>
+                </div>
                 {usedBy.length === 0 ? (
                   <p className="type-body text-foreground-2 text-pretty">
-                    No project uses it yet. Open an environment of a project, then Add secret and Use a shared key.
+                    No project uses it yet. Link the ones that should have it.
                   </p>
                 ) : (
                   <ul>
@@ -242,6 +252,7 @@ export function SharedKeySheet({
           }}
         />
       ) : null}
+      {step?.do === "link" ? <LinkProjectsDialog org={org} item={item} onClose={done} /> : null}
       {step?.do === "unlink" ? (
         <UnlinkDialog
           target={{ org, project: step.use.project, env: step.use.env }}

@@ -230,7 +230,7 @@ Monorepos: one hush project per deployable. Put a `.hush.json` in each app direc
 
 ### One key for several apps
 
-Open **Shared keys** in the dashboard, save the key once, then link it: open an environment, choose **Use shared keys** and tick it. The name can differ per project. `hush scan` does the same for values your projects already have in common.
+Open **Shared keys** in the dashboard, save the key once, then choose **Link projects** and tick the environments that get it. Or start from a project: choose **Use shared keys** in its menu, on the overview or in an environment. The name can differ per project. `hush scan` does the same for values your projects already have in common.
 
 A change reaches every environment that uses it: the next `hush run`, and Vercel within about a minute. The page lists who uses a key and when an app last read it, so you know what to restart after replacing it. `hush set` refuses a linked key, because the change would reach other projects too. **Unlink** gives that project its own copy again. `hush ls` marks linked keys.
 
