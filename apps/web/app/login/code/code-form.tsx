@@ -83,7 +83,7 @@ export function CodeForm({ next }: { next: string }) {
           ? "Use one of the backup codes you saved. Each works once."
           : "Open your authenticator app and enter the code for hush."}
       </AuthHeader>
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+      <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
         {backup ? (
           <AuthField
             key="backup"

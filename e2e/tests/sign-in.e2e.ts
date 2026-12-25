@@ -1,5 +1,6 @@
 import { WEB_PORT } from "../services/hush.ts";
 import { account, expect, signInForm, test } from "./support/fixtures.ts";
+import { playwright } from "./support/playwright.ts";
 
 const WRONG = "Email or password is incorrect.";
 
@@ -36,6 +37,32 @@ test.describe("sign-in", () => {
     await expect(screen.getByText(WRONG)).toBeVisible();
     expect((await browser.cookies("/")).map((c) => c.name)).not.toContain("hush.session_token");
   });
+
+  for (const [path, label, button] of [
+    ["/login", "Password", "Sign in"],
+    ["/login/code", "Authenticator code", "Verify"],
+  ] as const) {
+    test(`${path} sent before its scripts have loaded keeps what was typed out of the address`, async ({
+      app,
+      browser,
+      screen,
+    }) => {
+      await browser.route("**/_next/static/**/*.js", (route) => route.abort());
+      await app.open(path);
+      if (path === "/login") await screen.getByLabel("Email").fill("ana@hush.test");
+      await screen.getByLabel(label).fill("123456");
+      const { page } = playwright();
+      const sent = page.waitForRequest((r) => r.isNavigationRequest());
+      await screen.getByRole("button", button).tap();
+      const request = await sent;
+      expect(request.method()).toBe("POST");
+      expect(new URL(request.url()).search).toBe("");
+      // The page is still there to try again on.
+      await page.waitForLoadState();
+      await expect(screen.getByRole("button", button)).toBeVisible();
+      expect(await browser.url()).not.toContain("123456");
+    });
+  }
 
   test("guessing stops after five tries, even with the right password", async ({ app, screen, services }) => {
     const user = await services.hush.createUser("ana");

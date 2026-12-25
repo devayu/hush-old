@@ -66,7 +66,7 @@ export function VerifyEmail({ email, password, next }: { email: string; password
       <AuthHeader title="Check your email">
         We emailed {email}. Enter the 6-digit code to finish. It works for 10 minutes.
       </AuthHeader>
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+      <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
         <CodeField
           ref={codeRef}
           id="code"

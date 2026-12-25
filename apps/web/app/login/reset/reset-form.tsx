@@ -86,7 +86,7 @@ export function ResetForm({ signedInAs, hasPassword }: { signedInAs: string | nu
         <AuthHeader title={hasPassword ? "Reset your password" : "Set a password"}>
           We&apos;ll email you a 6-digit code.
         </AuthHeader>
-        <form onSubmit={request} noValidate className="flex flex-col gap-5">
+        <form method="post" onSubmit={request} noValidate className="flex flex-col gap-5">
           <AuthField
             ref={refs.email}
             id="email"
@@ -114,7 +114,7 @@ export function ResetForm({ signedInAs, hasPassword }: { signedInAs: string | nu
       <AuthHeader title={hasPassword ? "Choose a new password" : "Set a password"}>
         If {email.trim()} has an account, a code is on its way. It works for 10 minutes.
       </AuthHeader>
-      <form onSubmit={reset} noValidate className="flex flex-col gap-5">
+      <form method="post" onSubmit={reset} noValidate className="flex flex-col gap-5">
         <CodeField
           ref={refs.code}
           id="code"

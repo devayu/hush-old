@@ -72,7 +72,7 @@ export function SignUpForm({ next, config }: { next: string; config: AuthConfigR
   return (
     <section>
       <AuthHeader title="Create your vault" />
-      <form onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
+      <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-5">
         <AuthField
           ref={refs.email}
           id="email"

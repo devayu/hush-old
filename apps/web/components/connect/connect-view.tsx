@@ -155,7 +155,7 @@ function RequestForm({
 
   return (
     <ViewfinderFrame className="max-w-2xl">
-      <form onSubmit={approve} noValidate className="flex flex-col gap-6 p-4 sm:p-8">
+      <form method="post" onSubmit={approve} noValidate className="flex flex-col gap-6 p-4 sm:p-8">
         <div className="flex flex-col gap-2">
           <p className="type-body text-foreground-2">Your terminal must show this code:</p>
           <PixelHeading size={33} as="p" aria-label={`Code ${login.code}`}>
