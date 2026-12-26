@@ -27,5 +27,16 @@ export function Reveal(props: React.ComponentProps<"section">) {
     return () => observer.disconnect();
   }, []);
 
+  // Drawings that repeat only run while their section is on screen.
+  React.useEffect(() => {
+    const section = ref.current;
+    if (!section) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      section.dataset.live = entry?.isIntersecting ? "on" : "off";
+    });
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, []);
+
   return <section ref={ref} data-reveal={state} {...props} />;
 }

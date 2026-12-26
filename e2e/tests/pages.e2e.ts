@@ -65,51 +65,43 @@ test.describe("every page", () => {
     expect(found).toEqual([]);
   });
 
-  test("the landing page names what hush does, and no text is cut off on a phone", async ({ app, browser, screen }) => {
-    await browser.setViewport({ width: 320, height: 640 });
+  test("the landing page says what hush is, how it works and why to choose it", async ({ app, browser, screen }) => {
+    await browser.setViewport({ width: 390, height: 844 });
     await app.open("/");
-    for (const name of [
-      /every project at once/,
-      /missing where/,
-      /many projects/,
-      /from someone else/,
-      /with its keys/,
-    ]) {
-      await expect(screen.getByRole("button", name)).toBeVisible();
-    }
-    for (const name of [/before you deploy/, /Vercel/, /who opened what/]) {
-      await expect(screen.getByRole("button", name)).toBeVisible();
+    const { page } = playwright();
+    const what = page.getByText(/^hush is a secrets manager for developers\./);
+    await expect(screen.getByText(/^hush is a secrets manager for developers\./)).toBeVisible();
+    // Without scrolling, also on a phone.
+    const box = await what.boundingBox();
+    expect((box?.y ?? 9999) + (box?.height ?? 0)).toBeLessThan(844);
+    const commands = page.locator("section[aria-labelledby=how] code");
+    expect(await commands.allTextContents()).toEqual(["hush up", "hush run"]);
+    await expect(screen.getByText("Kept encrypted")).toBeVisible();
+    const reasons = page.locator("section[aria-labelledby=why] h3");
+    expect(await reasons.allTextContents()).toEqual(["Free, with no paid plan", "Develop without a connection"]);
+    // Everything between the hero and the footer stays quick to read.
+    const words = await page.locator("main > section:not(:first-child)").evaluateAll((all) => {
+      // biome-ignore lint/performance/useDomNodeTextContent: textContent joins the words of neighbouring boxes.
+      const count = (el: Element) => (el as HTMLElement).innerText?.split(/\s+/).filter(Boolean).length ?? 0;
+      const sum = (els: Iterable<Element>) => [...els].reduce((n, el) => n + count(el), 0);
+      // Copies that only move are not there to be read.
+      const copies = all.flatMap((el) => [...el.querySelectorAll("[aria-hidden=true]:not([aria-hidden=true] *)")]);
+      return sum(all) - sum(copies);
+    });
+    expect(words).toBeLessThan(160);
+    // The licence does not allow selling hush, so it is not open source.
+    for (const path of ["/", "/security"]) {
+      await app.open(path);
+      expect(await page.locator("body").textContent()).not.toMatch(/open.source/i);
     }
   });
 
-  test("each feature shows its picture in one place, and on a phone under its name", async ({
-    app,
-    browser,
-    screen,
-  }) => {
-    await browser.setViewport({ width: 1440, height: 900 });
+  test("the landing page fits every width", async ({ app, browser }) => {
     await app.open("/");
-    const { page } = playwright();
-    const ask = page.getByRole("button", { name: /from someone else/ });
-    const list = page.locator("section[aria-labelledby=features]");
-    await expect(screen.getByText("$ hush scan ~/code --dry-run")).toBeVisible();
-    await list.scrollIntoViewIfNeeded();
-    const before = await list.boundingBox();
-    // The whole of it fits a laptop window.
-    expect(before?.height ?? 9999).toBeLessThan(900);
-    await ask.click();
-    await expect(screen.getByRole("img", /The page behind a link/)).toBeVisible();
-    await expect(screen.getByText("$ hush scan ~/code --dry-run")).not.toBeVisible();
-    expect(await list.boundingBox()).toEqual(before);
-
-    await browser.setViewport({ width: 390, height: 844 });
-    await page.getByRole("button", { name: /every project at once/ }).click();
-    await ask.scrollIntoViewIfNeeded();
-    const top = (await ask.boundingBox())?.y ?? 0;
-    await ask.click();
-    await expect(screen.getByRole("img", /The page behind a link/)).toBeVisible();
-    // The one above closed. What was tapped is still under the finger.
-    expect(Math.abs(((await ask.boundingBox())?.y ?? 0) - top)).toBeLessThan(2);
+    for (const width of [320, 390, 768, 1024, 1440, 2560]) {
+      await browser.setViewport({ width, height: 800 });
+      expect(await browser.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
   });
 
   test("the features come in when scrolled to, and stand there at once with reduced motion", async ({ app }) => {
@@ -118,8 +110,8 @@ test.describe("every page", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await app.open("/");
     const section = page.locator("section[aria-labelledby=features]");
-    const first = section.getByRole("heading", { name: /every project at once/ });
-    const opacity = () => first.evaluate((el) => getComputedStyle(el).opacity);
+    const first = section.getByRole("heading", { name: /See every key/ });
+    const opacity = () => first.evaluate((el) => getComputedStyle(el.closest(".reveal") ?? el).opacity);
     await expect.poll(() => section.getAttribute("data-reveal")).toBe("wait");
     expect(await opacity()).toBe("0");
     await section.scrollIntoViewIfNeeded();
@@ -130,7 +122,6 @@ test.describe("every page", () => {
 
     await page.emulateMedia({ reducedMotion: "reduce" });
     await app.open("/");
-    await section.getByRole("button", { name: /from someone else/ }).click();
     expect(await section.getAttribute("data-reveal")).toBe(null);
     expect(await opacity()).toBe("1");
     const moving = () =>
@@ -204,6 +195,52 @@ test.describe("every page", () => {
     await page.waitForTimeout(100);
     expect(await arrived()).toEqual([]);
     await page.emulateMedia({ reducedMotion: "reduce" });
+  });
+
+  test("the drawings repeat while they are on screen, and stop with a button or reduced motion", async ({ app }) => {
+    await app.open("/security");
+    const { page } = playwright();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await app.open("/");
+    const why = page.locator("section[aria-labelledby=why]");
+    const running = () =>
+      why.evaluate(
+        (el) =>
+          el
+            .getAnimations({ subtree: true })
+            .filter(
+              (a) => a instanceof CSSAnimation && a.animationName.startsWith("loop-") && a.playState === "running",
+            ).length,
+      );
+    await expect.poll(() => why.getAttribute("data-live")).toBe("off");
+    expect(await running()).toBe(0);
+    await why.scrollIntoViewIfNeeded();
+    await expect.poll(running).toBe(2);
+    await page.getByRole("button", { name: "Pause motion" }).click();
+    await why.scrollIntoViewIfNeeded();
+    await expect.poll(running).toBe(0);
+    await page.getByRole("button", { name: "Play motion" }).click();
+    await why.scrollIntoViewIfNeeded();
+    await expect.poll(running).toBe(2);
+
+    // The lines of the file slide through the first drawing.
+    const how = page.locator("section[aria-labelledby=how]");
+    const travelling = () =>
+      how.evaluate(
+        (el) =>
+          el
+            .getAnimations({ subtree: true })
+            .filter(
+              (a) => a instanceof CSSAnimation && a.animationName.startsWith("flow-") && a.playState === "running",
+            ).length,
+      );
+    await how.scrollIntoViewIfNeeded();
+    await expect.poll(travelling).toBeGreaterThan(6);
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect.poll(travelling).toBe(0);
+    expect(await running()).toBe(0);
+    expect(await how.locator("button").isVisible()).toBe(false);
   });
 
   test("a public page opens over the last one, but not over a password or with reduced motion", async ({ app }) => {

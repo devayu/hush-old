@@ -440,85 +440,275 @@ tr.draft-row[data-leaving] {
 }
 
 /*
- * The features on the landing page. The section comes in once, the plate slides to the chosen feature, and its proof
- * rolls down over the last one. A terminal types its command first and then prints. Nothing loops.
+ * The landing page. A section comes in once. After that the drawings that explain something repeat for as long as they are
+ * on screen: the lines of a file slide from panel to panel in 14 seconds (`flow-*`), and the connection
+ * goes away and comes back in 12 (`loop-*`). "Pause motion" and reduced motion leave them finished.
  */
-.feature-list > .q-glide-indicator:not([style]) ~ li [aria-expanded="true"] {
-  background: var(--hover);
-}
 @media screen and (prefers-reduced-motion: no-preference) {
-  [data-reveal="wait"] :is(.reveal, .feature-proof, .q-glide-indicator) {
+  [data-reveal="wait"] .reveal {
     opacity: 0;
     animation: none;
   }
   [data-reveal="in"] .reveal {
     animation: q-rise 420ms var(--ease-optical) calc(var(--i, 0) * 45ms) backwards;
   }
-  [data-reveal="in"] .q-glide-indicator {
-    animation: q-fade-in 420ms var(--ease-optical) 45ms backwards;
+  html:not([data-still-drawings]) [data-live] {
+    .loop-cut {
+      animation: loop-cut 12s var(--ease-glide) 1200ms infinite backwards;
+    }
+    .loop-off {
+      animation: loop-off 12s var(--ease-glide) 1200ms infinite backwards;
+    }
+    [class*="flow-"] {
+      --flow-ease: cubic-bezier(0.7, 0, 0.15, 1);
+      /* From the side, or on a phone from under the head of the panel, all three together. */
+      --flow-in: 0 -300%;
+      --flow-out: 0 300%;
+      animation-duration: 14s;
+      animation-iteration-count: infinite;
+      animation-fill-mode: both;
+      animation-timing-function: linear;
+      @media (min-width: 64rem) {
+        --flow-in: -100% 0;
+        --flow-out: 100% 0;
+        animation-delay: calc(var(--i, 0) * 90ms);
+      }
+    }
+    .flow-give {
+      animation-name: flow-give;
+    }
+    .flow-keep {
+      animation-name: flow-keep;
+    }
+    .flow-send {
+      animation-name: flow-send;
+    }
+    .flow-first {
+      animation-name: flow-first;
+    }
+    .flow-second {
+      animation-name: flow-second;
+    }
+    .flow-place {
+      animation-name: flow-place;
+    }
+    .flow-lit-up {
+      animation-name: flow-lit-up;
+    }
+    .flow-lit-run {
+      animation-name: flow-lit-run;
+    }
+    &[data-live="off"] * {
+      animation-play-state: paused;
+    }
   }
-  /* The last proof stays below until the next one covers it. */
-  .feature-proof {
-    transition: visibility 0s 420ms;
+}
+/* The server goes off first and the line after it. They come back in the other order. */
+@keyframes loop-off {
+  0%,
+  6% {
+    opacity: 1;
   }
-  .feature-proof[data-open] {
-    z-index: 1;
-    transition: none;
-    animation: q-unroll 420ms var(--ease-glide) backwards;
-  }
-  [data-open] .terminal-line:not(:has(.terminal-typed)) {
-    animation: q-fade-in 80ms calc(260ms + var(--typed) * 20ms + var(--i) * 45ms) backwards;
-  }
-  .terminal-typed {
-    position: relative;
-  }
-  .terminal-typed > span {
-    display: inline-block;
-  }
-  [data-open] .terminal-typed > span {
-    animation: q-type calc(var(--typed) * 20ms) steps(var(--typed), end) 200ms backwards;
-  }
-  .terminal-typed::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 1ch;
-    height: 1.25em;
-    background: currentColor;
+  8%,
+  61% {
     opacity: 0;
   }
-  [data-open] .terminal-typed::after {
-    animation: q-type-cursor calc(var(--typed) * 20ms) steps(var(--typed), end) 200ms backwards;
+  63%,
+  100% {
+    opacity: 1;
   }
 }
-@keyframes q-unroll {
-  from {
-    clip-path: inset(-64px -64px 100% -64px);
+@keyframes loop-cut {
+  0%,
+  8% {
+    clip-path: inset(0);
   }
-  to {
-    clip-path: inset(-64px);
-  }
-}
-@keyframes q-type {
-  from {
+  13%,
+  56% {
     clip-path: inset(0 100% 0 0);
   }
-  to {
+  61%,
+  100% {
     clip-path: inset(0);
   }
 }
-@keyframes q-type-cursor {
-  from {
+/*
+ * One round of the first drawing: into hush once, then out to two places, with three seconds to read after each. A line crosses its whole panel, so its copy in
+ * the next panel is always exactly one panel behind. All copies of a line share their timing.
+ */
+@keyframes flow-give {
+  0%,
+  3% {
+    translate: 0;
     opacity: 1;
-    transform: translateX(0);
+    animation-timing-function: var(--flow-ease);
   }
-  to {
+  10.7% {
+    translate: var(--flow-out);
     opacity: 1;
-    transform: translateX(calc(var(--typed) * 1ch));
+    animation-timing-function: step-end;
+  }
+  10.8%,
+  100% {
+    translate: var(--flow-out);
+    opacity: 0;
   }
 }
-
+@keyframes flow-keep {
+  0%,
+  3% {
+    translate: var(--flow-in);
+    opacity: 1;
+    animation-timing-function: var(--flow-ease);
+  }
+  10.7%,
+  94% {
+    translate: 0;
+    opacity: 1;
+  }
+  97% {
+    translate: 0;
+    opacity: 0;
+    animation-timing-function: step-end;
+  }
+  100% {
+    translate: var(--flow-in);
+    opacity: 0;
+  }
+}
+@keyframes flow-send {
+  0% {
+    translate: 0;
+    opacity: 0;
+    animation-timing-function: step-end;
+  }
+  32% {
+    translate: 0;
+    opacity: 1;
+    animation-timing-function: var(--flow-ease);
+  }
+  39.7% {
+    translate: var(--flow-out);
+    opacity: 1;
+    animation-timing-function: step-end;
+  }
+  39.8% {
+    translate: 0;
+    opacity: 0;
+    animation-timing-function: step-end;
+  }
+  61% {
+    translate: 0;
+    opacity: 1;
+    animation-timing-function: var(--flow-ease);
+  }
+  68.7% {
+    translate: var(--flow-out);
+    opacity: 1;
+    animation-timing-function: step-end;
+  }
+  68.8%,
+  100% {
+    translate: 0;
+    opacity: 0;
+  }
+}
+@keyframes flow-first {
+  0%,
+  32% {
+    translate: var(--flow-in);
+    opacity: 1;
+    animation-timing-function: var(--flow-ease);
+  }
+  39.7% {
+    translate: 0;
+    opacity: 1;
+  }
+  61% {
+    translate: 0;
+    opacity: 1;
+    animation-timing-function: var(--flow-ease);
+  }
+  68.7%,
+  100% {
+    translate: var(--flow-out);
+    opacity: 1;
+  }
+}
+@keyframes flow-second {
+  0%,
+  61% {
+    translate: var(--flow-in);
+    opacity: 1;
+    animation-timing-function: var(--flow-ease);
+  }
+  68.7%,
+  94% {
+    translate: 0;
+    opacity: 1;
+  }
+  97% {
+    translate: 0;
+    opacity: 0;
+    animation-timing-function: step-end;
+  }
+  100% {
+    translate: var(--flow-in);
+    opacity: 0;
+  }
+}
+@keyframes flow-lit-up {
+  0%,
+  1% {
+    opacity: 0;
+  }
+  2%,
+  11% {
+    opacity: 1;
+  }
+  13%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes flow-lit-run {
+  0%,
+  30% {
+    opacity: 0;
+  }
+  31%,
+  40% {
+    opacity: 1;
+  }
+  42%,
+  59% {
+    opacity: 0;
+  }
+  60%,
+  69% {
+    opacity: 1;
+  }
+  71%,
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes flow-place {
+  0%,
+  61% {
+    translate: 0;
+    animation-timing-function: var(--ease-glide);
+  }
+  65%,
+  94% {
+    translate: 0 -100%;
+    animation-timing-function: var(--ease-glide);
+  }
+  98%,
+  100% {
+    translate: 0 -200%;
+  }
+}
 /*
  * The first-load animation, see lib/intro.ts. It never takes a click. If its script stops halfway, the animation below
  * hides it: opacity alone, so the browser can do that while the page is busy.

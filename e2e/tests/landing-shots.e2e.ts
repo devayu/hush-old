@@ -171,7 +171,6 @@ test.skipIf(!OUT)("landing page pictures", async ({ app, me, services: { hush } 
     for (const [name, path, width, height] of [
       ["grid", "/shop", 1040, 764],
       ["vercel", "/vercel", 1040, 764],
-      ["audit", "/audit", 1040, 764],
     ] as const) {
       await tab.setViewportSize({ width, height });
       await tab.goto(new URL(`/${me.org}${path}`, page.url()).href);

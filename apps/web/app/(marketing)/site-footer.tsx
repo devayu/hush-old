@@ -1,12 +1,13 @@
 import Link from "next/link";
 import { ThemeTogglePill } from "@/components/q/theme-toggle-pill";
-import { operator, operatorUrl } from "./site";
+import { operator, operatorUrl, sourceUrl } from "./site";
 import { Space } from "./space";
 import { Start } from "./start";
 
 const links = [
   { href: "/agents", label: "Set up with an agent" },
   { href: "/security", label: "How hush secures things" },
+  ...(sourceUrl ? [{ href: sourceUrl, label: "Code on GitHub" }] : []),
   { href: "/privacy", label: "Privacy" },
   { href: "/terms", label: "Terms" },
   { href: "/login", label: "Sign in" },

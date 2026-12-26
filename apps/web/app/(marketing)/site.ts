@@ -7,6 +7,12 @@ export const operatorUrl = "https://www.offspace.studio";
 /** A public address for privacy and security questions. */
 export const contact = "hello@offspace.studio";
 
+/**
+ * Where people can read the code. Set it when the repository is public: the footer and the security page then
+ * say so. The licence (FSL) is not open source, so never call it that.
+ */
+export const sourceUrl: string | null = null;
+
 export const updated = "24 December 2026";
 
 /** Whether visits to the public pages are counted. Only the live site on Vercel does; other copies count nothing. */

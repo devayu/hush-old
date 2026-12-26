@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getAuthConfig } from "@/lib/auth-config";
 import { Article, Contact, Facts, Part } from "../article";
-import { features } from "../site";
+import { features, sourceUrl } from "../site";
 import { KeyChain } from "./key-chain";
 
 export const metadata: Metadata = {
@@ -165,8 +165,17 @@ export default async function SecurityPage() {
 
       <Part title="Check it yourself">
         <p>
-          You shouldn't have to take our word for any of this. We are getting hush's source code ready to publish, so
-          that anyone can read how it works and run their own copy.
+          You shouldn't have to take our word for any of this.{" "}
+          {sourceUrl ? (
+            <>
+              <a href={sourceUrl} className="text-accent-text underline underline-offset-4">
+                Read hush's code on GitHub
+              </a>
+              , or run your own copy.
+            </>
+          ) : (
+            "We are getting hush's source code ready to publish, so that anyone can read how it works and run their own copy."
+          )}
         </p>
       </Part>
 
