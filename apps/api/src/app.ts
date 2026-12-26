@@ -120,7 +120,7 @@ export function createApp({
   const app = new Hono<AppEnv>();
   app.use(requestId);
   app.use(secureHeaders);
-  app.use(clientIp(config.proxySecret, config.edgeIpHeader));
+  app.use(clientIp(config.proxySecret, config.edge));
   app.use(async (c, next) => {
     const t0 = performance.now();
     await next();

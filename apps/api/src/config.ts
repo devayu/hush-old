@@ -1,9 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
+import type { BlockList } from "node:net";
 import { isAbsolute, join } from "node:path";
 import pkg from "../package.json" with { type: "json" };
 import { type Keyring, parseKeyring } from "./crypto/keyring";
 import { type KmsConfig, parseKmsConfig } from "./crypto/kms";
 import { checkRecoveryKey } from "./crypto/recovery";
+import { parseRanges, RAILWAY_EDGE } from "./middleware/clientIp";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 
@@ -22,8 +24,8 @@ export type Config = {
   betterAuthSecret: string;
   logLevel: LogLevel;
   version: string;
-  /** Header in which a trusted edge puts the caller's IP. Only read from the edge's own address range. */
-  edgeIpHeader?: string;
+  /** Where the trusted edge connects from. Only it may name the caller's IP, in `X-Real-IP`. */
+  edge?: BlockList;
   /** Resend. Turns on email verification, password reset by email and security notices. */
   email?: { apiKey: string; from: string };
   /** GitHub OAuth app. Turns on "Continue with GitHub". */
@@ -105,6 +107,16 @@ function loadVercel(env: Env, production: boolean): Config["vercel"] {
   return { slug, clientId, clientSecret, apiUrl, siteUrl };
 }
 
+/** Railway sets RAILWAY_ENVIRONMENT_ID on every deployment. Elsewhere, HUSH_PROXY_RANGE names your own proxy's network. */
+function loadEdge(env: Env): Config["edge"] {
+  const range = env.HUSH_PROXY_RANGE?.trim() || (env.RAILWAY_ENVIRONMENT_ID ? RAILWAY_EDGE : undefined);
+  try {
+    return range ? parseRanges(range) : undefined;
+  } catch {
+    throw new ConfigError("HUSH_PROXY_RANGE must be address ranges such as 10.0.1.0/24");
+  }
+}
+
 /** The master key: in Google Cloud KMS, in this process, or both while moving from one to the other. */
 function loadKeys(env: Env, production: boolean): Pick<Config, "masterKeys" | "kms" | "recoveryKey"> {
   const resource = env.HUSH_KMS_KEY?.trim();
@@ -168,8 +180,7 @@ export function loadConfig(env: Env = process.env): Config {
     betterAuthSecret: readSecret(env, "BETTER_AUTH_SECRET", "better_auth_secret"),
     logLevel: level as LogLevel,
     version: pkg.version,
-    // Railway sets RAILWAY_ENVIRONMENT_ID on every deployment and X-Real-IP on every public request.
-    edgeIpHeader: env.RAILWAY_ENVIRONMENT_ID ? "x-real-ip" : undefined,
+    edge: loadEdge(env),
     email,
     github,
     turnstile,

@@ -33,7 +33,7 @@ How hush is built. This document describes what the code does. To use hush from 
 
 Middleware order on every API request (`apps/api/src/app.ts`): `requestId` (reuses `X-Request-Id` if it is a UUID, echoes it) -> `clientIp` -> access log -> `/healthz` -> locked-mode gate (503 `kek_unavailable` for everything after this point) -> route.
 
-Client IP (`middleware/clientIp.ts`): if `X-Hush-Proxy-Secret` matches (constant-time), the request is "proxy-trusted" and `X-Hush-Client-IP` is used. Else, if the socket peer is loopback, the rightmost `X-Forwarded-For` entry. Else, on Railway (`RAILWAY_ENVIRONMENT_ID` set) with a socket peer in `100.64.0.0/10`, `X-Real-IP` if it is a valid IP. Else the socket address. Every IP-keyed rate limit uses this value.
+Client IP (`middleware/clientIp.ts`): if `X-Hush-Proxy-Secret` matches (constant-time), the request is "proxy-trusted" and `X-Hush-Client-IP` is used. Else, if the socket peer is loopback, the rightmost `X-Forwarded-For` entry. Else, with a socket peer in the edge's range, `X-Real-IP` if it is a valid IP. The range is `HUSH_PROXY_RANGE`, or `100.64.0.0/10` on Railway (`RAILWAY_ENVIRONMENT_ID` set). Else the socket address. Every IP-keyed rate limit uses this value.
 
 Browser to dashboard data:
 1. Browser hits the dashboard origin. `apps/web/proxy.ts` only checks that a `hush` session cookie exists and redirects to `/login` if not. Real checks happen on the API.
@@ -392,7 +392,7 @@ Cache (`cache.ts`, `keychain.ts`), used only by `run`:
 
 The API is one container with one disk: `Dockerfile` builds it, `/data/hush.db` holds everything, and `deploy/entrypoint.sh` moves the master key and the KMS credentials from the environment into files that only the process can read. Run exactly one copy, with HTTPS in front. The README has the steps. Migrations run at boot (`index.ts`); `db:migrate` does the same for development. In production the API refuses to start without an existing database.
 
-Behind your own reverse proxy, commands reach the API with the address of that proxy unless the proxy connects over loopback (see client IP in section 2). Limits per address are then shared by everyone. Requests from the dashboard are not affected: they carry the address themselves.
+Behind your own reverse proxy, commands reach the API with the address of that proxy unless the proxy connects over loopback or `HUSH_PROXY_RANGE` names its network, such as `10.0.1.0/24` (see client IP in section 2). Limits per address are otherwise shared by everyone. The proxy must set `X-Real-IP` itself, and anything else on that network is trusted too. Requests from the dashboard are not affected: they carry the address themselves.
 
 Deploys: the old API has to stop before the new one starts, because both use the same disk, so there is a gap of about 5 s. On SIGTERM the API answers the requests that are running and leaves at once (`shutdown.ts`; the host waits up to 10 s). Reads from the web wait up to 8 s for the new version (`apps/web/lib/api-transport.ts`). Writes are never sent twice.
 
@@ -411,7 +411,7 @@ API config (`apps/api/src/config.ts`). Secrets are read from `$CREDENTIALS_DIREC
 | `HUSH_PROXY_SECRET` | `proxy_secret` | Lost: set a new one on the API and the dashboard. Leaked: `/api/auth/*` reachable directly and client IP spoofable; rotate both sides. |
 | `HUSH_BACKUP_ACCESS_KEY`, `HUSH_BACKUP_SECRET_KEY` | - | Lost: backups stop. Leaked: backups can be deleted or downloaded, but not opened without the master or recovery key. |
 
-Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/hush.db`), `HUSH_UI_ORIGIN` (`http://localhost:3000`), `HUSH_SIGNUP` (`first-user`), `HUSH_LOG_LEVEL` (`info`), `HUSH_HOST` (`127.0.0.1`), `HUSH_BACKUP_BUCKET`, `HUSH_BACKUP_ENDPOINT` (https, S3 API), `HUSH_BACKUP_REGION` (`auto`), `HUSH_EMAIL_FROM`, `GITHUB_CLIENT_ID`, `TURNSTILE_SITE_KEY`, `VERCEL_INTEGRATION_SLUG`, `VERCEL_CLIENT_ID`, `HUSH_KMS_KEY` (`projects/…/cryptoKeys/…`), `HUSH_RECOVERY_KEY` (public half; required with KMS in production). Email needs `RESEND_API_KEY` and `HUSH_EMAIL_FROM`; GitHub needs email and both `GITHUB_*` values. Web env: `HUSH_API_URL`, `HUSH_PROXY_SECRET` (server-only, `lib/env.ts`).
+Non-secret API env: `PORT` (8787), `HUSH_DB_PATH` (`./data/hush.db`), `HUSH_UI_ORIGIN` (`http://localhost:3000`), `HUSH_SIGNUP` (`first-user`), `HUSH_LOG_LEVEL` (`info`), `HUSH_HOST` (`127.0.0.1`), `HUSH_PROXY_RANGE`, `HUSH_BACKUP_BUCKET`, `HUSH_BACKUP_ENDPOINT` (https, S3 API), `HUSH_BACKUP_REGION` (`auto`), `HUSH_EMAIL_FROM`, `GITHUB_CLIENT_ID`, `TURNSTILE_SITE_KEY`, `VERCEL_INTEGRATION_SLUG`, `VERCEL_CLIENT_ID`, `HUSH_KMS_KEY` (`projects/…/cryptoKeys/…`), `HUSH_RECOVERY_KEY` (public half; required with KMS in production). Email needs `RESEND_API_KEY` and `HUSH_EMAIL_FROM`; GitHub needs email and both `GITHUB_*` values. Web env: `HUSH_API_URL`, `HUSH_PROXY_SECRET` (server-only, `lib/env.ts`).
 
 Backups (`backup.ts`): hourly to `daily/<day mod 14>.backup` in a private bucket. Each one has its own key, locked by the master key and by the recovery key. Before it is saved, the copy is checked and every value of 20 random environments is opened; `restore` opens all of them. A restore is proven only when `/healthz` shows `kek:true` and a known key decrypts.
 
