@@ -6,7 +6,7 @@ How hush is built. This document describes what the code does. To use hush from 
 
 | component | path | runtime | role |
 |---|---|---|---|
-| web | `apps/web` | Next.js 16, any Node host (the hosted copy uses Vercel) | Dashboard. Holds no DB access and no `BETTER_AUTH_SECRET`. All API calls happen server-side. |
+| web | `apps/web` | Next.js 16, any Node host (the hosted copy uses Vercel, `web.Dockerfile` runs it elsewhere) | Dashboard. Holds no DB access and no `BETTER_AUTH_SECRET`. All API calls happen server-side. |
 | API | `apps/api` | Bun + Hono, one process, `Dockerfile` in the root | Better Auth, `/v1/*`, SQLite (WAL), envelope crypto. Binds `127.0.0.1:${PORT:-8787}`; the image sets `HUSH_HOST=0.0.0.0`. |
 | CLI | `apps/cli` | Node 20+ when installed, Bun from a checkout | `login`, `run`, `pull`, CRUD, tokens, encrypted local cache. |
 | shared | `packages/shared` | imported by all three | zod schemas, response types, `ErrorCode`, `AuditAction`, name rules and limits, dotenv parse/serialize. |

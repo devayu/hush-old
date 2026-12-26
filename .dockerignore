@@ -9,3 +9,17 @@
 !apps/api/src/**
 !apps/api/drizzle/**
 !deploy/entrypoint.sh
+# For web.Dockerfile. The API image names every folder it copies, so these never reach it.
+!tsconfig.json
+!tsconfig.base.json
+!packages/shared/**
+!apps/cli/**
+!apps/web/**
+**/node_modules
+**/.next
+**/dist
+**/.env*
+**/*.tsbuildinfo
+apps/web/.vercel
+apps/web/public/cli
+apps/web/public/install
